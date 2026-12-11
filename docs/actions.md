@@ -60,16 +60,24 @@ Offering both cells to all three targets would allow the impossible C → 1. [Ch
 
 [Tactics](../SmarterCombatAI/Brain/ActorInspection.cs) ranks **complete actions** by multiplying probabilities along each path. Here are illustrative scores for the rifleman in greedy mode.
 
-```text
-Kind                  Given Move                 Complete action
-
-Move       60% ──┬──  row 3 · A       50%   →    30%   chosen
-                 ├──  row 1           30%   →    18%
-                 ├──  row 2           15%   →     9%
-                 └──  row 0 · here     5%   →     3%
-Continue   35%                              →    35%   ranked first
-Idle        5%                              →     5%
+```mermaid
+flowchart LR
+    accTitle: Why the pawn chooses A while Continue ranks first
+    accDescr: Move wins the first choice at 60 percent. A wins half of that, or 30 percent overall. Continue has the highest complete probability at 35 percent.
+    kind["Action kind"] -->|60%| move["Move"]
+    kind --->|35%| keep["Continue · ranked first"]
+    kind --->|5%| idle["Idle"]
+    move -->|50%| a["Row 3 · A · 30% · chosen"]
+    move -->|30%| b["Row 1 · 18%"]
+    move -->|15%| c["Row 2 · 9%"]
+    move -->|5%| here["Row 0 · here · 3%"]
+    classDef chosen fill:#d9f1e7,stroke:#22735f,color:#103e34,stroke-width:2px
+    classDef ranked fill:#ffedcc,stroke:#a56c21,color:#623b0a,stroke-width:2px
+    class move,a chosen
+    class keep ranked
 ```
+
+[Action probabilities (SVG)](diagrams/action-probabilities.svg)
 
 Move wins the first choice, then A wins the second. The complete move gets 60% × 50% = 30%, which puts it below Continue. In greedy mode the percentages come from the unscaled softmax and describe preferences. The choice is deterministic.
 

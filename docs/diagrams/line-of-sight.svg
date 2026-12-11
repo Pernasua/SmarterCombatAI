@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="832" height="344" viewBox="0 0 832 344" role="img" aria-labelledby="title desc">
+  <title id="title">A change of firing angle</title>
+  <desc id="desc">A wall at column 4 blocks the shot from P at (0,0) to E at (8,0). Moving four cells north to A at (0,4) opens a clear diagonal line to E.</desc>
+  <defs>
+    <pattern id="grid" x="38" y="44" width="52" height="52" patternUnits="userSpaceOnUse">
+      <path d="M52 0H0V52" stroke="#b7cfc4" stroke-width="1.5" fill="none"/>
+    </pattern>
+    <pattern id="wall" width="26" height="26" patternUnits="userSpaceOnUse">
+      <rect width="26" height="26" fill="#435852"/>
+      <path d="M0 0H26M0 13H26M4 0V13M17 13V26" stroke="#70817a" fill="none"/>
+    </pattern>
+  </defs>
+  <rect width="832" height="344" fill="#fbfaf6"/>
+  <rect x="38" y="44" width="468" height="260" fill="#f1f5ee"/>
+  <rect x="38" y="44" width="468" height="260" fill="url(#grid)" stroke="#b7cfc4"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#506962" text-anchor="middle">
+    <text y="32"><tspan x="64">0</tspan><tspan x="116">1</tspan><tspan x="168">2</tspan><tspan x="220">3</tspan><tspan x="272">4</tspan><tspan x="324">5</tspan><tspan x="376">6</tspan><tspan x="428">7</tspan><tspan x="480">8</tspan></text>
+    <text><tspan x="22" y="75">4</tspan><tspan x="22" y="127">3</tspan><tspan x="22" y="179">2</tspan><tspan x="22" y="231">1</tspan><tspan x="22" y="283">0</tspan></text>
+  </g>
+  <rect x="246" y="200" width="52" height="104" fill="url(#wall)"/>
+  <path d="M64 256V106" stroke="#126451" stroke-width="4"/>
+  <path d="M64 94L55 110H73Z" fill="#126451"/>
+  <path d="M64 70L480 278" fill="none" stroke="#126451" stroke-width="3" stroke-dasharray="9 6"/>
+  <path d="M84 278H235" stroke="#ad4429" stroke-width="3" stroke-dasharray="5 4"/>
+  <path d="M228 270L243 286M228 286L243 270" stroke="#ad4429" stroke-width="4"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#182e27">
+    <g font-weight="bold" text-anchor="middle">
+      <circle cx="64" cy="278" r="17" fill="#126451"/>
+      <text x="64" y="284" fill="white">P</text>
+      <circle cx="64" cy="70" r="16" fill="#fbfaf6" stroke="#126451" stroke-width="3"/>
+      <text x="64" y="76" fill="#126451">A</text>
+      <circle cx="480" cy="278" r="17" fill="#ad4429"/>
+      <text x="480" y="284" fill="white">E</text>
+    </g>
+    <g font-size="16" font-weight="bold">
+      <text x="83" y="184" fill="#126451">Move</text>
+      <text x="296" y="154" fill="#126451">Clear shot</text>
+      <text x="114" y="262" fill="#983b25">Blocked</text>
+    </g>
+    <text x="545" y="68" font-weight="bold">P  ·  Current position</text>
+    <text x="545" y="146" font-weight="bold">A  ·  Possible move</text>
+    <text x="545" y="224" font-weight="bold">E  ·  Standing enemy</text>
+    <g font-size="16" fill="#47625a" font-family="Menlo, Consolas, monospace">
+      <text x="545" y="93">candidate[0]</text>
+      <text x="545" y="171">candidate[3]</text>
+      <text x="545" y="249">enemy[2]</text>
+    </g>
+    <rect x="545" y="283" width="24" height="20" fill="url(#wall)"/>
+    <text x="582" y="300" font-size="17">Solid wall</text>
+  </g>
+</svg>

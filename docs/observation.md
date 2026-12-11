@@ -8,14 +8,7 @@ For each decision, [ObservationBuilder](../SmarterCombatAI/Observation/Observati
 
 Suppose a rifleman **P** has a hostile pawn **E** eight cells east. The wall blocks the shot. Cell **A** offers a clear angle. Only the relevant pawns are shown.
 
-```text
-    0 1 2 3 4 5 6 7 8     Vanilla Gear, one decision
- 4  A · · · · · · · ·
- 3  · · · · · · · · ·     P   candidate[0]   current cell
- 2  · · · · · · · · ·     A   candidate[3]   possible move
- 1  · · · · █ · · · ·     E   enemy[2]       standing hostile
- 0  P · · · █ · · · E     █   solid wall
-```
+![A wall blocks the shot from P to E. Moving four cells north to A opens a clear diagonal shot.](diagrams/line-of-sight.svg)
 
 | Question | Lookup | Value |
 | --- | --- | --- |

@@ -6,15 +6,23 @@ Two networks read the same fight. The **actor** chooses an action for one pawn. 
 
 ```mermaid
 flowchart TD
-    W["World rows + mask"] --> A["Actor · 3 blocks"]
-    W --> P["Predictor · 2 blocks"]
-    C["Move and ability cells"] --> X["Compare cells"]
-    A --> X
-    A --> D["Decision vector"]
-    X --> D
-    D --> H["Action scores"]
-    P --> F["Calibrated win estimate"]
+    accTitle: How the actor and win predictor use one observation
+    accDescr: Both networks encode world rows. Only the actor compares movement and ability cells. The predictor produces an independent win estimate.
+    world["World rows + mask"] --> actor["Actor · 3 blocks"]
+    world --> predictor["Predictor · 2 blocks"]
+    cells["Move and ability cells"] --> compare["Compare cells"]
+    actor --> compare
+    actor --> decision["Decision vector · 160"]
+    compare --> decision
+    decision --> scores["Action scores"]
+    predictor --> win["Win estimate"]
+    classDef policy fill:#d9f1e7,stroke:#22735f,color:#103e34,stroke-width:2px
+    classDef forecast fill:#ffedcc,stroke:#a56c21,color:#623b0a,stroke-width:2px
+    class scores policy
+    class win forecast
 ```
+
+[Model architecture (SVG)](diagrams/architecture.svg)
 
 ## Default models
 

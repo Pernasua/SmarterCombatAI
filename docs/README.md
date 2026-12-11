@@ -23,17 +23,24 @@ An unsupported race, item or ability can return control to RimWorld for the pawn
 
 A newly controlled pawn is due immediately. The [decision clock](../SmarterCombatAI/Brain/Control/DecisionClock.cs) normally schedules another decision after 30 ticks. Events can bring it forward. The reaction delay controls when the pawn reconsiders. A separate switch interval protects an order it just started.
 
-```text
-High tier · example in game ticks
-
-100        104          110                  120
- │          │            │                    │
- new order  hit          reconsider           can switch again
-            └─ 6 ticks ──┘                    │
- └─────────── 20 ticks from the new order ────┘
+```mermaid
+sequenceDiagram
+    accTitle: Reaction delay and switch interval on High
+    accDescr: A hit at tick 104 triggers a decision at 110. The move that started at tick 100 is protected until tick 120.
+    participant C as Decision clock
+    participant P as Pawn
+    participant S as Switch rule
+    P->>S: 100 · Start moving
+    P->>C: 104 · Take a hit
+    C-->>P: 110 · Reconsider after 6 ticks
+    P->>S: 110 · Request an attack
+    S-->>P: Keep moving
+    Note over S: 120 · Switching allowed
 ```
 
-At tick 110 the pawn can reconsider, but a switch from moving to attacking would be refused. Tick 120 lifts the restriction without scheduling a decision.
+[Decision timing (SVG)](diagrams/decision-timing.svg)
+
+On High, the pawn reacts to a hit after 6 ticks. The current move is protected for 20 ticks from its start. Tick 120 lifts the restriction without scheduling a decision.
 
 When several pawns are due together, the director shuffles each team’s order. One pawn per team decides from the same game state, then the director applies those orders together. Later teammates can see earlier choices if their tier allows it.
 
