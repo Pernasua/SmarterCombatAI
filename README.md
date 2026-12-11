@@ -8,7 +8,7 @@ The model runs offline on your CPU. Raiders, allies and enemy combat mechanoids 
 
 1. Install [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077). Use the Workshop copy of Smarter Combat AI or place this repository in `RimWorld/Mods/SmarterCombatAI`. The mod includes the DLL and automatically loads the newest compatible bundled model.
 2. Enable one copy after Harmony, then restart. If you use **Combat Extended**, load it before Smarter Combat AI. CE support is experimental.
-3. Save your colony. Open **Options → Mod settings → Smarter Combat AI → Demo Scenes** and pick **Crossfire**. Choose **Watch** to see the AI fight or **Play** to lead either side.
+3. **Main Menu → Options → Mod settings → Smarter Combat AI → Demo Scenes**. Pick **Crossfire**. Choose **Watch** to see the AI fight or **Play** to lead either side.
 
 Select a pawn and open **Tactics** to see its current order, other choices and its side’s estimated chance of winning. **Pin** keeps the panel open.
 
