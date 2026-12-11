@@ -1,0 +1,41 @@
+# Build outputs
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+build/
+bld/
+
+# IDE and editor files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.cache
+*.pdb
+*.opendb
+*.VC.db
+*.userprefs
+
+# Packages and logs
+packages/
+*.nupkg
+*.snupkg
+project.lock.json
+project.assets.json
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.env
+
+# Local test and acceptance output
+TestResults/
+.rimworld-harness/
+Models/parity/

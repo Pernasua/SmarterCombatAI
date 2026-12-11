@@ -1,0 +1,317 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ScenarioDef ParentName="ScenarioBase">
+    <defName>SCA_DemoScenario</defName>
+    <label>Combat demonstration</label>
+    <description>A spectator match between opposing combat squads.</description>
+    <scenario>
+      <summary>Watch a live fight between two squads.</summary>
+      <showInUI>false</showInUI>
+    </scenario>
+  </ScenarioDef>
+
+  <StorytellerDef ParentName="BaseStoryteller">
+    <defName>SCA_DemoStoryteller</defName>
+    <label>Combat demonstration</label>
+    <description>A quiet storyteller for spectator matches.</description>
+    <listVisible>false</listVisible>
+    <disableAlerts>true</disableAlerts>
+    <disableAdaptiveTraining>true</disableAdaptiveTraining>
+    <comps Inherit="False" />
+  </StorytellerDef>
+
+  <MapGeneratorDef>
+    <defName>SCA_DemoArena</defName>
+    <genSteps>
+      <li>SCA_DemoGround</li>
+    </genSteps>
+  </MapGeneratorDef>
+
+  <GenStepDef>
+    <defName>SCA_DemoGround</defName>
+    <order>200</order>
+    <genStep Class="SmarterCombatAI.Demos.GenStep_DemoGround" />
+  </GenStepDef>
+
+  <!-- Core Demo Scenes -->
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_RifleDuel</defName>
+    <label>Rifle Duel</label>
+    <description>Opposing riflemen with sandbag cover.</description>
+    <arena>Duel</arena>
+    <category>Core</category>
+    <teams>1 vs 1 | Bolt-action rifles</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Crossfire</defName>
+    <label>Crossfire</label>
+    <description>Rifle and SMG teams flank staggered walls.</description>
+    <arena>Crossfire</arena>
+    <category>Core</category>
+    <teams>2 vs 2 | Assault rifles and heavy SMGs</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_ChaosCrucible</defName>
+    <label>Chaos Crucible</label>
+    <description>Random weapons, armor, and available abilities.</description>
+    <arena>Crucible</arena>
+    <category>Core</category>
+    <teams>4 vs 4, 6 vs 6, or 8 vs 8 | Seeded random kits</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_FullBaseRaid</defName>
+    <label>Full Base Raid</label>
+    <description>Three gates, powered turrets, and fallback rooms.</description>
+    <arena>Compound</arena>
+    <category>Core</category>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_MechanoidAssault</defName>
+    <label>Mechanoid Assault</label>
+    <description>A mechanoid column attacks a fortified compound.</description>
+    <arena>MechAssault</arena>
+    <category>Core</category>
+    <teams>6 mechs vs 6 defenders | Centipede, Scyther, Lancer, Pikeman, Tunneler, and Militor</teams>
+    <requiresBiotech>true</requiresBiotech>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_MixedMechanitors</defName>
+    <label>Mixed Mechanitor Skirmish</label>
+    <description>Mechanitors, colonists, and their mechanoid escorts.</description>
+    <arena>Mechanitors</arena>
+    <category>Core</category>
+    <teams>5 vs 5 | Mechanitor, 2 colonists, and 2 combat mechs per side</teams>
+    <requiresBiotech>true</requiresBiotech>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_CenterDrop</defName>
+    <label>Center-Drop Interior CQB</label>
+    <description>Drop pods land inside the compound.</description>
+    <arena>Interior</arena>
+    <category>Core</category>
+    <teams>5 raiders vs 5 defenders | Shotguns, SMGs, shield belts, and smokepop</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <!-- Power Grid Sabotage Demo Scenes -->
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_PowerGridExposed</defName>
+    <label>Power Grid Killbox (Exposed)</label>
+    <description>One exposed conduit powers two killbox turrets.</description>
+    <arena>PowerGrid</arena>
+    <category>PowerGrid</category>
+    <blueprint>raid_power_grid_killbox</blueprint>
+    <teams>6 raiders vs 6 defenders | Rifles, shotgun, frag grenades, shield melee, and smokepop</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_PowerGridHidden</defName>
+    <label>Power Grid Killbox (Hidden)</label>
+    <description>Buried conduits protect the killbox turrets.</description>
+    <arena>PowerGrid</arena>
+    <category>PowerGrid</category>
+    <blueprint>raid_power_grid_killbox_hidden</blueprint>
+    <teams>6 raiders vs 6 defenders | Rifles, shotgun, frag grenades, shield melee, and smokepop</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <!-- Named Base Raids: full bases, the same maps the simulator trains and evaluates on -->
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_HarrowRidgeColony</defName>
+    <label>Harrow Ridge Colony</label>
+    <description>Raiders can take the trapped west gate, the south postern, or the east door.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>harrow_ridge_colony</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_IronveinHold</defName>
+    <label>Ironvein Hold</label>
+    <description>A mountain fortress behind a trapped S-bend.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>ironvein_hold</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_SaltmarshCrossing</defName>
+    <label>Saltmarsh Crossing</label>
+    <description>A river town accessible by bridge or ford.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>saltmarsh_crossing</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_KingsrestAbbey</defName>
+    <label>Kingsrest Abbey</label>
+    <description>Twin towers guard the gate to a fortified cloister.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>kingsrest_abbey</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_BlackreachDepot</defName>
+    <label>Blackreach Depot</label>
+    <description>An exposed power trunk feeds four turrets. The south wall is breached.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>blackreach_depot</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_HeronmereCitadel</defName>
+    <label>Heronmere Citadel</label>
+    <description>An island keep with two causeways, one partly submerged.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>heronmere_citadel</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_FirebaseKestrel</defName>
+    <label>Firebase Kestrel</label>
+    <description>Sandbag lines and wire belts guard three pillboxes.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>firebase_kestrel</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_StonefallQuarry</defName>
+    <label>Stonefall Quarry</label>
+    <description>A haul road, gully, and old adit lead into the quarry.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>stonefall_quarry</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_SunspireCaravanserai</defName>
+    <label>Sunspire Caravanserai</label>
+    <description>Raiders enter through the main gate or a breached wall.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>sunspire_caravanserai</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_GreywatchPrison</defName>
+    <label>Greywatch Prison</label>
+    <description>A prison with a baffle-walled sally port and a north delivery entrance.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>greywatch_prison</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <!-- The two large bases: the arena grows to hold them -->
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_AmberfieldFreehold</defName>
+    <label>Amberfield Freehold</label>
+    <description>A walled market town with a roadside picket and a breach across the brook.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>amberfield_freehold</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Base_CinderpeakWorks</defName>
+    <label>Cinderpeak Works</label>
+    <description>A mine and foundry with approaches through the checkpoint, lake gate, and old drift.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>cinderpeak_works</blueprint>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <!-- Official Odyssey Prefab Demo Scenes (spawned directly from RimWorld's active PrefabDefs) -->
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Odyssey_AutoturretBarricade</defName>
+    <label>Odyssey: Autoturret Barricade</label>
+    <description>Solar-powered turrets behind rings of barricades.</description>
+    <arena>Prefab</arena>
+    <category>Odyssey</category>
+    <prefab>AutoturretBarricade</prefab>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Odyssey_CerebrexCore</defName>
+    <label>Odyssey: Cerebrex Core</label>
+    <description>Charge blasters, inferno turrets, and pylons guard the Mechhive core.</description>
+    <arena>Prefab</arena>
+    <category>Odyssey</category>
+    <prefab>CerebrexCore</prefab>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Odyssey_ChembarrelStorage</defName>
+    <label>Odyssey: Chemfuel Storage</label>
+    <description>Twin doors lead into a warehouse full of volatile barrels.</description>
+    <arena>Prefab</arena>
+    <category>Odyssey</category>
+    <prefab>Exterior_ChembarrelStorageBuilding</prefab>
+    <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <!-- Manhunter Animal Swarm Demo Scenes -->
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_ManhunterSwarm</defName>
+    <label>Manhunter Swarm (Vanilla Pack)</label>
+    <description>The match seed picks the animal species.</description>
+    <arena>Manhunter</arena>
+    <category>Manhunter</category>
+    <animalPoints>1200</animalPoints>
+    <teams>Manhunter pack vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_ManhunterWargs</defName>
+    <label>Manhunter Warg Pack</label>
+    <description>Wargs storm the fortified compound.</description>
+    <arena>Manhunter</arena>
+    <category>Manhunter</category>
+    <animalKind>Warg</animalKind>
+    <animalPoints>2240</animalPoints>
+    <teams>14 manhunting wargs vs 6 colony defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_ManhunterKillbox</defName>
+    <label>Manhunter Killbox Swarm</label>
+    <description>A manhunter pack rushes the gate killbox at Harrow Ridge.</description>
+    <arena>Manhunter</arena>
+    <category>Manhunter</category>
+    <blueprint>harrow_ridge_colony</blueprint>
+    <animalPoints>1600</animalPoints>
+    <teams>Large manhunter pack vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+</Defs>

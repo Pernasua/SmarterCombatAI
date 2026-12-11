@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <packageId>SmarterCombatAI.Core</packageId>
+  <name>Smarter Combat AI</name>
+  <author>Pernasua</author>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <description>A learned combat brain for RimWorld: a neural network trained in a combat simulator drives eligible raiders, allies, combat mechanoids and opted-in colonists during combat. Built for vanilla RimWorld 1.7. Combat Extended support is experimental.</description>
+  <loadAfter>
+    <li>CETeam.CombatExtended</li>
+  </loadAfter>
+  <modDependencies>
+    <li Class="ModDependency">
+      <packageId>brrainz.harmony</packageId>
+      <displayName>Harmony</displayName>
+      <steamWorkshopUrl>https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077</steamWorkshopUrl>
+    </li>
+  </modDependencies>
+</ModMetaData>

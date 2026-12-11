@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <!-- The combat brain's hook (DESIGN.md "Hook"): one think tree at the Humanlike tree's
+       Humanlike_PostMentalState insertion tag, so it sits above queued jobs, drafted orders and
+       Lord duties, and below downed, burning, the mental states and the close melee reaction.
+       It drives a pawn only while the director has taken it (in combat, seat on, covered, its Lord
+       toil and duty driven) and no player order runs, current or queued. -->
+  <ThinkTreeDef>
+    <defName>SCA_BrainControl</defName>
+    <insertTag>Humanlike_PostMentalState</insertTag>
+    <insertPriority>100</insertPriority>
+    <thinkRoot Class="SmarterCombatAI.Control.ThinkNode_ConditionalBrainControlled">
+      <subNodes>
+        <li Class="SmarterCombatAI.Control.ThinkNode_BrainCombatDrug" />
+        <li Class="SmarterCombatAI.Control.JobGiver_BrainIntent" />
+      </subNodes>
+    </thinkRoot>
+  </ThinkTreeDef>
+
+</Defs>

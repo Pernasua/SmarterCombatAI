@@ -1,0 +1,1143 @@
+using System;
+using System.Collections.Generic;
+using RimWorld;
+using SmarterCombatAI.Replay;
+using SmarterCombatAI.Brain.Control;
+using SmarterCombatAI.Interface;
+using SmarterCombatAI.Demos;
+using SmarterCombatAI.Observation;
+using SmarterCombatAI.Settings;
+using UnityEngine;
+using Verse;
+using Verse.AI;
+using Verse.AI.Group;
+
+namespace SmarterCombatAI.Control
+{
+    /// <summary>
+    /// Runs the brain once per tick, after every thing has ticked (rwsim Env's after_tick,
+    /// collect_due and rounds):
+    ///   1. Who the brain drives: each humanlike pawn whose seat is on (a colonist also opted in),
+    ///      that is not downed, whose Lord toil and duty the control table give to the brain, that
+    ///      is in combat and covered. A pawn that starts to qualify is taken: it thinks at once, so
+    ///      its job comes from the brain's think tree. One that stops is handed back: its intent is
+    ///      forgotten and its intent job ends, so the vanilla AI starts its own job at once.
+    ///   2. The decision events: a failed path or a target gone down fails the intent, and those,
+    ///      hediffs coming or going, an ability coming off cooldown, a new melee threat and a
+    ///      hazard close by reach the pawn after the tier's reaction ticks.
+    ///   3. The decisions: the pawns due (the floor since their last decision, or an event that
+    ///      reached them) decide in rounds, each team's in a shuffled turn order; a round builds
+    ///      one decision per team from one game state, then applies them all.
+    /// </summary>
+    public sealed class BrainDirector : GameComponent
+    {
+        /// <summary>How often a pawn's coverage is checked again (ticks).</summary>
+        public const int CoverageRecheckTicks = 60;
+
+        /// <summary>Pawns in a jump's flight: still driven, not on the map, and their take-off and landing are no enemy leaving or entering.</summary>
+        internal static readonly HashSet<Pawn> Flying = new HashSet<Pawn>();
+
+        private static BrainDirector instance;
+
+        /// <summary>The driven pawns, for the hot paths' early exits.</summary>
+        internal static int ControlledCount;
+
+        private readonly List<Pawn> scan = new List<Pawn>();
+        private readonly List<Pawn> uncoveredOnMap = new List<Pawn>();
+        private readonly Dictionary<Faction, Pawn> fightGapBySide = new Dictionary<Faction, Pawn>();
+        private readonly Dictionary<FightKey, int> loggedFightGaps = new Dictionary<FightKey, int>();
+        private Map fightGapMap;
+        private int fightGapTick = -1;
+        private readonly List<BrainPawnState> controlled = new List<BrainPawnState>();
+        private readonly List<BrainPawnState> pathFailures = new List<BrainPawnState>();
+        private readonly List<Hazard> hazards = new List<Hazard>();
+        private readonly Dictionary<int, List<BrainPawnState>> dueByTeam = new Dictionary<int, List<BrainPawnState>>();
+        private readonly List<int> teams = new List<int>();
+        private readonly List<int> cursors = new List<int>();
+        private readonly List<BrainPawnState> roundPawns = new List<BrainPawnState>();
+        private readonly List<BrainDecision> roundDecisions = new List<BrainDecision>();
+        private readonly DecideContext context = new DecideContext();
+        private readonly DebugRuleSource debugRule = new DebugRuleSource();
+        private readonly BudgetMeter meter = new BudgetMeter();
+        private IDecisionSource source;
+        private string sourceStatus = "";
+
+        public BrainDirector(Game game)
+        {
+            instance = this;
+            ControlledCount = 0;
+            Flying.Clear();
+        }
+
+        public static BrainDirector Instance => instance;
+
+        /// <summary>A decision source that replaces the configured one, for the in-game tests; null lets the settings choose.</summary>
+        public static IDecisionSource SourceOverride { get; set; }
+
+        public static bool SourceTakesDrugsItself => instance?.source == null || instance.source.TakesDrugsItself;
+
+        public BudgetMeter Meter => meter;
+
+        public IReadOnlyList<BrainPawnState> ControlledPawns => controlled;
+
+        /// <summary>What decides now, or why nothing does.</summary>
+        public string SourceStatus => sourceStatus;
+
+        public IDecisionSource Source => source;
+
+        /// <summary>The hook's condition: the director drives the pawn, the control table still gives it to the brain, and no player order runs.</summary>
+        public static bool DrivesNow(Pawn pawn)
+        {
+            if (ControlledCount == 0 || instance?.source == null)
+            {
+                return false;
+            }
+
+            BrainPawnState state = BrainControl.StateOf(pawn);
+            return state != null && state.Controlled && ControlTable.ForPawn(pawn).Controlled && !Actuator.PlayerOrderActive(pawn);
+        }
+
+        /// <summary>Whether the pawn waits under an Idle intent, which starts no attack.</summary>
+        public static bool HoldsIdle(Pawn pawn)
+        {
+            if (ControlledCount == 0)
+            {
+                return false;
+            }
+
+            BrainPawnState state = BrainControl.StateOf(pawn);
+            return state != null && state.Controlled && state.Intent.Kind == IntentKind.Idle;
+        }
+
+        /// <summary>
+        /// Whether RimWorld's undrafted constant think tree (HostilityResponse FleeAndCower/Attack,
+        /// FleePotentialExplosion, FindOxygen, caravan join) should be suppressed for this pawn so
+        /// an undrafted opted-in colonist controlled by SCA behaves like a drafted combatant without
+        /// mutating the player's saved hostility response stance.
+        /// </summary>
+        public static bool SuppressesConstantThinkTree(Pawn pawn)
+        {
+            if (ControlledCount == 0 || pawn == null || pawn.Drafted)
+            {
+                return false;
+            }
+
+            return ControlTable.SeatOf(pawn) == Seat.Colonist && DrivesNow(pawn);
+        }
+
+        /// <summary>
+        /// Whether a brain-driven crew owns forced targeting on this turret (so non-player factions
+        /// driven by SCA retain their forcedTarget through Building_TurretGun / Building_TurretGunCE Tick).
+        /// </summary>
+        public static bool ControlsTurretCrew(Building_Turret turret)
+        {
+            if (ControlledCount == 0 || turret == null)
+            {
+                return false;
+            }
+
+            Pawn crew = MountOrders.ManningPawn(turret);
+            if (crew == null || !DrivesNow(crew))
+            {
+                return false;
+            }
+
+            BrainIntent intent = BrainControl.Intent(crew);
+            return intent.Kind == IntentKind.ManTurret && intent.Target.Thing == turret;
+        }
+
+        /// <summary>An event reaches a driven pawn after its tier's reaction ticks.</summary>
+        public static void NotifyEvent(Pawn pawn, DecisionEvent decisionEvent)
+        {
+            if (ControlledCount == 0 || pawn == null)
+            {
+                return;
+            }
+
+            BrainPawnState state = BrainControl.StateOf(pawn);
+            if (state != null && state.Controlled)
+            {
+                Notify(state, decisionEvent, Find.TickManager.TicksGame);
+            }
+        }
+
+        /// <summary>A driven pawn's path failed: the event, and the intent fails after the tick if it walks.</summary>
+        public static void NotifyPathFailed(Pawn pawn)
+        {
+            if (ControlledCount == 0 || instance == null)
+            {
+                return;
+            }
+
+            BrainPawnState state = BrainControl.StateOf(pawn);
+            if (state != null && state.Controlled)
+            {
+                Notify(state, DecisionEvent.PathFailed, Find.TickManager.TicksGame);
+                instance.pathFailures.Add(state);
+            }
+        }
+
+        /// <summary>A pawn entered or is leaving a map: an event for every driven pawn there hostile to it.</summary>
+        public static void NotifyEnemiesOf(Pawn pawn, Map map, DecisionEvent decisionEvent)
+        {
+            if (ControlledCount == 0 || instance == null || map == null || Flying.Contains(pawn))
+            {
+                return;
+            }
+
+            int tick = Find.TickManager.TicksGame;
+            List<BrainPawnState> driven = instance.controlled;
+            for (int i = 0; i < driven.Count; i++)
+            {
+                Pawn other = driven[i].Pawn;
+                if (other != pawn && other.Map == map && other.HostileTo(pawn))
+                {
+                    Notify(driven[i], decisionEvent, tick);
+                }
+            }
+        }
+
+        /// <summary>A Lord moved to another toil: its squad's plan changed.</summary>
+        public static void NotifyPlanChanged(Lord lord)
+        {
+            if (ControlledCount == 0)
+            {
+                return;
+            }
+
+            List<Pawn> owned = lord.ownedPawns;
+            for (int i = 0; i < owned.Count; i++)
+            {
+                NotifyEvent(owned[i], DecisionEvent.PlanChanged);
+            }
+        }
+
+        /// <summary>
+        /// The game warned the pawn of a dangerous exploder (GenExplosion.NotifyNearbyPawnsOfDangerousExplosive):
+        /// a hazard event, and the exploder is watched so driven pawns coming within its blast radius
+        /// plus 3 cells get one too (rwsim kHazardNearCells).
+        /// </summary>
+        public static void NotifyExploder(Pawn pawn, Thing exploder)
+        {
+            if (instance == null || exploder == null || ControlledCount == 0)
+            {
+                return;
+            }
+
+            Hazard hazard = instance.HazardOf(exploder);
+            BrainPawnState state = BrainControl.StateOf(pawn);
+            if (state != null && state.Controlled && !hazard.Notified.Contains(state))
+            {
+                hazard.Notified.Add(state);
+                Notify(state, DecisionEvent.Hazard, Find.TickManager.TicksGame);
+            }
+        }
+
+        /// <summary>A fire started: a hazard event for driven pawns within 3 cells.</summary>
+        public static void NotifyFire(Thing fire)
+        {
+            if (ControlledCount == 0 || instance == null)
+            {
+                return;
+            }
+
+            int tick = Find.TickManager.TicksGame;
+            List<BrainPawnState> driven = instance.controlled;
+            for (int i = 0; i < driven.Count; i++)
+            {
+                Pawn pawn = driven[i].Pawn;
+                if (pawn.Map == fire.Map && pawn.Position.InHorDistOf(fire.Position, HazardNearCells))
+                {
+                    Notify(driven[i], DecisionEvent.Hazard, tick);
+                }
+            }
+        }
+
+        /// <summary>Applies a settings change at once: turning the brain off hands every pawn back now.</summary>
+        public static void ApplySettingsNow()
+        {
+            if (instance == null || Current.ProgramState != ProgramState.Playing)
+            {
+                return;
+            }
+
+            IDecisionSource next = instance.ResolveSource(BrainControl.Settings, out instance.sourceStatus);
+            if (next == null || next != instance.source)
+            {
+                instance.ReleaseAll(next == null ? "the brain stopped: " + instance.sourceStatus : "the decision source changed");
+            }
+
+            instance.source = next;
+        }
+
+        public override void GameComponentTick()
+        {
+            BrainSettings settings = BrainControl.Settings;
+            IDecisionSource next = ResolveSource(settings, out sourceStatus);
+            if (next != source && controlled.Count > 0)
+            {
+                ReleaseAll(next == null ? "the brain stopped: " + sourceStatus : "the decision source changed");
+            }
+
+            source = next;
+            if (source == null)
+            {
+                return;
+            }
+
+            int tick = Find.TickManager.TicksGame;
+            meter.BeginTick(tick);
+            long start = BudgetMeter.Now();
+            ReplayHooks.BeginAfterPawns();
+            try
+            {
+                try
+                {
+                    RefreshControl(settings, tick);
+                    AfterTick(tick);
+                }
+                catch (Exception e)
+                {
+                    Log.ErrorOnce("[SmarterCombatAI] The brain's control step failed: " + e, 0x5CA0001);
+                }
+
+                meter.AddSince(BudgetPart.Control, start);
+                try
+                {
+                    DecideRounds(tick);
+                }
+                catch (Exception e)
+                {
+                    Log.ErrorOnce("[SmarterCombatAI] The brain's decisions failed: " + e, 0x5CA0002);
+                }
+            }
+            finally
+            {
+                ReplayHooks.EndAfterPawns();
+            }
+
+            meter.EndTick();
+        }
+
+        public override void GameComponentOnGUI()
+        {
+            if (SmarterCombatAIMod.Settings.BudgetReadout && Event.current.type == EventType.Repaint)
+            {
+                BudgetReadout.Draw(this);
+            }
+        }
+
+        /// <summary>Hands every driven pawn back to the vanilla AI.</summary>
+        public void ReleaseAll(string reason)
+        {
+            for (int i = controlled.Count - 1; i >= 0; i--)
+            {
+                Release(controlled[i], reason);
+            }
+        }
+
+        private const float HazardNearCells = 3f;
+
+        private IDecisionSource ResolveSource(BrainSettings settings, out string status)
+        {
+            if (!settings.Enabled)
+            {
+                status = "The brain is off.";
+                return null;
+            }
+
+            if (SourceOverride != null)
+            {
+                status = "A test source decides: " + SourceOverride.Name + ".";
+                return SourceOverride;
+            }
+
+            if (settings.DebugDecisionSource && Prefs.DevMode)
+            {
+                status = "The debug rule decides (a test tool).";
+                return debugRule;
+            }
+
+            ModelDecisionSource model = ModelHost.Source;
+            if (model == null)
+            {
+                status = ModelHost.Status;
+                return null;
+            }
+
+            if (model.Failure != null)
+            {
+                status = model.Failure;
+                return null;
+            }
+
+            status = model.DecidesStatus;
+            return model;
+        }
+
+        // ---- 1. Who the brain drives ----------------------------------------------------------
+
+        private void RefreshControl(BrainSettings settings, int tick)
+        {
+            List<Map> maps = Find.Maps;
+            for (int m = 0; m < maps.Count; m++)
+            {
+                fightGapMap = null;
+                scan.Clear();
+                IReadOnlyList<Pawn> pawns = maps[m].mapPawns.AllPawnsSpawned;
+                for (int i = 0; i < pawns.Count; i++)
+                {
+                    if (Coverage.TrackedRace(pawns[i].def))
+                    {
+                        scan.Add(pawns[i]);
+                    }
+                }
+                for (int i = 0; i < scan.Count; i++)
+                {
+                    Refresh(scan[i], settings, tick);
+                }
+            }
+
+            for (int i = controlled.Count - 1; i >= 0; i--)
+            {
+                BrainPawnState state = controlled[i];
+                Pawn pawn = state.Pawn;
+                if (state.SeenTick != tick && (!Flying.Contains(pawn) || pawn.Dead || pawn.Destroyed))
+                {
+                    Flying.Remove(pawn);
+                    Release(state, "left the map");
+                }
+            }
+        }
+
+        private void Refresh(Pawn pawn, BrainSettings settings, int tick)
+        {
+            CompBrainPawn comp = pawn.GetComp<CompBrainPawn>();
+            if (comp == null)
+            {
+                return;
+            }
+
+            BrainPawnState state = comp.State;
+            state.SeenTick = tick;
+            bool wants = Wants(pawn, comp, state, settings, tick, out string reason);
+            if (wants && !state.Controlled)
+            {
+                Take(state);
+            }
+            else if (!wants && state.Controlled)
+            {
+                Release(state, reason);
+            }
+            else if (state.Controlled)
+            {
+                state.Tier = BrainControl.Tier(pawn, state.Tier);
+            }
+        }
+
+        private bool Wants(Pawn pawn, CompBrainPawn comp, BrainPawnState state, BrainSettings settings, int tick, out string reason)
+        {
+            Seat seat = ControlTable.SeatOf(pawn);
+            bool mech = pawn.RaceProps.IsMechanoid;
+            DemoMatch demo = DemoMatch.Active;
+            if (!(demo?.Controls(pawn) ?? ControlTable.SeatEnabled(seat, settings))
+                || seat == Seat.Colonist && (!comp.OptIn || mech && !pawn.IsColonyMechPlayerControlled)
+                || mech && !settings.SeatMechanoids)
+            {
+                reason = "its seat is off";
+                state.CombatReason = CombatReason.None;
+                return false;
+            }
+
+            if (pawn.Dead || pawn.Downed)
+            {
+                reason = "it is down";
+                state.CombatReason = CombatReason.None;
+                return false;
+            }
+
+            if (!ControlTable.ForPawn(pawn).Controlled)
+            {
+                reason = "its Lord toil or duty stays with the game";
+                state.CombatReason = CombatReason.None;
+                return false;
+            }
+
+            if (seat == Seat.Colonist && pawn.WorkTagIsDisabled(WorkTags.Violent))
+            {
+                reason = "it is incapable of violence";
+                state.CombatReason = CombatReason.None;
+                return false;
+            }
+
+            bool gate = seat != Seat.Colonist || !pawn.Drafted;
+            state.CombatReason = InCombatRule.Evaluate(
+                CombatSense.Gather(pawn, gate, tick, settings.EngagementMemoryTicks),
+                settings.EngagementMemoryTicks);
+            if (state.CombatReason == CombatReason.None)
+            {
+                reason = seat == Seat.Colonist && pawn.Drafted ? "paused while drafted" : "it left combat";
+                return false;
+            }
+
+            if (!Covered(pawn, state, tick))
+            {
+                reason = "its " + state.CoverageGap + " is outside what the brain trained on";
+                return false;
+            }
+
+            Pawn uncovered = FindFightGap(pawn, tick, settings);
+            if (uncovered != null)
+            {
+                ReportFightGap(pawn, uncovered, tick, settings.EngagementMemoryTicks);
+                reason = "its fight has the " + (uncovered.HostileTo(pawn.Faction) ? "enemy " : "ally ") + uncovered.LabelShort + " ("
+                         + Coverage.CachedGapOf(uncovered, tick, CoverageRecheckTicks) + "), outside what the brain trained on";
+                return false;
+            }
+
+            reason = null;
+            return true;
+        }
+
+        // The first uncovered pawn hostile to the pawn's side on its map, once per side and tick.
+        internal Pawn FindFightGap(Pawn pawn, int tick, BrainSettings settings)
+        {
+            Map map = pawn.Map;
+            Faction faction = pawn.Faction;
+            if (fightGapMap != map || fightGapTick != tick)
+            {
+                fightGapMap = map;
+                fightGapTick = tick;
+                fightGapBySide.Clear();
+                uncoveredOnMap.Clear();
+                IReadOnlyList<Pawn> all = map.mapPawns.AllPawnsSpawned;
+                for (int i = 0; i < all.Count; i++)
+                {
+                    Pawn other = all[i];
+                    if (Coverage.CachedGapOf(other, tick, CoverageRecheckTicks).Length > 0)
+                    {
+                        uncoveredOnMap.Add(other);
+                    }
+                }
+            }
+
+            if (fightGapBySide.TryGetValue(faction, out Pawn found))
+            {
+                return found;
+            }
+
+            // Only active hostile combatants count as enemy fight gaps: peaceful colony animals,
+            // non-combat worker mechs, fogged ancient-danger pawns, dormant clusters, and downed
+            // enemies do not push a side back to vanilla AI.
+            found = null;
+            for (int i = 0; i < uncoveredOnMap.Count && found == null; i++)
+            {
+                if (CombatSense.IsActiveHostileCombatant(uncoveredOnMap[i], faction, tick, settings.EngagementMemoryTicks))
+                {
+                    found = uncoveredOnMap[i];
+                }
+            }
+
+            for (int i = 0; i < uncoveredOnMap.Count && found == null && !settings.AllowUncoveredAllies; i++)
+            {
+                Pawn other = uncoveredOnMap[i];
+                if (other != pawn && Coverage.OwnSide(other, faction) && CombatSense.Engaged(other, tick, settings.EngagementMemoryTicks))
+                {
+                    found = other;
+                }
+            }
+
+            fightGapBySide[faction] = found;
+            return found;
+        }
+
+        private void ReportFightGap(Pawn pawn, Pawn found, int tick, int engagementMemoryTicks)
+        {
+            // Once per fight: a side's fight ends once no uncovered pawn was seen for the engagement memory.
+            Faction faction = pawn.Faction;
+            Map map = pawn.Map;
+            var key = new FightKey(map.uniqueID, faction.loadID);
+            if (!loggedFightGaps.TryGetValue(key, out int lastSeen) || tick - lastSeen > engagementMemoryTicks)
+            {
+                string role = found.HostileTo(faction) ? "enemy " : "ally ";
+                string gap = Coverage.CachedGapOf(found, tick, CoverageRecheckTicks);
+                Log.Message("[SmarterCombatAI] The squads of " + faction.Name + " on " + map + " go to the vanilla AI: their fight has the " + role
+                            + found.LabelShort + " (" + gap + "), outside what the brain trained on. They come back once it is gone.");
+                BrainTrace.Simple(TraceKind.Fallback, pawn, "fight " + role.Trim(), found, gap);
+            }
+
+            loggedFightGaps[key] = tick;
+        }
+
+        private static bool Covered(Pawn pawn, BrainPawnState state, int tick)
+        {
+            string gap = Coverage.CachedGapOf(pawn, tick, CoverageRecheckTicks);
+            if (gap.Length == 0)
+            {
+                return true;
+            }
+
+            if (state.LoggedGap != state.CoverageGap)
+            {
+                state.LoggedGap = state.CoverageGap;
+                Log.Message("[SmarterCombatAI] " + pawn.LabelShort + " (" + pawn.thingIDNumber + ") stays with the vanilla AI: its "
+                            + state.CoverageGap + " is outside what the brain trained on.");
+                BrainTrace.Simple(TraceKind.Fallback, pawn, state.CoverageGap);
+            }
+
+            return false;
+        }
+
+        private void Take(BrainPawnState state)
+        {
+            Pawn pawn = state.Pawn;
+            state.Controlled = true;
+            ControlledCount++;
+            controlled.Add(state);
+            state.ClearIntent();
+            state.Clock.Reset();
+            state.Tier = BrainControl.Tier(pawn);
+            state.TeamKey = pawn.Faction?.loadID ?? -1;
+            state.EffectSignature = CombatSense.EffectSignature(pawn);
+            state.LastMeleeThreatId = pawn.mindState.meleeThreat?.thingIDNumber ?? -1;
+            state.AbilityCount = -1;
+            PollAbilities(state);
+            BrainTrace.Simple(TraceKind.Take, pawn, state.CombatReason.ToString());
+
+            // A pawn without a job of the brain's tree thinks now. For undrafted colonists,
+            // interrupt peacetime work or sleep (ThinkNode_ConditionalMustKeepLyingDown sits
+            // above Humanlike_PostMentalState) so they jump into combat immediately.
+            if (pawn.jobs != null && !Actuator.RunsInsertJob(pawn) && !Actuator.PlayerOrderActive(pawn))
+            {
+                if (ControlTable.SeatOf(pawn) == Seat.Colonist && !pawn.Drafted)
+                {
+                    pawn.jobs.ClearQueuedJobs(canReturnToPool: true);
+                    pawn.jobs.EndCurrentJob(JobCondition.InterruptForced);
+                }
+                else
+                {
+                    pawn.jobs.CheckForJobOverride();
+                }
+            }
+        }
+
+        private void Release(BrainPawnState state, string reason)
+        {
+            Pawn pawn = state.Pawn;
+            state.Controlled = false;
+            ControlledCount--;
+            controlled.Remove(state);
+            bool intentJob = Actuator.RunsIntentJob(pawn);
+            Building_Turret mannedTurret = state.Intent.Kind == IntentKind.ManTurret
+                ? state.Intent.Target.Thing as Building_Turret
+                : null;
+            if (state.CarryTakee != null && pawn.carryTracker?.CarriedThing == state.CarryTakee)
+            {
+                pawn.carryTracker.TryDropCarriedThing(pawn.Position, ThingPlaceMode.Near, out _);
+            }
+
+            state.ClearIntent();
+            state.Clock.DropEvents();
+            BrainTrace.Simple(TraceKind.Release, pawn, reason ?? "");
+
+            if (mannedTurret != null)
+            {
+                Actuator.EndManning(pawn, mannedTurret);
+            }
+
+            // The vanilla AI starts its own job at once; any other job (a player order, a melee
+            // reaction, a drug) runs on under the vanilla AI.
+            if (intentJob && pawn.Spawned && !pawn.Dead && pawn.jobs != null)
+            {
+                pawn.jobs.EndCurrentJob(JobCondition.InterruptForced);
+            }
+        }
+
+        // ---- 2. The decision events ------------------------------------------------------------
+
+        private void AfterTick(int tick)
+        {
+            // A path failure fails a walking intent whose job was current at the last refresh, or a ManTurret intent.
+            for (int i = 0; i < pathFailures.Count; i++)
+            {
+                BrainPawnState state = pathFailures[i];
+                if (state.Controlled && ((state.IntentJobId >= 0 && Walks(state.Intent)) || state.Intent.Kind == IntentKind.ManTurret))
+                {
+                    Actuator.FailIntent(state);
+                }
+            }
+
+            pathFailures.Clear();
+            for (int i = 0; i < controlled.Count; i++)
+            {
+                BrainPawnState state = controlled[i];
+                Pawn pawn = state.Pawn;
+                if (!pawn.Spawned)
+                {
+                    continue;
+                }
+
+                if (state.Intent.Kind == IntentKind.Attack && !state.IntentFailed && TargetGone(state.Intent.Target.Thing))
+                {
+                    Actuator.FailIntent(state);
+                    Notify(state, DecisionEvent.TargetDown, tick);
+                }
+
+                RefreshManning(state, tick);
+
+                // The brain's Wear or swap ended, done or failed: the pawn decides at once (rwsim GearDone).
+                if (state.GearJobId >= 0 && GearOrders.CurrentOrQueued(pawn, state.GearJobId) == null)
+                {
+                    state.GearJobId = -1;
+                    Notify(state, DecisionEvent.GearDone, tick);
+                }
+
+                if (state.IntentFailed && !state.FailureNoticed)
+                {
+                    state.FailureNoticed = true;
+                    Notify(state, DecisionEvent.IntentFailed, tick);
+                }
+
+                int effects = CombatSense.EffectSignature(pawn);
+                if (effects != state.EffectSignature)
+                {
+                    state.EffectSignature = effects;
+                    Notify(state, DecisionEvent.EffectChanged, tick);
+                }
+
+                if (PollAbilities(state))
+                {
+                    Notify(state, DecisionEvent.AbilityReady, tick);
+                }
+
+                Pawn threat = pawn.mindState.meleeThreat;
+                if (threat != null && threat.thingIDNumber != state.LastMeleeThreatId)
+                {
+                    state.LastMeleeThreatId = threat.thingIDNumber;
+                    Notify(state, DecisionEvent.MeleeThreat, tick);
+                }
+
+                StepCarryOrder(state);
+                state.IntentJobId = Actuator.RunsIntentJob(pawn) ? pawn.CurJob.loadID : -1;
+            }
+
+            WatchHazards(tick);
+        }
+
+        private static bool Walks(BrainIntent intent)
+        {
+            return intent.Kind == IntentKind.Move || intent.Kind == IntentKind.Attack && intent.Verb != null && intent.Verb.verbProps.IsMeleeAttack;
+        }
+
+        private static bool TargetGone(Thing target)
+        {
+            return target != null && (target.Destroyed || !target.Spawned || target is Pawn victim && (victim.Dead || victim.Downed));
+        }
+
+        // Whether a covered ability came off cooldown since the last check (rwsim AbilityReady).
+        private static bool PollAbilities(BrainPawnState state)
+        {
+            List<Ability> abilities = state.Pawn.abilities?.AllAbilitiesForReading;
+            int count = abilities?.Count ?? 0;
+            int cooling = 0;
+            for (int i = 0; i < count && i < 32; i++)
+            {
+                if (abilities[i].OnCooldown)
+                {
+                    cooling |= 1 << i;
+                }
+            }
+
+            bool ready = state.AbilityCount == count && (state.CoolingMask & ~cooling) != 0;
+            state.AbilityCount = count;
+            state.CoolingMask = cooling;
+            return ready;
+        }
+
+        // The carry order's Drop (rwsim carry_order_step): once the queued move has ended, a
+        // carrier standing on its cell with the teammate in its hands puts it down there.
+        private static void StepCarryOrder(BrainPawnState state)
+        {
+            if (state.CarryTakee == null)
+            {
+                return;
+            }
+
+            Pawn pawn = state.Pawn;
+            if (pawn.CurJob != null && pawn.CurJob.loadID == state.CarryMoveJobId || QueuedJob(pawn, state.CarryMoveJobId))
+            {
+                return;
+            }
+
+            if (pawn.Position == state.CarryDestination && pawn.carryTracker?.CarriedThing == state.CarryTakee)
+            {
+                pawn.carryTracker.TryDropCarriedThing(pawn.Position, ThingPlaceMode.Near, out _);
+            }
+
+            state.CarryTakee = null;
+            state.CarryDestination = IntVec3.Invalid;
+            state.CarryMoveJobId = -1;
+        }
+
+        private static bool QueuedJob(Pawn pawn, int loadId)
+        {
+            JobQueue queue = pawn.jobs?.jobQueue;
+            if (queue == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < queue.Count; i++)
+            {
+                if (queue[i].job.loadID == loadId)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private Hazard HazardOf(Thing exploder)
+        {
+            for (int i = 0; i < hazards.Count; i++)
+            {
+                if (hazards[i].Exploder == exploder)
+                {
+                    return hazards[i];
+                }
+            }
+
+            float radius = exploder is Projectile ? exploder.def.projectile?.explosionRadius ?? 0f : exploder.TryGetComp<CompExplosive>()?.ExplosiveRadius() ?? 0f;
+            var hazard = new Hazard { Exploder = exploder, Reach = radius + HazardNearCells };
+            hazards.Add(hazard);
+            return hazard;
+        }
+
+        private void WatchHazards(int tick)
+        {
+            for (int h = hazards.Count - 1; h >= 0; h--)
+            {
+                Hazard hazard = hazards[h];
+                Thing exploder = hazard.Exploder;
+                if (exploder.Destroyed || !exploder.Spawned)
+                {
+                    hazards.RemoveAt(h);
+                    continue;
+                }
+
+                for (int i = 0; i < controlled.Count; i++)
+                {
+                    BrainPawnState state = controlled[i];
+                    Pawn pawn = state.Pawn;
+                    if (pawn.Map == exploder.Map && !hazard.Notified.Contains(state) && pawn.Position.InHorDistOf(exploder.Position, hazard.Reach))
+                    {
+                        hazard.Notified.Add(state);
+                        Notify(state, DecisionEvent.Hazard, tick);
+                    }
+                }
+            }
+        }
+
+        private static void Notify(BrainPawnState state, DecisionEvent decisionEvent, int tick)
+        {
+            // A lost mount and a finished gear job leave the pawn idle: it decides at once.
+            bool atOnce = decisionEvent == DecisionEvent.TurretLost || decisionEvent == DecisionEvent.GearDone;
+            state.Clock.Notify(tick, atOnce ? 0 : state.Tier.ReactionTicks);
+            BrainTrace.Simple(TraceKind.Event, state.Pawn, decisionEvent.ToString());
+        }
+
+        // Watches a pawn manning an emplacement for shot, reload, threat, damage, and loss events
+        // (rwsim env.cpp refresh_manning). Loss wakes the pawn immediately (reactionTicks = 0).
+        private static void RefreshManning(BrainPawnState state, int tick)
+        {
+            if (state.Intent.Kind != IntentKind.ManTurret)
+            {
+                state.MountId = -1;
+                return;
+            }
+
+            Pawn pawn = state.Pawn;
+            Building_Turret turret = state.Intent.Target.Thing as Building_Turret;
+            if (turret == null || turret.Destroyed || !turret.Spawned)
+            {
+                Actuator.SetIntent(state, BrainIntent.Idle(), tick);
+                Notify(state, DecisionEvent.TurretLost, tick);
+                state.MountId = -1;
+                return;
+            }
+
+            bool reloading = MountOrders.TurretCrewReloading(pawn, turret);
+            if (turret.LastAttackTargetTick == tick)
+            {
+                Notify(state, DecisionEvent.TurretFired, tick);
+            }
+
+            if (state.IntentFailed || !MountOrders.CanCrewTurret(pawn, turret)
+                || (!reloading && !MountOrders.TurretHasSupply(pawn, turret)))
+            {
+                Actuator.SetIntent(state, BrainIntent.Idle(), tick);
+                Notify(state, DecisionEvent.TurretLost, tick);
+                state.MountId = -1;
+                return;
+            }
+
+            bool sameMount = state.MountId == turret.thingIDNumber;
+            bool threatened = MountOrders.TurretCrewThreatened(pawn, turret);
+            if (reloading && (!sameMount || !state.MountReloading))
+            {
+                Notify(state, DecisionEvent.TurretReloading, tick);
+            }
+
+            if (threatened && (!sameMount || !state.MountThreatened))
+            {
+                Notify(state, DecisionEvent.TurretThreat, tick);
+            }
+
+            if (sameMount && turret.HitPoints < state.MountHp)
+            {
+                Notify(state, DecisionEvent.TurretDamaged, tick);
+            }
+
+            state.MountId = turret.thingIDNumber;
+            state.MountHp = turret.HitPoints;
+            state.MountReloading = reloading;
+            state.MountThreatened = threatened;
+        }
+
+        // ---- 3. The decisions ------------------------------------------------------------------
+
+        // A player order holds the pawn, except the brain's own gear order: a suiting-up pawn still
+        // decides on events (rwsim Env::can_decide).
+        private static bool CanDecide(BrainPawnState state)
+        {
+            Pawn pawn = state.Pawn;
+            return state.Controlled && pawn.Spawned && !pawn.Dead && !pawn.Downed && !pawn.InMentalState
+                   && !Actuator.PlayerOrderActive(pawn, state.GearJobId) && ControlTable.ForPawn(pawn).Controlled;
+        }
+
+        // While the brain's gear order runs the pawn has no floor and decides on events alone (rwsim collect_due).
+        private static int FloorTicks(BrainPawnState state) => state.GearJobId >= 0 ? int.MaxValue : state.Tier.DecisionFloorTicks;
+
+        // A new Idle, Move or Attack ends the brain's gear order, as a player's order ends a Wear or a
+        // swap (rwsim Env::apply_intent); only Continue keeps it. The director wakes the pawn when it sees the job end.
+        private static void EndGearOrder(BrainPawnState state)
+        {
+            if (state.GearJobId >= 0)
+            {
+                GearOrders.EndOrderedJob(state.Pawn, state.GearJobId);
+            }
+        }
+
+        private void DecideRounds(int tick)
+        {
+            foreach (List<BrainPawnState> list in dueByTeam.Values)
+            {
+                list.Clear();
+            }
+
+            teams.Clear();
+            for (int i = 0; i < controlled.Count; i++)
+            {
+                BrainPawnState state = controlled[i];
+                if (!state.Clock.Due(tick, FloorTicks(state)) || !CanDecide(state))
+                {
+                    continue;
+                }
+
+                if (!dueByTeam.TryGetValue(state.TeamKey, out List<BrainPawnState> list))
+                {
+                    list = new List<BrainPawnState>();
+                    dueByTeam[state.TeamKey] = list;
+                }
+
+                if (list.Count == 0)
+                {
+                    teams.Add(state.TeamKey);
+                }
+
+                list.Add(state);
+            }
+
+            cursors.Clear();
+            for (int t = 0; t < teams.Count; t++)
+            {
+                cursors.Add(0);
+                Rand.PushState(Gen.HashCombineInt(tick, teams[t]));
+                try
+                {
+                    TurnOrder.Shuffle(dueByTeam[teams[t]], VerseRandom.Instance);
+                }
+                finally
+                {
+                    Rand.PopState();
+                }
+            }
+
+            while (teams.Count > 0)
+            {
+                roundPawns.Clear();
+                roundDecisions.Clear();
+                for (int t = 0; t < teams.Count; t++)
+                {
+                    List<BrainPawnState> list = dueByTeam[teams[t]];
+                    while (cursors[t] < list.Count)
+                    {
+                        BrainPawnState state = list[cursors[t]];
+                        cursors[t]++;
+                        if (!CanDecide(state))
+                        {
+                            continue;
+                        }
+
+                        roundPawns.Add(state);
+                        roundDecisions.Add(DecideOne(state, tick));
+                        break;
+                    }
+                }
+
+                if (roundPawns.Count == 0)
+                {
+                    break;
+                }
+
+                for (int i = 0; i < roundPawns.Count; i++)
+                {
+                    Apply(roundPawns[i], roundDecisions[i], tick);
+                }
+            }
+        }
+
+        private BrainDecision DecideOne(BrainPawnState state, int tick)
+        {
+            state.Clock.Decided(tick);
+            context.Tick = tick;
+            context.Tier = state.Tier;
+            context.Control = ControlTable.ForPawn(state.Pawn);
+            context.Meter = meter;
+            context.Random = VerseRandom.Instance;
+            meter.AddDecision();
+            Rand.PushState(Gen.HashCombineInt(tick, state.Pawn.thingIDNumber));
+            try
+            {
+                return source.Decide(state, context);
+            }
+            catch (Exception e)
+            {
+                Log.ErrorOnce("[SmarterCombatAI] " + source.Name + " failed to decide for " + state.Pawn + ": " + e, state.Pawn.thingIDNumber ^ 0x5CA0003);
+                BrainTrace.Simple(TraceKind.Error, state.Pawn, "decide", note: e.Message);
+                return BrainDecision.Continue();
+            }
+            finally
+            {
+                Rand.PopState();
+            }
+        }
+
+        private void Apply(BrainPawnState state, BrainDecision decision, int tick)
+        {
+            long start = BudgetMeter.Now();
+            string note = null;
+            LiveCombatReplay.Session replay = ReplayHooks.BeginBrainDecision(state.Pawn, decision);
+            try
+            {
+                switch (decision.Kind)
+                {
+                    case ActionKind.Idle:
+                        note = state.Intent.Kind == IntentKind.ManTurret ? "kept" : Intend(state, BrainIntent.Idle(), tick);
+                        EndGearOrder(state);
+                        break;
+                    case ActionKind.Move:
+                        note = Intend(state, BrainIntent.Move(decision.Cell), tick);
+                        EndGearOrder(state);
+                        break;
+                    case ActionKind.Attack:
+                        note = Intend(state, BrainIntent.Attack(decision.Target, decision.Verb, decision.AimMode), tick);
+                        EndGearOrder(state);
+                        break;
+                    case ActionKind.UseAbility:
+                        note = UseOrders.Use(state, decision.Usable, decision.Target, decision.Destination);
+                        if (note != null)
+                        {
+                            BrainTrace.Simple(TraceKind.Refused, state.Pawn, decision.Usable.Label, decision.Target.Thing, note);
+                        }
+                        else
+                        {
+                            state.RecentUse = decision;
+                            state.RecentUseTick = tick;
+                        }
+
+                        break;
+                }
+            }
+            catch (Exception e)
+            {
+                // A command whose game code throws is what the game's UI logs when an exception
+                // escapes a player's command: it is logged and the game goes on (rwsim run_command).
+                note = "error: " + e.Message;
+                Log.ErrorOnce("[SmarterCombatAI] Carrying out " + decision + " for " + state.Pawn + " failed: " + e, state.Pawn.thingIDNumber ^ 0x5CA0004);
+            }
+
+            ReplayHooks.EndBrainDecision(replay, state.Pawn, note);
+            state.LastDecision = decision;
+            state.LastDecisionTick = tick;
+            meter.AddSince(BudgetPart.Jobs, start);
+            BrainTrace.Decision(state.Pawn, decision, note);
+        }
+
+        // A model's new intent within the tier's min_switch_ticks of its last change is refused,
+        // and Continue applies; the debug rule, like a scripted bot, has no such discipline. Leaving
+        // a manned turret is never blocked by switch discipline (rwsim env.cpp apply_intent).
+        private string Intend(BrainPawnState state, BrainIntent intent, int tick)
+        {
+            if (state.Intent.Kind == IntentKind.ManTurret && intent.Kind == IntentKind.Idle)
+            {
+                return "kept";
+            }
+
+            bool changes = !(intent.SameAs(state.Intent) && !state.IntentFailed);
+            if (changes && source.IsPolicy && state.Intent.Kind != IntentKind.ManTurret
+                && Discipline.SwitchRefused(state.Tier.MinSwitchTicks, state.Intent.ChangedTick, tick))
+            {
+                return "switch refused by the tier's discipline";
+            }
+
+            return Actuator.SetIntent(state, intent, tick) ? null : "kept";
+        }
+
+        private struct FightKey : IEquatable<FightKey>
+        {
+            private readonly int map;
+            private readonly int faction;
+
+            public FightKey(int map, int faction)
+            {
+                this.map = map;
+                this.faction = faction;
+            }
+
+            public bool Equals(FightKey other) => map == other.map && faction == other.faction;
+
+            public override bool Equals(object obj) => obj is FightKey other && Equals(other);
+
+            public override int GetHashCode() => map * 397 ^ faction;
+        }
+
+        private sealed class Hazard
+        {
+            public Thing Exploder;
+            public float Reach;
+            public readonly List<BrainPawnState> Notified = new List<BrainPawnState>();
+        }
+    }
+
+    /// <summary>The game's random generator as the game-free code draws from it.</summary>
+    internal sealed class VerseRandom : IRandomSource
+    {
+        public static readonly VerseRandom Instance = new VerseRandom();
+
+        public bool Chance(float chance) => Rand.Chance(chance);
+
+        public int Range(int min, int max) => Rand.Range(min, max);
+    }
+}

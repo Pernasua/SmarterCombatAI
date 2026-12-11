@@ -1,0 +1,127 @@
+{
+  "format": "sca-model-folder-1",
+  "name": "brain_vanilla_v4",
+  "ruleset": "vanilla",
+  "network": {
+    "architecture": "mlx-rl RimWorldActor (src/games/rimworld/model.cpp)",
+    "arch_version": 2,
+    "d_model": 160,
+    "n_heads": 4,
+    "ffn_dim": 384,
+    "n_world_layers": 3,
+    "layer_norm_eps": 1e-05,
+    "parameters": 2155917,
+    "tensors": 195
+  },
+  "weights": {
+    "file": "actor_csharp.bin",
+    "format": "MLXRLW01",
+    "bytes": 8632704,
+    "sha256": "928bd5c72a23a418fd129fa6dd2193254a90f6cdee3dce9c3488dbf08b092743"
+  },
+  "schema": {
+    "file": "schema.json",
+    "name": "v4_gear",
+    "format": "rwsim-obs-schema-12",
+    "version": 12,
+    "feature_size": 7417,
+    "token_mask_size": 139,
+    "action_mask_size": 893,
+    "bytes": 51868,
+    "sha256": "c665164f10cf3de8742b95e9319b845058e4a1a09af0429b5f761ba7a4e8ced1",
+    "evidence": "the checkpoint's fingerprint rwobs-v4_gear-f34db63c8b6c09d9 is FNV-1a over this schema's layout (v4_gear:v12:7417:139:893:90:2x23:92:89:41:42:49:55:80:117)",
+    "librwsim": "rimworld-combat-ml 18c9d74, the m5 helper's build (published)"
+  },
+  "action_law": {
+    "selection": "greedy",
+    "trainer_evaluation": "rw_eval --greedy --bf16 (greedy, BF16 compute on the Metal GPU)"
+  },
+  "source": {
+    "host": "published",
+    "run": "v6.0-vanilla-gear-opo",
+    "stage": "p15_polish/soup_50_74",
+    "update": 74,
+    "path": "v6.0-vanilla-gear-opo/p15_polish/soup_50_74",
+    "checkpoint_metadata": {
+      "arch_version": "2",
+      "critic_conditional": "1",
+      "critic_num_bins": "51",
+      "critic_v_max": "3.000000",
+      "critic_v_min": "-1.000000",
+      "d_model": "160",
+      "ffn_dim": "384",
+      "n_heads": "4",
+      "n_world_layers": "3",
+      "outcome_offset": "1",
+      "schema": "rwobs-v4_gear-f34db63c8b6c09d9",
+      "soup_count": "2",
+      "soup_max_rel_l2": "0.004072",
+      "soup_min_cosine": "0.999992",
+      "soup_sources": "grandmaster_u50.safetensors,actor.safetensors",
+      "soup_weights": "0.5000,0.5000",
+      "stage": "grandmaster",
+      "update": "74"
+    },
+    "files": [
+      {
+        "file": "actor_csharp.bin",
+        "bytes": 8632704,
+        "sha256": "928bd5c72a23a418fd129fa6dd2193254a90f6cdee3dce9c3488dbf08b092743"
+      },
+      {
+        "file": "actor.safetensors",
+        "bytes": 8642011,
+        "sha256": "46936b70f8900aa87df30fcccdc440dd4a25a3bb7c0db783eb1471bb180ea7ad",
+        "note": "every tensor equals actor_csharp.bin's, bit for bit"
+      }
+    ],
+    "trainer": "mlx-rl 2e50a3a (the model sources sca_parity compiles)"
+  },
+  "packaged": {
+    "tool": "tools/BrainModels/brain_models.py",
+    "date": "2026-12-11T14:59:55Z"
+  },
+  "win_predictor": {
+    "file": "win_predictor_csharp.bin",
+    "format": "MLXRLW01",
+    "bytes": 2046797,
+    "sha256": "ccb97bdb72d57443da1858858856908092f1ea4d0653fca8f3f3503d28fe532d",
+    "source": "v6.0-vanilla-gear-opo/p15_polish/soup_50_74/win_predictor",
+    "evaluation": {
+      "schema": "rwobs-v4_gear-f34db63c8b6c09d9",
+      "network": {
+        "arch_version": 3,
+        "d_model": 128,
+        "n_heads": 4,
+        "ffn_dim": 256,
+        "n_world_layers": 2,
+        "layer_norm_eps": 1e-05,
+        "parameters": 510406
+      },
+      "gate_passed": true,
+      "best_epoch": 5,
+      "platt_scale": 0.906161,
+      "platt_bias": -0.0915736,
+      "csharp_platt_folded": true,
+      "holdout": {
+        "count": 53533,
+        "auc": 0.852947,
+        "ece_10bin": 0.0162037,
+        "brier": 0.153231,
+        "brier_skill": 0.366663,
+        "log_loss": 0.466008,
+        "log_loss_ratio": 0.6884,
+        "accuracy": 0.772757
+      }
+    },
+    "network": {
+      "arch_version": 3,
+      "d_model": 128,
+      "n_heads": 4,
+      "ffn_dim": 256,
+      "n_world_layers": 2,
+      "layer_norm_eps": 1e-05,
+      "parameters": 510406
+    }
+  }
+}

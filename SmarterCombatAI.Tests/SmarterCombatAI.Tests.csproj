@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The same target as RimWorld 1.7's Waylith runtime. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The mod's game-free code, compiled here without any game assembly: a Verse, RimWorld,
+         UnityEngine or Harmony reference under SmarterCombatAI/Brain fails this build. -->
+    <Compile Include="..\SmarterCombatAI\Brain\**\*.cs" Link="Linked\Brain\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The coverage list under the mod's logical name, so CoverageList.LoadEmbedded reads it here too. -->
+    <EmbeddedResource Include="..\SmarterCombatAI\Resources\rwsim-coverage.txt" LogicalName="SmarterCombatAI.Resources.rwsim-coverage.txt" Link="Linked\Resources\rwsim-coverage.txt" />
+    <EmbeddedResource Include="..\SmarterCombatAI\Resources\rwsim-coverage-ce.txt" LogicalName="SmarterCombatAI.Resources.rwsim-coverage-ce.txt" Link="Linked\Resources\rwsim-coverage-ce.txt" />
+    <EmbeddedResource Include="..\SmarterCombatAI\Resources\DemoMaps\*.json" LogicalName="SmarterCombatAI.Resources.DemoMaps.%(Filename)%(Extension)" Link="Linked\Resources\DemoMaps\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Test data: the simulator's published schemas (published observation schemas). -->
+    <None Include="Data\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+</Project>

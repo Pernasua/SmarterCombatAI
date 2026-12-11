@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using RimWorld;
+using SmarterCombatAI.Settings;
+using Verse;
+using Verse.AI;
+using Verse.AI.Group;
+
+namespace SmarterCombatAI.Control
+{
+    /// <summary>A pawn's side: a raider, an ally or a colonist; None for a prisoner or a pawn without a faction.</summary>
+    public enum Seat : byte
+    {
+        None,
+        Raider,
+        Ally,
+        Colonist,
+    }
+
+    /// <summary>The control table's answer for a pawn now: whether the brain may drive it, and where it may go.</summary>
+    public struct DutyControl
+    {
+        public bool Controlled;
+        public bool HasArea;
+        public IntVec3 AreaCenter;
+        public float AreaRadius;
+
+        public bool AreaContains(IntVec3 cell) => !HasArea || cell.InHorDistOf(AreaCenter, AreaRadius);
+    }
+
+    /// <summary>
+    /// The Lord control table (DESIGN.md "Teams and squads"): the game's Lords keep the strategy and
+    /// the brain fights inside each Lord's current toil. The brain may drive a pawn only where both
+    /// hold:
+    ///   - its Lord's toil is not one the game keeps: fleeing (LordToil_PanicFlee), leaving (every
+    ///     LordToil_ExitMap toil, LordToil_EnterShuttleOrLeave, LordToil_PrepareCaravan_Leave),
+    ///     kidnapping (LordToil_KidnapCover), stealing (LordToil_StealCover), staging
+    ///     (LordToil_Stage) and carrying off the wounded (LordToil_TakeWoundedGuest);
+    ///   - its duty is one the simulator's control table drives (rwsim env/control_table.hpp):
+    ///     AssaultColony, HuntEnemiesIndividual and HuntDownColonists anywhere; Defend and
+    ///     DefendBase inside duty.radius of duty.focus; Escort inside duty.radius of the escortee.
+    /// A lordless pawn of the player's faction (a drafted colonist) may be driven anywhere (the
+    /// simulator's leash radius 0); a lordless pawn of any other faction stays with the game. So the
+    /// brain drives a narrower set than it trained on, never a wider one: staging raiders and the
+    /// escorts of a leaving caravan (Escort under LordToil_ExitMapAndEscortCarriers) stay vanilla.
+    /// </summary>
+    public static class ControlTable
+    {
+        private static readonly Type[] GameKeptToils =
+        {
+            typeof(LordToil_PanicFlee),
+            typeof(LordToil_ExitMap),
+            typeof(LordToil_ExitMapAndDefendSelf),
+            typeof(LordToil_ExitMapAndEscortCarriers),
+            typeof(LordToil_ExitMapNear),
+            typeof(LordToil_ExitMapRandom),
+            typeof(LordToil_ExitMapTraderFighting),
+            typeof(LordToil_EnterShuttleOrLeave),
+            typeof(LordToil_PrepareCaravan_Leave),
+            typeof(LordToil_KidnapCover),
+            typeof(LordToil_StealCover),
+            typeof(LordToil_Stage),
+            typeof(LordToil_TakeWoundedGuest),
+        };
+
+        private static readonly string[] DrivenAnywhereDuties = { "AssaultColony", "HuntEnemiesIndividual", "HuntDownColonists" };
+        private static readonly string[] DrivenInAreaDuties = { "Defend", "DefendBase", "Escort" };
+
+        private static readonly Dictionary<Type, bool> gameKeptToilCache = new Dictionary<Type, bool>();
+        private static HashSet<DutyDef> drivenAnywhere;
+        private static HashSet<DutyDef> drivenInArea;
+        private static DutyDef manClosestTurret;
+
+        /// <summary>The duties whose combat-drug step the insert keeps (the simulator's kControlledDuties).</summary>
+        public static IEnumerable<DutyDef> DrivenDuties
+        {
+            get
+            {
+                ResolveDuties();
+                foreach (DutyDef duty in drivenAnywhere)
+                {
+                    yield return duty;
+                }
+
+                foreach (DutyDef duty in drivenInArea)
+                {
+                    yield return duty;
+                }
+
+                if (manClosestTurret != null)
+                {
+                    yield return manClosestTurret;
+                }
+            }
+        }
+
+        public static Seat SeatOf(Pawn pawn)
+        {
+            Faction faction = pawn.Faction;
+            if (faction == null || pawn.IsPrisoner)
+            {
+                return Seat.None;
+            }
+
+            if (faction.IsPlayer)
+            {
+                return Seat.Colonist;
+            }
+
+            Faction player = Faction.OfPlayerSilentFail;
+            if (player == null)
+            {
+                return Seat.None;
+            }
+
+            return faction.HostileTo(player) ? Seat.Raider : Seat.Ally;
+        }
+
+        /// <summary>Whether the settings give the brain this seat (a colonist also needs its own opt-in).</summary>
+        public static bool SeatEnabled(Seat seat, BrainSettings settings)
+        {
+            switch (seat)
+            {
+                case Seat.Raider: return settings.SeatRaiders;
+                case Seat.Ally: return settings.SeatAllies;
+                case Seat.Colonist: return settings.SeatColonists;
+                default: return false;
+            }
+        }
+
+        /// <summary>The table's row for the pawn's Lord toil and duty now. Reads only.</summary>
+        public static DutyControl ForPawn(Pawn pawn)
+        {
+            var control = new DutyControl();
+            Lord lord = pawn.GetLord();
+            if (lord == null)
+            {
+                control.Controlled = pawn.Faction != null && pawn.Faction.IsPlayer;
+                return control;
+            }
+
+            if (GameKeepsToil(lord.CurLordToil))
+            {
+                return control;
+            }
+
+            PawnDuty duty = pawn.mindState?.duty;
+            if (duty?.def == null)
+            {
+                return control;
+            }
+
+            ResolveDuties();
+            bool supportsManning = (ModelHost.Model?.Schema?.Version ?? 0) >= 10;
+            if (drivenAnywhere.Contains(duty.def) || (supportsManning && manClosestTurret != null && duty.def == manClosestTurret))
+            {
+                control.Controlled = true;
+            }
+            else if (drivenInArea.Contains(duty.def))
+            {
+                control.Controlled = true;
+                if (duty.focus.IsValid && duty.radius >= 0f)
+                {
+                    control.HasArea = true;
+                    control.AreaCenter = duty.focus.Cell;
+                    control.AreaRadius = duty.radius;
+                }
+            }
+
+            return control;
+        }
+
+        /// <summary>Whether the game keeps the toil (fleeing, leaving, kidnapping, stealing, staging, carrying off the wounded).</summary>
+        public static bool GameKeepsToil(LordToil toil)
+        {
+            if (toil == null)
+            {
+                return true;
+            }
+
+            Type type = toil.GetType();
+            if (!gameKeptToilCache.TryGetValue(type, out bool kept))
+            {
+                kept = false;
+                foreach (Type keptType in GameKeptToils)
+                {
+                    if (keptType.IsAssignableFrom(type))
+                    {
+                        kept = true;
+                        break;
+                    }
+                }
+
+                gameKeptToilCache[type] = kept;
+            }
+
+            return kept;
+        }
+
+        private static void ResolveDuties()
+        {
+            if (drivenAnywhere != null)
+            {
+                return;
+            }
+
+            drivenAnywhere = Resolve(DrivenAnywhereDuties);
+            drivenInArea = Resolve(DrivenInAreaDuties);
+            manClosestTurret = DefDatabase<DutyDef>.GetNamedSilentFail("ManClosestTurret");
+        }
+
+        private static HashSet<DutyDef> Resolve(string[] names)
+        {
+            var set = new HashSet<DutyDef>();
+            foreach (string name in names)
+            {
+                DutyDef def = DefDatabase<DutyDef>.GetNamedSilentFail(name);
+                if (def != null)
+                {
+                    set.Add(def);
+                }
+            }
+
+            return set;
+        }
+    }
+}

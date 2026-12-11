@@ -1,0 +1,115 @@
+# Model architecture
+
+[Decision loop](README.md) · [Observations](observation.md) · [Actions](actions.md)
+
+Two networks read the same fight. The **actor** chooses an action for one pawn. The **win predictor** estimates the chance that pawn’s side wins. Its answer never feeds back into the actor. Moving to cover can be the clear favorite even when the fight looks hopeless.
+
+```mermaid
+flowchart TD
+    W["World rows + mask"] --> A["Actor · 3 blocks"]
+    W --> P["Predictor · 2 blocks"]
+    C["Move and ability cells"] --> X["Compare cells"]
+    A --> X
+    A --> D["Decision vector"]
+    X --> D
+    D --> H["Action scores"]
+    P --> F["Calibrated win estimate"]
+```
+
+## Default models
+
+| | Vanilla Gear v6.0 | Combat Extended Mount v5.5 |
+| --- | ---: | ---: |
+| Input schema | [`v4_gear`, version 12](../Models/brain_vanilla_v4/schema.json) | [`v4_ce_mount`, version 11](../Models/brain_ce_v4/schema.json) |
+| Actor parameters | 2,155,917 | 2,161,837 |
+| Predictor parameters | 510,406 | 516,166 |
+| Training and export details | [Vanilla manifest](../Models/brain_vanilla_v4/model.json) | [CE manifest](../Models/brain_ce_v4/model.json) |
+
+Vanilla Gear supports outfit stands and loose apparel. CE Mount includes ammunition and extra attack modes.
+
+### Automatic selection
+
+At startup and on **Reload model**, [ModelHost](../SmarterCombatAI/Control/ModelHost.cs) checks which ruleset is active. Saved folder choices are ignored. The mod reads only the [bundled packages](../Models/).
+
+1. [ModelFolder](../SmarterCombatAI/Brain/ModelFolder.cs) ranks manifests by the numeric release in `source.run`. For example, `v5.10` outranks `v5.9`. Newer `packaged.date` values break ties. Unversioned runs come last.
+2. Only compatible packages for the active ruleset can load. The loader verifies file sizes, SHA-256 hashes, the schema and actor weights, then runs a warmup.
+3. If validation or observation binding fails, the mod logs the error and tries the next compatible package. If none works, RimWorld keeps control.
+
+**Model and diagnostics** shows the loaded version. The folder name, input schema version and network architecture can stay the same across several releases.
+
+## How the actors learned
+
+Both policies started with **behavior cloning**. They learned to imitate combat decisions, including examples of changing gear in Vanilla and crewing turrets in CE. That gave them a way to practice orders that require several steps before they pay off.
+
+**Reinforcement learning** then refined the policies in simulated fights. The reward included the outcome, allied casualties and role-specific costs such as damage to a defended base. In Vanilla Gear a win contributes 2 and a loss or timeout contributes 0. Discounting favors an earlier win without making a delayed loss more attractive.
+
+During training a **critic** estimated future reward across 51 bins from −1 to 3, using the scenario type, team and opponent category as extra context. The game leaves the critic out of the decision loop. Each release averages two actor checkpoints at equal weight, so the game runs a single C# forward pass per decision.
+
+## The actor
+
+### Encode the world
+
+[WorldEncoder](../SmarterCombatAI/Brain/WorldEncoder.cs) gives each [row family](observation.md#row-layout) its own projection. A column can mean health in one family and distance in another. Separate projections let the network interpret those fields independently, then compare all rows as vectors of the same width.
+
+| Network | Width | Attention heads | World blocks | Feed-forward width |
+| --- | ---: | ---: | ---: | ---: |
+| Actor, architecture 2 | 160 | 4 × 40 | 3 | 384 |
+| Win predictor, architecture 3 | 128 | 4 × 32 | 2 | 256 |
+
+Each present row passes through a linear layer, layer normalization, SiLU activation and a second linear layer. A learned type embedding identifies the family. The encoder adds the self and context vectors to make token zero. It sets aside movement and ability cells for a separate comparison.
+
+```text
+              rows      moves     ability cells     merge     world tokens
+Vanilla Gear   139   −    32    −       32        −   1     =      74
+CE Mount       141   −    32    −       32        −   1     =      76
+```
+
+Each block applies pre-normalized multi-head self-attention and a SiLU feed-forward network, with residual connections around both. Attention lets an enemy’s representation depend on nearby cover and teammates. Padding is masked. Learned markers identify the current attack target and whether the pawn is warming up a shot against it.
+
+The encoder combines token zero with a learned, attention-weighted average of valid tokens. A linear projection, SiLU and layer normalization produce the world vector. Token zero gives the deciding pawn a direct path to that vector even when the average emphasizes another pawn.
+
+### Compare destinations
+
+In the [rifleman example](observation.md#an-enemy-behind-a-wall), cell A matters because of its angle on E. [ActorInference](../SmarterCombatAI/Brain/ActorInference.cs) lets movement candidates attend to the world tokens and then to one another. A learned marker identifies an existing move destination. Ability cells attend to the world through their own encoder.
+
+Four vectors feed the decision layer.
+
+| Vector | Information retained |
+| --- | --- |
+| World | The pawn and its surroundings |
+| Current cell | A direct reference for staying put |
+| Pooled movement candidates | The available alternatives, including A |
+| Pooled ability cells | Locations that commands can affect |
+
+Keeping the current cell separate gives the actor a stable comparison even when 31 other cells compete for attention. The layer concatenates the four 160-value vectors, projects 640 values back to 160, then applies SiLU and layer normalization. The actor can weigh its options before deciding whether to move.
+
+### Score the options
+
+One linear layer scores five action kinds. Other output layers point into the current observation. For movement, a query derived from the decision vector scores each candidate vector `c`.
+
+```text
+score(c) = dot(query, c) / sqrt(160) + learned_bias(c)
+```
+
+The actor can use the same scoring rule for a doorway on one map and a field on another. The row supplies the cell’s properties and the game maps the index back to a location.
+
+For attacks, the actor combines the target and verb vectors and scores the pair. For abilities, the chosen ability changes the query for the first target. That target in turn changes the query for an optional destination. [Action selection](actions.md) applies the legality masks and turns the scores into an order.
+
+## The win predictor
+
+The [predictor](../SmarterCombatAI/Brain/WinPredictor.cs) has its own encoder weights and skips the actor’s cell comparisons and action heads. Its attention layers also receive a geometric bias. Two enemies can be equally distant from the rifleman yet stand together or on opposite flanks.
+
+For each pair of spatial tokens, a small network maps seven inputs to 16 hidden values and then to one bias per head. Its inputs are the two coordinate differences, distance, proximity, and three flags for same side, opposing sides and environment. Each head adds its bias before attention weights are normalized.
+
+A linear layer maps the predictor’s world vector to one score. The exported weights include the fitted calibration scale and bias, so the runtime applies a single sigmoid to get a probability.
+
+The trainer assigns each fight to one dataset split. This keeps earlier decisions from a holdout fight out of training, model selection and calibration.
+
+| Simulator holdout | Decisions | ROC AUC | Calibration error, 10 bins |
+| --- | ---: | ---: | ---: |
+| Vanilla Gear | 53,533 | 0.853 | 1.62% |
+| CE Mount | 37,666 | 0.835 | 3.16% |
+
+AUC measures how well the predictor ranks wins above losses. Calibration error measures how closely predicted probabilities match observed win rates across bins. These results come from the simulator. Accuracy in a particular modded colony is unknown.
+
+[Tactics](../SmarterCombatAI/Interface/CombatInspection.cs) keeps attackers on the left in demos. If a selected defender’s side has an 84% estimate, the panel shows 16% for attackers. Selecting an attacker can yield a different estimate because its observation differs.

@@ -1,0 +1,125 @@
+{
+  "format": "sca-model-folder-1",
+  "name": "brain_ce_v4",
+  "ruleset": "combat_extended",
+  "network": {
+    "architecture": "mlx-rl RimWorldActor (src/games/rimworld/model.cpp)",
+    "arch_version": 2,
+    "d_model": 160,
+    "n_heads": 4,
+    "ffn_dim": 384,
+    "n_world_layers": 3,
+    "layer_norm_eps": 1e-05,
+    "parameters": 2161837,
+    "tensors": 195
+  },
+  "weights": {
+    "file": "actor_csharp.bin",
+    "format": "MLXRLW01",
+    "bytes": 8656384,
+    "sha256": "90647a6cef6158d5236c3cc26b65872be73b77c6bc9f577a44492f448e8b9a72"
+  },
+  "schema": {
+    "file": "schema.json",
+    "name": "v4_ce_mount",
+    "format": "rwsim-obs-schema-11",
+    "version": 11,
+    "feature_size": 7616,
+    "token_mask_size": 141,
+    "action_mask_size": 973,
+    "bytes": 57407,
+    "sha256": "8e4ac78154137c272e6974ba0fc28663d7e241205c178912e820e25df4eeea6f",
+    "evidence": "the checkpoint's fingerprint rwobs-v4_ce_mount-5ceebfdf0c2e7d1e is FNV-1a over this schema's layout (v4_ce_mount:v11:7616:141:973:98:4x37:99:100:44:46:51:43:160:197)",
+    "librwsim": "rimworld-combat-ml 18c9d74, the m5 helper's build (/Volumes/Drive/rimworld-ml/rwsim-builds/main)"
+  },
+  "action_law": {
+    "selection": "greedy",
+    "trainer_evaluation": "rw_eval --greedy --bf16 (greedy, BF16 compute on the Metal GPU)"
+  },
+  "source": {
+    "host": "published",
+    "run": "v5.5-ce-mount-v3-opo",
+    "stage": "branch_50_50",
+    "update": 100,
+    "path": "v5.5-ce-mount-v3-opo/branch_50_50",
+    "checkpoint_metadata": {
+      "arch_version": "2",
+      "critic_conditional": "1",
+      "critic_num_bins": "51",
+      "critic_v_max": "3.000000",
+      "critic_v_min": "-1.000000",
+      "d_model": "160",
+      "ffn_dim": "384",
+      "n_heads": "4",
+      "n_world_layers": "3",
+      "schema": "rwobs-v4_ce_mount-5ceebfdf0c2e7d1e",
+      "soup_count": "2",
+      "soup_max_rel_l2": "0.008580",
+      "soup_min_cosine": "0.999963",
+      "soup_sources": "actor.safetensors,actor.safetensors",
+      "soup_weights": "0.5000,0.5000",
+      "update": "100"
+    },
+    "files": [
+      {
+        "file": "actor_csharp.bin",
+        "bytes": 8656384,
+        "sha256": "90647a6cef6158d5236c3cc26b65872be73b77c6bc9f577a44492f448e8b9a72"
+      },
+      {
+        "file": "actor.safetensors",
+        "bytes": 8665644,
+        "sha256": "0a33eb08238ab19006f26db37d0c6981b928ac7666b75200199cac413a6cdee1",
+        "note": "every tensor equals actor_csharp.bin's, bit for bit"
+      }
+    ],
+    "trainer": "mlx-rl 74f1873 (the model sources sca_parity compiles)"
+  },
+  "packaged": {
+    "tool": "tools/BrainModels/brain_models.py",
+    "date": "2026-12-11T10:10:52Z"
+  },
+  "win_predictor": {
+    "file": "win_predictor_csharp.bin",
+    "format": "MLXRLW01",
+    "bytes": 2069837,
+    "sha256": "1e005117e336edcd7afe3d405d92c6b504e466946847d54b35045f7563bba4a5",
+    "source": "/Volumes/Drive/rimworld-ml/runs/v5.5-ce-mount-v3-opo/branch_50_50/win_predictor",
+    "evaluation": {
+      "schema": "rwobs-v4_ce_mount-5ceebfdf0c2e7d1e",
+      "network": {
+        "arch_version": 3,
+        "d_model": 128,
+        "n_heads": 4,
+        "ffn_dim": 256,
+        "n_world_layers": 2,
+        "layer_norm_eps": 1e-05,
+        "parameters": 516166
+      },
+      "gate_passed": true,
+      "best_epoch": 3,
+      "platt_scale": 0.905401,
+      "platt_bias": 0.0535859,
+      "csharp_platt_folded": true,
+      "holdout": {
+        "count": 37666,
+        "auc": 0.835064,
+        "ece_10bin": 0.0315621,
+        "brier": 0.165288,
+        "brier_skill": 0.33158,
+        "log_loss": 0.501451,
+        "log_loss_ratio": 0.729172,
+        "accuracy": 0.760102
+      }
+    },
+    "network": {
+      "arch_version": 3,
+      "d_model": 128,
+      "n_heads": 4,
+      "ffn_dim": 256,
+      "n_world_layers": 2,
+      "layer_norm_eps": 1e-05,
+      "parameters": 516166
+    }
+  }
+}

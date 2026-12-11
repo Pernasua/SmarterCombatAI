@@ -1,0 +1,104 @@
+# What a pawn sees
+
+[Decision loop](README.md) · [Model architecture](model.md) · [Actions](actions.md)
+
+For each decision, [ObservationBuilder](../SmarterCombatAI/Observation/ObservationBuilder.cs) describes the fight from one pawn’s position. Each row describes a pawn, an object, a location or part of the fight. The model gets numbers, a **token mask** marking which rows exist, and an **action mask** marking which choices the pawn can make.
+
+## An enemy behind a wall
+
+Suppose a rifleman **P** has a hostile pawn **E** eight cells east. The wall blocks the shot. Cell **A** offers a clear angle. Only the relevant pawns are shown.
+
+```text
+    0 1 2 3 4 5 6 7 8     Vanilla Gear, one decision
+ 4  A · · · · · · · ·
+ 3  · · · · · · · · ·     P   candidate[0]   current cell
+ 2  · · · · · · · · ·     A   candidate[3]   possible move
+ 1  · · · · █ · · · ·     E   enemy[2]       standing hostile
+ 0  P · · · █ · · · E     █   solid wall
+```
+
+| Question | Lookup | Value |
+| --- | --- | --- |
+| Does the model know about E? | `token_mask[19 + 2]` | **1** |
+| Can P fire its primary weapon at E? | `action_mask[37 + 2 × 2 + 0]` | **0** |
+| Can P move to A? | `action_mask[5 + 3]` | **1** |
+
+The actor can use E’s position when comparing destinations even though it cannot choose that shot. Reaching A signals the decision clock. By then E may have moved, gone down or changed rows.
+
+## Row layout
+
+Each entry is **maximum rows × floats per row**. The two default [schemas](../Models/) define the field names, offsets, transforms and action slots. All indices start at zero.
+
+| Family | [Vanilla Gear](../Models/brain_vanilla_v4/schema.json) | [CE Mount](../Models/brain_ce_v4/schema.json) | Examples |
+| --- | ---: | ---: | --- |
+| `self` | 1 × 90 | 1 × 98 | Health, stance, current intent, equipment |
+| `context` | 1 × 37 | 1 × 37 | Role, objective, fight clock, relative strength |
+| `verb` | 2 × 23 | 4 × 37 | Attack mode, range, warmup, damage |
+| `teammate` | 15 × 92 | 15 × 99 | Position, health, weapon, known intent |
+| `enemy` | 16 × 89 | 16 × 100 | Cover and hit chance both ways, allies in the line of fire |
+| `structure` | 16 × 41 | 16 × 44 | Doors, turrets, power, path blockers |
+| `hazard` | 8 × 27 | 8 × 27 | Incoming explosives, fire, smoke, shields |
+| `cell_target` | 8 × 9 | 8 × 9 | Ground shots and pawns in the blast radius |
+| `candidate` | 32 × 42 | 32 × 46 | Movement destinations, travel cost, exposure |
+| `ability` | 8 × 49 | 8 × 51 | Abilities, items and commands |
+| `ability_cell` | 32 × 55 | 32 × 43 | Spatial targets and destinations for commands |
+| **Features** | **7,417** | **7,616** | 32-bit floats |
+| **Token mask** | **139** | **141** | One byte per row |
+| **[Action mask](actions.md#read-the-action-mask)** | **893** | **973** | One byte per option |
+
+### Decode one field
+
+In Vanilla Gear, enemy rows start at float 1,553. Each row has 89 floats. The first field, `pos`, starts at offset 0, so E’s position begins at **1,731** (`1553 + 2 × 89`).
+
+[RowWriter](../SmarterCombatAI/Brain/Observation/RowWriter.cs) turns the offset of eight cells east into five values. The scale for this field is 0.025.
+
+```text
+                 offset × scale     log(1 + distance)     unit direction
+raw (8, 0)  →    0.20     0.00            2.1972            1.00    0.00
+```
+
+At the pawn’s current cell all five position values are zero. The token mask distinguishes that cell from an empty row.
+
+For other fields, the schema’s `transform` tells you how to reproduce the numbers in a dump.
+
+| Transform | Values written |
+| --- | --- |
+| `linear` | Raw value times the field scale |
+| `log1p` | Natural log of `1 + max(value, 0) × scale`. The product rounds to float32 before the log. |
+| `ticks` | The same log transform plus a flag for positive time remaining |
+| `flag`, `one_hot`, `multi_hot` | A single 0 or 1, one selected column or several selected columns. Index −1 leaves a one-hot field all zero. |
+
+## What fits in the frame
+
+[DecisionContext](../SmarterCombatAI/Observation/DecisionContext.cs) sorts teammates by distance, excluding prisoners and the deciding pawn. Teammates include allied humanlikes and supported mechanoids. The pawn knows a teammate’s intent only when the AI controls that teammate and the tier allows sharing.
+
+The nearest standing enemies come first, followed by downed enemies. Thing ID breaks distance ties. Fog, psychological invisibility and peaceful, unengaged colony animals or worker mechs can exclude an enemy. A blocked shot alone does not. Standing counts include pawns beyond the row limits, while health share uses the retained rows.
+
+[CandidateStage](../SmarterCombatAI/Observation/CandidateStage.cs) reserves row 0 for the pawn’s cell. It considers standable cells within 900 ticks of travel, excluding cells outside the duty area or occupied by another standing pawn. Generators rank cells for cover, firing lines, crossfire, retreat and other purposes. They take turns adding distinct cells up to their quotas and the [tier limit](README.md#tier-presets). This leaves room for a firing angle like A even when several nearby cells offer good cover.
+
+A movement candidate, a ground shot and an ability target can point to the same map cell. Each has its own row because travel cost, blast radius and spell targeting answer different questions.
+
+## How a live fight maps to training
+
+The model expects the same inputs in a colony that it saw in simulated fights. Some come from the map, others from settings.
+
+| Input | Live interpretation |
+| --- | --- |
+| Role and objective | With buildings belonging to the map owner, hostile factions attack and the others defend. The objective is the center of those buildings at fight start. In a skirmish the objective is the nearest standing enemy, if any. |
+| Seat | Training paired defenders with the colonist seat and attackers and skirmishers with the raider seat. The input preserves those pairings. [ControlTable](../SmarterCombatAI/Control/ControlTable.cs) separately determines who can take control. |
+| Clock | [FightClock](../SmarterCombatAI/Observation/FightClock.cs) checks for threats every 30 ticks and ends the fight after 2,500 quiet ticks by default. The model sees a 40,000-tick raid or 10,800-tick skirmish horizon. [Elapsed time](../SmarterCombatAI/Brain/Observation/FightHorizon.cs) stops at 12,000 ticks or one tick before the horizon, whichever comes first. This keeps a long raid within the training range. |
+| Raid progress | The game tracks time until withdrawal and damage to the colony. The model gets the furthest progress toward each trigger across attacking groups, or zero in a skirmish. |
+| Role weights | [Defaults](../SmarterCombatAI/Brain/Observation/RewardDials.cs) for lives, base protection and spite are (0.50, 0.25, 0) for defenders, (0.08, 0, 0.30) for attackers and (0.08, 0, 0) for skirmishers. Changing them changes the input to the trained model. |
+| Unused signals | VIP value, objective carrying, scenario high-value tags and allowed-area features stay zero. Move and melee checks still enforce duty boundaries. |
+
+### Comparing a dump with the simulator
+
+In developer mode, choose **Smarter Combat AI → Dump observation** and click the pawn. [ObservationDebug](../SmarterCombatAI/Observation/ObservationDebug.cs) writes `Config/SmarterCombatAI/observations/obs_<tick>_<pawn>.json`. The builder reuses its frame, so compare the saved tick and pawn before comparing row numbers.
+
+1. Match each row by subject. A nearer enemy can push the same pawn into a different slot.
+2. Compare `raw` with `written`. A null raw value means the writer skipped a field. A zero in the token mask means the entire row was absent.
+3. Check the action mask against the same frame. For the rifleman, look at token 21, shot 41 and move 8.
+
+[Schema binding](../SmarterCombatAI/Brain/Observation/SchemaBinding.cs) rejects a required field without a producer when the builder is created.
+
+When raw values differ, check live game rules first. RimWorld uses the larger of door and grid costs where the simulator adds them. Unique weapons can change burst counts, Ideology can restrict drug use, and equally distant hazards can appear in a different order. The [travel flood](../SmarterCombatAI/Observation/TravelFlood.cs) also omits some pathfinder costs, so a candidate’s travel estimate can differ from the eventual route.
