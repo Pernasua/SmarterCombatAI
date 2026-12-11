@@ -10,27 +10,27 @@
     "ffn_dim": 384,
     "n_world_layers": 3,
     "layer_norm_eps": 1e-05,
-    "parameters": 2161837,
+    "parameters": 2164557,
     "tensors": 195
   },
   "weights": {
     "file": "actor_csharp.bin",
     "format": "MLXRLW01",
-    "bytes": 8656384,
-    "sha256": "90647a6cef6158d5236c3cc26b65872be73b77c6bc9f577a44492f448e8b9a72"
+    "bytes": 8667264,
+    "sha256": "779d6060ae99722e2c53cce007daa6e69ddf8783dbed52aa10f162166e1ac18c"
   },
   "schema": {
     "file": "schema.json",
-    "name": "v4_ce_mount",
-    "format": "rwsim-obs-schema-11",
-    "version": 11,
-    "feature_size": 7616,
+    "name": "v4_ce_gear",
+    "format": "rwsim-obs-schema-13",
+    "version": 13,
+    "feature_size": 8019,
     "token_mask_size": 141,
     "action_mask_size": 973,
-    "bytes": 57407,
-    "sha256": "8e4ac78154137c272e6974ba0fc28663d7e241205c178912e820e25df4eeea6f",
-    "evidence": "the checkpoint's fingerprint rwobs-v4_ce_mount-5ceebfdf0c2e7d1e is FNV-1a over this schema's layout (v4_ce_mount:v11:7616:141:973:98:4x37:99:100:44:46:51:43:160:197)",
-    "librwsim": "rimworld-combat-ml 18c9d74, the m5 helper's build (/Volumes/Drive/rimworld-ml/rwsim-builds/main)"
+    "bytes": 59476,
+    "sha256": "5e98fc8ea54eda62644df7868afec128f25c00101ffe940ddafe98ef449bce26",
+    "evidence": "the checkpoint's fingerprint rwobs-v4_ce_gear-cdea1736fa0e672e is FNV-1a over this schema's layout (v4_ce_gear:v13:8019:141:973:101:4x37:99:100:44:46:53:55:160:197)",
+    "librwsim": "rimworld-combat-ml 18c9d74, the m5 helper's build (published)"
   },
   "action_law": {
     "selection": "greedy",
@@ -38,10 +38,10 @@
   },
   "source": {
     "host": "published",
-    "run": "v5.5-ce-mount-v3-opo",
-    "stage": "branch_50_50",
-    "update": 100,
-    "path": "v5.5-ce-mount-v3-opo/branch_50_50",
+    "run": "v6.0-ce-gear-opo",
+    "stage": "p2_pure_rl_200u",
+    "update": 200,
+    "path": "v6.0-ce-gear-opo/p2_pure_rl_200u",
     "checkpoint_metadata": {
       "arch_version": "2",
       "critic_conditional": "1",
@@ -52,41 +52,38 @@
       "ffn_dim": "384",
       "n_heads": "4",
       "n_world_layers": "3",
-      "schema": "rwobs-v4_ce_mount-5ceebfdf0c2e7d1e",
-      "soup_count": "2",
-      "soup_max_rel_l2": "0.008580",
-      "soup_min_cosine": "0.999963",
-      "soup_sources": "actor.safetensors,actor.safetensors",
-      "soup_weights": "0.5000,0.5000",
-      "update": "100"
+      "outcome_offset": "1",
+      "schema": "rwobs-v4_ce_gear-cdea1736fa0e672e",
+      "stage": "grandmaster",
+      "update": "200"
     },
     "files": [
       {
         "file": "actor_csharp.bin",
-        "bytes": 8656384,
-        "sha256": "90647a6cef6158d5236c3cc26b65872be73b77c6bc9f577a44492f448e8b9a72"
+        "bytes": 8667264,
+        "sha256": "779d6060ae99722e2c53cce007daa6e69ddf8783dbed52aa10f162166e1ac18c"
       },
       {
         "file": "actor.safetensors",
-        "bytes": 8665644,
-        "sha256": "0a33eb08238ab19006f26db37d0c6981b928ac7666b75200199cac413a6cdee1",
+        "bytes": 8676406,
+        "sha256": "42f68829ee691fa4ab580e8994ee7da854d8fd11a58199ab3ab830e1b2cede1d",
         "note": "every tensor equals actor_csharp.bin's, bit for bit"
       }
     ],
-    "trainer": "mlx-rl 74f1873 (the model sources sca_parity compiles)"
+    "trainer": "mlx-rl 2e50a3a (the model sources sca_parity compiles)"
   },
   "packaged": {
     "tool": "tools/BrainModels/brain_models.py",
-    "date": "2026-12-11T10:10:52Z"
+    "date": "2026-12-11T23:53:53Z"
   },
   "win_predictor": {
     "file": "win_predictor_csharp.bin",
     "format": "MLXRLW01",
-    "bytes": 2069837,
-    "sha256": "1e005117e336edcd7afe3d405d92c6b504e466946847d54b35045f7563bba4a5",
-    "source": "/Volumes/Drive/rimworld-ml/runs/v5.5-ce-mount-v3-opo/branch_50_50/win_predictor",
+    "bytes": 2072397,
+    "sha256": "dbfd297e4d53251b638b3b4ec00caefe9704e11d342b5b3ce9f47747feb27a24",
+    "source": "v6.0-ce-gear-opo/p2_pure_rl_200u/win_predictor",
     "evaluation": {
-      "schema": "rwobs-v4_ce_mount-5ceebfdf0c2e7d1e",
+      "schema": "rwobs-v4_ce_gear-cdea1736fa0e672e",
       "network": {
         "arch_version": 3,
         "d_model": 128,
@@ -94,22 +91,22 @@
         "ffn_dim": 256,
         "n_world_layers": 2,
         "layer_norm_eps": 1e-05,
-        "parameters": 516166
+        "parameters": 516806
       },
       "gate_passed": true,
-      "best_epoch": 3,
-      "platt_scale": 0.905401,
-      "platt_bias": 0.0535859,
+      "best_epoch": 5,
+      "platt_scale": 0.868871,
+      "platt_bias": -0.0113303,
       "csharp_platt_folded": true,
       "holdout": {
-        "count": 37666,
-        "auc": 0.835064,
-        "ece_10bin": 0.0315621,
-        "brier": 0.165288,
-        "brier_skill": 0.33158,
-        "log_loss": 0.501451,
-        "log_loss_ratio": 0.729172,
-        "accuracy": 0.760102
+        "count": 51364,
+        "auc": 0.849077,
+        "ece_10bin": 0.0291409,
+        "brier": 0.155182,
+        "brier_skill": 0.357631,
+        "log_loss": 0.473848,
+        "log_loss_ratio": 0.700745,
+        "accuracy": 0.773051
       }
     },
     "network": {
@@ -119,7 +116,7 @@
       "ffn_dim": 256,
       "n_world_layers": 2,
       "layer_norm_eps": 1e-05,
-      "parameters": 516166
+      "parameters": 516806
     }
   }
 }
