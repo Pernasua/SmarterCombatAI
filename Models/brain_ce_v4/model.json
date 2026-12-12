@@ -17,7 +17,7 @@
     "file": "actor_csharp.bin",
     "format": "MLXRLW01",
     "bytes": 8667264,
-    "sha256": "779d6060ae99722e2c53cce007daa6e69ddf8783dbed52aa10f162166e1ac18c"
+    "sha256": "b8fb40297bcb44e03a34788f0c3b5d5b8fe55b15954d87f3008d1583cc63cf3e"
   },
   "schema": {
     "file": "schema.json",
@@ -38,10 +38,10 @@
   },
   "source": {
     "host": "published",
-    "run": "v6.0-ce-gear-opo",
-    "stage": "p2_pure_rl_200u",
+    "run": "v6.1-ce-pure-rl",
+    "stage": "p1_pure_rl_200u",
     "update": 200,
-    "path": "v6.0-ce-gear-opo/p2_pure_rl_200u",
+    "path": "v6.1-ce-pure-rl/p1_pure_rl_200u",
     "checkpoint_metadata": {
       "arch_version": "2",
       "critic_conditional": "1",
@@ -61,27 +61,27 @@
       {
         "file": "actor_csharp.bin",
         "bytes": 8667264,
-        "sha256": "779d6060ae99722e2c53cce007daa6e69ddf8783dbed52aa10f162166e1ac18c"
+        "sha256": "b8fb40297bcb44e03a34788f0c3b5d5b8fe55b15954d87f3008d1583cc63cf3e"
       },
       {
         "file": "actor.safetensors",
         "bytes": 8676406,
-        "sha256": "42f68829ee691fa4ab580e8994ee7da854d8fd11a58199ab3ab830e1b2cede1d",
+        "sha256": "c9409a084f97240be936efd396f229c3e7810618dc06d335e437e43cd43c3eb6",
         "note": "every tensor equals actor_csharp.bin's, bit for bit"
       }
     ],
-    "trainer": "mlx-rl 2e50a3a (the model sources sca_parity compiles)"
+    "trainer": "mlx-rl 97c10b5"
   },
   "packaged": {
     "tool": "tools/BrainModels/brain_models.py",
-    "date": "2026-12-11T23:53:53Z"
+    "date": "2026-12-12T06:16:40Z"
   },
   "win_predictor": {
     "file": "win_predictor_csharp.bin",
     "format": "MLXRLW01",
     "bytes": 2072397,
-    "sha256": "dbfd297e4d53251b638b3b4ec00caefe9704e11d342b5b3ce9f47747feb27a24",
-    "source": "v6.0-ce-gear-opo/p2_pure_rl_200u/win_predictor",
+    "sha256": "4948b1e535367f81f4af7a203f7ccaeee8b041afab23a1b155c3f95802c1858b",
+    "source": "v6.1-ce-pure-rl/cert_v61/win_predictor",
     "evaluation": {
       "schema": "rwobs-v4_ce_gear-cdea1736fa0e672e",
       "network": {
@@ -94,19 +94,19 @@
         "parameters": 516806
       },
       "gate_passed": true,
-      "best_epoch": 5,
-      "platt_scale": 0.868871,
-      "platt_bias": -0.0113303,
+      "best_epoch": 3,
+      "platt_scale": 0.890813,
+      "platt_bias": -0.0305242,
       "csharp_platt_folded": true,
       "holdout": {
-        "count": 51364,
-        "auc": 0.849077,
-        "ece_10bin": 0.0291409,
-        "brier": 0.155182,
-        "brier_skill": 0.357631,
-        "log_loss": 0.473848,
-        "log_loss_ratio": 0.700745,
-        "accuracy": 0.773051
+        "count": 51217,
+        "auc": 0.829594,
+        "ece_10bin": 0.0304805,
+        "brier": 0.16705,
+        "brier_skill": 0.316319,
+        "log_loss": 0.504593,
+        "log_loss_ratio": 0.740108,
+        "accuracy": 0.752426
       }
     },
     "network": {
