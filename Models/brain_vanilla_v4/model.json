@@ -17,7 +17,7 @@
     "file": "actor_csharp.bin",
     "format": "MLXRLW01",
     "bytes": 8632704,
-    "sha256": "928bd5c72a23a418fd129fa6dd2193254a90f6cdee3dce9c3488dbf08b092743"
+    "sha256": "ec60e815e09d39df3ba6f9811bcb91fb6f1cd1b03e71585bd064f08e307937ee"
   },
   "schema": {
     "file": "schema.json",
@@ -30,7 +30,7 @@
     "bytes": 51868,
     "sha256": "c665164f10cf3de8742b95e9319b845058e4a1a09af0429b5f761ba7a4e8ced1",
     "evidence": "the checkpoint's fingerprint rwobs-v4_gear-f34db63c8b6c09d9 is FNV-1a over this schema's layout (v4_gear:v12:7417:139:893:90:2x23:92:89:41:42:49:55:80:117)",
-    "librwsim": "rimworld-combat-ml 18c9d74, the m5 helper's build (published)"
+    "librwsim": "rimworld-combat-ml 1040b3f (published)"
   },
   "action_law": {
     "selection": "greedy",
@@ -38,10 +38,10 @@
   },
   "source": {
     "host": "published",
-    "run": "v6.0-vanilla-gear-opo",
-    "stage": "p15_polish/soup_50_74",
-    "update": 74,
-    "path": "v6.0-vanilla-gear-opo/p15_polish/soup_50_74",
+    "run": "v6.2-vanilla-pure-rl",
+    "stage": "p1_core",
+    "update": 350,
+    "path": "v6.2-vanilla-pure-rl/p1_core",
     "checkpoint_metadata": {
       "arch_version": "2",
       "critic_conditional": "1",
@@ -54,39 +54,34 @@
       "n_world_layers": "3",
       "outcome_offset": "1",
       "schema": "rwobs-v4_gear-f34db63c8b6c09d9",
-      "soup_count": "2",
-      "soup_max_rel_l2": "0.004072",
-      "soup_min_cosine": "0.999992",
-      "soup_sources": "grandmaster_u50.safetensors,actor.safetensors",
-      "soup_weights": "0.5000,0.5000",
       "stage": "grandmaster",
-      "update": "74"
+      "update": "350"
     },
     "files": [
       {
         "file": "actor_csharp.bin",
         "bytes": 8632704,
-        "sha256": "928bd5c72a23a418fd129fa6dd2193254a90f6cdee3dce9c3488dbf08b092743"
+        "sha256": "ec60e815e09d39df3ba6f9811bcb91fb6f1cd1b03e71585bd064f08e307937ee"
       },
       {
         "file": "actor.safetensors",
-        "bytes": 8642011,
-        "sha256": "46936b70f8900aa87df30fcccdc440dd4a25a3bb7c0db783eb1471bb180ea7ad",
+        "bytes": 8641835,
+        "sha256": "122c4f6aec0b18f609892b1966c7aa3143b59e3d05a9ad0fa23a73b889215225",
         "note": "every tensor equals actor_csharp.bin's, bit for bit"
       }
     ],
-    "trainer": "mlx-rl 2e50a3a (the model sources sca_parity compiles)"
+    "trainer": "mlx-rl 28ac01e"
   },
   "packaged": {
     "tool": "tools/BrainModels/brain_models.py",
-    "date": "2026-12-11T14:59:55Z"
+    "date": "2026-12-12T08:30:36Z"
   },
   "win_predictor": {
     "file": "win_predictor_csharp.bin",
     "format": "MLXRLW01",
     "bytes": 2046797,
-    "sha256": "ccb97bdb72d57443da1858858856908092f1ea4d0653fca8f3f3503d28fe532d",
-    "source": "v6.0-vanilla-gear-opo/p15_polish/soup_50_74/win_predictor",
+    "sha256": "b184eede583e491b1f3c20e461527992eecf700d6d6655ee8e28db810d9b326c",
+    "source": "v6.2-vanilla-pure-rl/p1_core/win_predictor",
     "evaluation": {
       "schema": "rwobs-v4_gear-f34db63c8b6c09d9",
       "network": {
@@ -99,19 +94,19 @@
         "parameters": 510406
       },
       "gate_passed": true,
-      "best_epoch": 5,
-      "platt_scale": 0.906161,
-      "platt_bias": -0.0915736,
+      "best_epoch": 3,
+      "platt_scale": 0.98993,
+      "platt_bias": -0.188769,
       "csharp_platt_folded": true,
       "holdout": {
-        "count": 53533,
-        "auc": 0.852947,
-        "ece_10bin": 0.0162037,
-        "brier": 0.153231,
-        "brier_skill": 0.366663,
-        "log_loss": 0.466008,
-        "log_loss_ratio": 0.6884,
-        "accuracy": 0.772757
+        "count": 53468,
+        "auc": 0.839693,
+        "ece_10bin": 0.0250174,
+        "brier": 0.160624,
+        "brier_skill": 0.337048,
+        "log_loss": 0.486415,
+        "log_loss_ratio": 0.717808,
+        "accuracy": 0.762662
       }
     },
     "network": {
