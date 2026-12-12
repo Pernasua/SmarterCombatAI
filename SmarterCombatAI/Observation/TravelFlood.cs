@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using RimWorld;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using Verse;
 using Verse.AI;
@@ -34,12 +35,6 @@ namespace SmarterCombatAI.Observation
         private const int Impassable = 10000;
         private const int Unknown = int.MinValue;
 
-        private static readonly IntVec3[] Steps =
-        {
-            new IntVec3(0, 0, 1), new IntVec3(0, 0, -1), new IntVec3(1, 0, 0), new IntVec3(-1, 0, 0),
-            new IntVec3(1, 0, 1), new IntVec3(1, 0, -1), new IntVec3(-1, 0, -1), new IntVec3(-1, 0, 1),
-        };
-
         private readonly int[] bucketHead = new int[MaxCost + 1];
         private Map map;
         private int sizeX;
@@ -70,6 +65,14 @@ namespace SmarterCombatAI.Observation
         /// <summary>The i-th touched map cell index (CellIndices order).</summary>
         public int TouchedAt(int i) => touched[i];
 
+        /// <summary>Tight bounding box of cells with finite cost (&gt;= 0) from the last flood.</summary>
+        internal int ReachedMinX { get; private set; }
+        internal int ReachedMaxX { get; private set; }
+        internal int ReachedMinZ { get; private set; }
+        internal int ReachedMaxZ { get; private set; }
+        internal bool HasReached { get; private set; }
+        internal int[] CostsRaw => costs;
+
         /// <summary>The cheapest path cost from the start to the cell, -1 where the flood did not reach it.</summary>
         public int Cost(IntVec3 cell)
         {
@@ -89,12 +92,14 @@ namespace SmarterCombatAI.Observation
         {
             Reset(onMap);
             Start = IntVec3.Invalid;
+            HasReached = false;
         }
 
         /// <summary>Floods from the pawn's cell; an unspawned pawn's flood reaches nothing.</summary>
-        public void Build(Pawn pawn)
+        public unsafe void Build(Pawn pawn)
         {
             Reset(pawn.MapHeld);
+            HasReached = false;
             if (!pawn.Spawned)
             {
                 return;
@@ -121,59 +126,279 @@ namespace SmarterCombatAI.Observation
             int maxZ = Math.Min(sizeZ - 1, Start.z + maxDist);
             FillDoorsAndBlocked(pawn, parms, minX, maxX, minZ, maxZ);
 
-            int start = Start.z * sizeX + Start.x;
-            Touch(start);
-            costs[start] = 0;
-            Enqueue(start, 0);
-            for (int cost = 0; cost <= MaxCost; cost++)
+            int sx = Start.x;
+            int sz = Start.z;
+            int start = sz * sizeX + sx;
+            int rMinX = sx, rMaxX = sx, rMinZ = sz, rMaxZ = sz;
+
+            int* pPath = (int*)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(pathGrid);
+            byte* pAvoid = useAvoidGrid ? (byte*)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(avoidGrid) : null;
+            int w = sizeX;
+            int h = sizeZ;
+            int wMinus1 = w - 1;
+            int hMinus1 = h - 1;
+
+            int tCount = touchedCount;
+            int qCount = queueCount;
+            int qCap = queueIndex.Length;
+            Building[] edif = edifices;
+
+            fixed (int* pCosts = costs, pEnter = enter, pTouched = touched, pHead = bucketHead)
+            fixed (ushort* pProv = providerCost)
+            fixed (bool* pBlocked = blocked, pCorner = corner)
             {
-                int entry = bucketHead[cost];
-                bucketHead[cost] = -1;
-                while (entry >= 0)
+                if (pEnter[start] == Unknown && pCosts[start] < 0)
                 {
-                    int index = queueIndex[entry];
-                    entry = queueNext[entry];
-                    if (costs[index] != cost)
+                    pTouched[tCount++] = start;
+                }
+
+                pCosts[start] = 0;
+                if (qCount == qCap)
+                {
+                    GrowQueue(ref qCap);
+                }
+
+                queueIndex[qCount] = start;
+                queueNext[qCount] = pHead[0];
+                pHead[0] = qCount++;
+
+                int[] qIdx = queueIndex;
+                int[] qNxt = queueNext;
+
+                for (int cost = 0; cost <= MaxCost; cost++)
+                {
+                    int entry = pHead[cost];
+                    pHead[cost] = -1;
+                    while (entry >= 0)
                     {
-                        // A stale entry: the cell was reached more cheaply after it was queued.
-                        continue;
-                    }
-
-                    int x = index % sizeX;
-                    int z = index / sizeX;
-                    for (int k = 0; k < Steps.Length; k++)
-                    {
-                        int nx = x + Steps[k].x;
-                        int nz = z + Steps[k].z;
-                        if (nx < 0 || nz < 0 || nx >= sizeX || nz >= sizeZ)
+                        int index = qIdx[entry];
+                        entry = qNxt[entry];
+                        if (pCosts[index] != cost)
                         {
                             continue;
                         }
 
-                        int next = nz * sizeX + nx;
-                        int step = EnterCost(next);
-                        if (step < 0)
+                        int z = index / w;
+                        int x = index - z * w;
+                        if (x < rMinX) rMinX = x;
+                        if (x > rMaxX) rMaxX = x;
+                        if (z < rMinZ) rMinZ = z;
+                        if (z > rMaxZ) rMaxZ = z;
+
+                        bool hasN = z < hMinus1;
+                        bool hasS = z > 0;
+                        bool hasE = x < wMinus1;
+                        bool hasW = x > 0;
+
+                        int cardBase = cost + cardinal;
+                        int diagBase = cost + diagonal;
+
+                        bool openN = false, openS = false, openE = false, openW = false;
+
+                        // Cardinal neighbors first — populates pCorner[] for all 4 adjacent cells
+                        // so diagonal steps read pCorner[] directly with zero extra EnterCost work.
+                        if (hasN)
                         {
-                            continue;
+                            int nIdx = index + w;
+                            int step = EnterCostFast(nIdx, pPath, pAvoid, pProv, pBlocked, pEnter, pCosts, pCorner, pTouched, ref tCount, edif);
+                            openN = pCorner[nIdx];
+                            if (step >= 0)
+                            {
+                                int nc = cardBase + step;
+                                if (nc <= MaxCost && (pCosts[nIdx] < 0 || nc < pCosts[nIdx]))
+                                {
+                                    pCosts[nIdx] = nc;
+                                    if (qCount == qCap) { GrowQueue(ref qCap); qIdx = queueIndex; qNxt = queueNext; }
+                                    qIdx[qCount] = nIdx; qNxt[qCount] = pHead[nc]; pHead[nc] = qCount++;
+                                }
+                            }
                         }
 
-                        bool isDiagonal = k >= 4;
-                        if (isDiagonal && (!CornerOpen(nz * sizeX + x) || !CornerOpen(z * sizeX + nx)))
+                        if (hasS)
                         {
-                            continue;
+                            int sIdx = index - w;
+                            int step = EnterCostFast(sIdx, pPath, pAvoid, pProv, pBlocked, pEnter, pCosts, pCorner, pTouched, ref tCount, edif);
+                            openS = pCorner[sIdx];
+                            if (step >= 0)
+                            {
+                                int nc = cardBase + step;
+                                if (nc <= MaxCost && (pCosts[sIdx] < 0 || nc < pCosts[sIdx]))
+                                {
+                                    pCosts[sIdx] = nc;
+                                    if (qCount == qCap) { GrowQueue(ref qCap); qIdx = queueIndex; qNxt = queueNext; }
+                                    qIdx[qCount] = sIdx; qNxt[qCount] = pHead[nc]; pHead[nc] = qCount++;
+                                }
+                            }
                         }
 
-                        int nextCost = cost + step + (isDiagonal ? diagonal : cardinal);
-                        if (nextCost > MaxCost || (costs[next] >= 0 && costs[next] <= nextCost))
+                        if (hasE)
                         {
-                            continue;
+                            int eIdx = index + 1;
+                            int step = EnterCostFast(eIdx, pPath, pAvoid, pProv, pBlocked, pEnter, pCosts, pCorner, pTouched, ref tCount, edif);
+                            openE = pCorner[eIdx];
+                            if (step >= 0)
+                            {
+                                int nc = cardBase + step;
+                                if (nc <= MaxCost && (pCosts[eIdx] < 0 || nc < pCosts[eIdx]))
+                                {
+                                    pCosts[eIdx] = nc;
+                                    if (qCount == qCap) { GrowQueue(ref qCap); qIdx = queueIndex; qNxt = queueNext; }
+                                    qIdx[qCount] = eIdx; qNxt[qCount] = pHead[nc]; pHead[nc] = qCount++;
+                                }
+                            }
                         }
 
-                        costs[next] = nextCost;
-                        Enqueue(next, nextCost);
+                        if (hasW)
+                        {
+                            int wIdx = index - 1;
+                            int step = EnterCostFast(wIdx, pPath, pAvoid, pProv, pBlocked, pEnter, pCosts, pCorner, pTouched, ref tCount, edif);
+                            openW = pCorner[wIdx];
+                            if (step >= 0)
+                            {
+                                int nc = cardBase + step;
+                                if (nc <= MaxCost && (pCosts[wIdx] < 0 || nc < pCosts[wIdx]))
+                                {
+                                    pCosts[wIdx] = nc;
+                                    if (qCount == qCap) { GrowQueue(ref qCap); qIdx = queueIndex; qNxt = queueNext; }
+                                    qIdx[qCount] = wIdx; qNxt[qCount] = pHead[nc]; pHead[nc] = qCount++;
+                                }
+                            }
+                        }
+
+                        if (diagBase <= MaxCost)
+                        {
+                            if (openN && openE)
+                            {
+                                int neIdx = index + w + 1;
+                                int step = EnterCostFast(neIdx, pPath, pAvoid, pProv, pBlocked, pEnter, pCosts, pCorner, pTouched, ref tCount, edif);
+                                if (step >= 0)
+                                {
+                                    int nc = diagBase + step;
+                                    if (nc <= MaxCost && (pCosts[neIdx] < 0 || nc < pCosts[neIdx]))
+                                    {
+                                        pCosts[neIdx] = nc;
+                                        if (qCount == qCap) { GrowQueue(ref qCap); qIdx = queueIndex; qNxt = queueNext; }
+                                        qIdx[qCount] = neIdx; qNxt[qCount] = pHead[nc]; pHead[nc] = qCount++;
+                                    }
+                                }
+                            }
+
+                            if (openS && openE)
+                            {
+                                int seIdx = index - w + 1;
+                                int step = EnterCostFast(seIdx, pPath, pAvoid, pProv, pBlocked, pEnter, pCosts, pCorner, pTouched, ref tCount, edif);
+                                if (step >= 0)
+                                {
+                                    int nc = diagBase + step;
+                                    if (nc <= MaxCost && (pCosts[seIdx] < 0 || nc < pCosts[seIdx]))
+                                    {
+                                        pCosts[seIdx] = nc;
+                                        if (qCount == qCap) { GrowQueue(ref qCap); qIdx = queueIndex; qNxt = queueNext; }
+                                        qIdx[qCount] = seIdx; qNxt[qCount] = pHead[nc]; pHead[nc] = qCount++;
+                                    }
+                                }
+                            }
+
+                            if (openS && openW)
+                            {
+                                int swIdx = index - w - 1;
+                                int step = EnterCostFast(swIdx, pPath, pAvoid, pProv, pBlocked, pEnter, pCosts, pCorner, pTouched, ref tCount, edif);
+                                if (step >= 0)
+                                {
+                                    int nc = diagBase + step;
+                                    if (nc <= MaxCost && (pCosts[swIdx] < 0 || nc < pCosts[swIdx]))
+                                    {
+                                        pCosts[swIdx] = nc;
+                                        if (qCount == qCap) { GrowQueue(ref qCap); qIdx = queueIndex; qNxt = queueNext; }
+                                        qIdx[qCount] = swIdx; qNxt[qCount] = pHead[nc]; pHead[nc] = qCount++;
+                                    }
+                                }
+                            }
+
+                            if (openN && openW)
+                            {
+                                int nwIdx = index + w - 1;
+                                int step = EnterCostFast(nwIdx, pPath, pAvoid, pProv, pBlocked, pEnter, pCosts, pCorner, pTouched, ref tCount, edif);
+                                if (step >= 0)
+                                {
+                                    int nc = diagBase + step;
+                                    if (nc <= MaxCost && (pCosts[nwIdx] < 0 || nc < pCosts[nwIdx]))
+                                    {
+                                        pCosts[nwIdx] = nc;
+                                        if (qCount == qCap) { GrowQueue(ref qCap); qIdx = queueIndex; qNxt = queueNext; }
+                                        qIdx[qCount] = nwIdx; qNxt[qCount] = pHead[nc]; pHead[nc] = qCount++;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
+
+            touchedCount = tCount;
+            queueCount = qCount;
+            ReachedMinX = rMinX;
+            ReachedMaxX = rMaxX;
+            ReachedMinZ = rMinZ;
+            ReachedMaxZ = rMaxZ;
+            HasReached = true;
+        }
+
+        private unsafe static int EnterCostFast(int index, int* pPath, byte* pAvoid, ushort* pProv, bool* pBlocked,
+            int* pEnter, int* pCosts, bool* pCorner, int* pTouched, ref int tCount, Building[] edif)
+        {
+            int known = pEnter[index];
+            if (known != Unknown)
+            {
+                return known;
+            }
+
+            if (pCosts[index] < 0)
+            {
+                pTouched[tCount++] = index;
+            }
+
+            int cost = pPath[index];
+            ushort provider = pProv[index];
+            if (cost >= Impassable || provider == ushort.MaxValue)
+            {
+                cost = -1;
+            }
+            else
+            {
+                if (pAvoid != null)
+                {
+                    cost += pAvoid[index] * 8;
+                }
+
+                if (provider > cost)
+                {
+                    cost = provider;
+                }
+
+                if (pBlocked[index])
+                {
+                    cost += 175;
+                }
+
+                if (cost >= Impassable)
+                {
+                    cost = -1;
+                }
+            }
+
+            pEnter[index] = cost;
+            Building edifice = edif[index];
+            bool blockedSide = edifice != null && (edifice.def.Fillage == FillCategory.Full || edifice.def.IsFence);
+            pCorner[index] = cost >= 0 && !blockedSide;
+            return cost;
+        }
+
+        private void GrowQueue(ref int qCap)
+        {
+            qCap *= 2;
+            Array.Resize(ref queueIndex, qCap);
+            Array.Resize(ref queueNext, qCap);
         }
 
         public void Dispose()
@@ -187,53 +412,6 @@ namespace SmarterCombatAI.Observation
             blocked = null;
             touchedCount = 0;
             dynamicTouchedCount = 0;
-        }
-
-        // The entered cell's cost (PathFinderJob.IndexCost), -1 for no entry. A cell is enterable when
-        // its path grid cost and its door or provider cost are under 10000.
-        private int EnterCost(int index)
-        {
-            int known = enter[index];
-            if (known != Unknown)
-            {
-                return known;
-            }
-
-            Touch(index);
-            int cost = pathGrid[index];
-            ushort provider = providerCost[index];
-            if (cost >= Impassable || provider == ushort.MaxValue)
-            {
-                cost = -1;
-            }
-            else
-            {
-                if (useAvoidGrid)
-                {
-                    cost += avoidGrid[index] * 8;
-                }
-
-                cost = Math.Max(cost, provider) + (blocked[index] ? 175 : 0);
-                if (cost >= Impassable)
-                {
-                    cost = -1;
-                }
-            }
-
-            enter[index] = cost;
-            // PathFinderJob.Execute blocks diagonal corners only for full-fill buildings and
-            // unbashable fences; partial cover (sandbags, barricades) does not block diagonals.
-            Building edifice = edifices[index];
-            bool blockedSide = edifice != null && (edifice.def.Fillage == FillCategory.Full || edifice.def.IsFence);
-            corner[index] = cost >= 0 && !blockedSide;
-            return cost;
-        }
-
-        // PathFinderJob's diagonal rule: the cell beside the step is enterable and holds no building.
-        private bool CornerOpen(int index)
-        {
-            EnterCost(index);
-            return corner[index];
         }
 
         // Matches Verse.PathGridDoorsBlockedJob.Execute within the flood's reachable bounding box,
@@ -437,28 +615,6 @@ namespace SmarterCombatAI.Observation
             }
 
             dynamicTouched[dynamicTouchedCount++] = index;
-        }
-
-        private void Touch(int index)
-        {
-            if (enter[index] == Unknown && costs[index] < 0)
-            {
-                touched[touchedCount++] = index;
-            }
-        }
-
-        private void Enqueue(int index, int cost)
-        {
-            if (queueCount == queueIndex.Length)
-            {
-                Array.Resize(ref queueIndex, queueIndex.Length * 2);
-                Array.Resize(ref queueNext, queueNext.Length * 2);
-            }
-
-            queueIndex[queueCount] = index;
-            queueNext[queueCount] = bucketHead[cost];
-            bucketHead[cost] = queueCount;
-            queueCount++;
         }
     }
 }

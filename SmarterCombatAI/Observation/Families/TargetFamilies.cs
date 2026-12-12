@@ -104,7 +104,7 @@ namespace SmarterCombatAI.Observation.Families
                 RowWriter w = rows.Writer(row);
                 w.RelPos(pos, building.Position.x - pawn.Position.x, building.Position.z - pawn.Position.z);
                 w.OneHot(relation, (int)info.Relation);
-                float max = building.GetStatValue(StatDefOf.MaxHitPoints);
+                float max = building.GetStatValue(StatDefOf.MaxHitPoints, applyPostProcess: true, cacheStaleAfterTicks: 10);
                 w.Linear(hpFraction, max > 0f ? UnityEngine.Mathf.Clamp01(building.HitPoints / max) : 0f);
                 w.Log1p(maxHp, max);
                 w.Flag(turret, info.Turret);

@@ -219,6 +219,10 @@ namespace SmarterCombatAI.Control
 
         internal int WorkerCount => workers.Length;
 
+        internal void BeginTickBatch(int tick) => observations.BeginTickBatch(tick);
+
+        internal void EndTickBatch() => observations.EndTickBatch();
+
         internal int FreeWorkerCount
         {
             get

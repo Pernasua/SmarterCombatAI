@@ -146,6 +146,39 @@ namespace SmarterCombatAI.Observation.Families
         private static readonly AccessTools.FieldRef<Building_Battery, int> BatteryTicksToExplode =
             AccessTools.FieldRefAccess<Building_Battery, int>("ticksToExplode");
 
+        private static readonly Dictionary<ThingDef, bool> ExplosiveDefCache = new Dictionary<ThingDef, bool>();
+
+        private static bool DefHasExplosive(ThingDef def)
+        {
+            if (def == null)
+            {
+                return false;
+            }
+
+            if (ExplosiveDefCache.TryGetValue(def, out bool cached))
+            {
+                return cached;
+            }
+
+            bool has = false;
+            List<CompProperties> comps = def.comps;
+            if (comps != null)
+            {
+                for (int i = 0; i < comps.Count; i++)
+                {
+                    System.Type compClass = comps[i]?.compClass;
+                    if (compClass != null && typeof(CompExplosive).IsAssignableFrom(compClass))
+                    {
+                        has = true;
+                        break;
+                    }
+                }
+            }
+
+            ExplosiveDefCache[def] = has;
+            return has;
+        }
+
         private readonly List<Hazard> hazards = new List<Hazard>(64);
         private readonly List<Thing> rocks = new List<Thing>();
         private readonly List<int> group = new List<int>();
@@ -173,8 +206,8 @@ namespace SmarterCombatAI.Observation.Families
             tick = atTick;
             hazards.Clear();
             ScanProjectiles();
-            ScanWicks(ThingRequestGroup.HaulableEver);
-            ScanWicks(ThingRequestGroup.BuildingArtificial);
+            ScanHaulableWicks();
+            ScanBuildingWicks();
             ScanFires();
             ScanShields();
             ScanSmoke();
@@ -265,13 +298,14 @@ namespace SmarterCombatAI.Observation.Families
             }
         }
 
-        // Lit wicks: CompExplosive.wickStarted and burning Building_Battery fuses.
-        private void ScanWicks(ThingRequestGroup group)
+        // Lit wicks on haulables: skip defs without CompExplosive via static cache.
+        private void ScanHaulableWicks()
         {
-            List<Thing> things = map.listerThings.ThingsInGroup(group);
+            List<Thing> things = map.listerThings.ThingsInGroup(ThingRequestGroup.HaulableEver);
             for (int i = 0; i < things.Count; i++)
             {
-                if (!things[i].Spawned || things[i].Destroyed || !(things[i] is ThingWithComps withComps))
+                Thing thing = things[i];
+                if (!DefHasExplosive(thing.def) || !thing.Spawned || thing.Destroyed || !(thing is ThingWithComps withComps))
                 {
                     continue;
                 }
@@ -279,14 +313,41 @@ namespace SmarterCombatAI.Observation.Families
                 CompExplosive explosive = withComps.GetComp<CompExplosive>();
                 if (explosive != null && explosive.wickStarted)
                 {
-                    Hazard hazard = V1(things[i], 1);
+                    Hazard hazard = V1(thing, 1);
                     hazard.Radius = explosive.ExplosiveRadius();
                     hazard.TicksToBlast = explosive.wickTicksLeft;
                     hazard.Damage = DamageKind(explosive.Props.explosiveDamageType);
                     hazards.Add(hazard);
                 }
+            }
+        }
 
-                if (things[i] is Building_Battery battery)
+        // Lit wicks on buildings: CompExplosive.wickStarted and burning Building_Battery fuses.
+        private void ScanBuildingWicks()
+        {
+            List<Building> buildings = MapBuildingCache.ExplosiveOrBatteryBuildings(map);
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                Building building = buildings[i];
+                if (!building.Spawned || building.Destroyed)
+                {
+                    continue;
+                }
+
+                if (DefHasExplosive(building.def))
+                {
+                    CompExplosive explosive = building.GetComp<CompExplosive>();
+                    if (explosive != null && explosive.wickStarted)
+                    {
+                        Hazard hazard = V1(building, 1);
+                        hazard.Radius = explosive.ExplosiveRadius();
+                        hazard.TicksToBlast = explosive.wickTicksLeft;
+                        hazard.Damage = DamageKind(explosive.Props.explosiveDamageType);
+                        hazards.Add(hazard);
+                    }
+                }
+
+                if (building is Building_Battery battery)
                 {
                     int batteryTicks = BatteryTicksToExplode(battery);
                     if (batteryTicks > 0)
@@ -380,12 +441,13 @@ namespace SmarterCombatAI.Observation.Families
                 }
             }
 
+            GasGrid gasGrid = map.gasGrid;
             int perTick = Mathf.CeilToInt(area * (1f / 64f));
             int period = (area + perTick - 1) / perTick;
             int cloud = 0;
             for (int index = 0; index < area; index++)
             {
-                if (cloudOf[index] >= 0 || !indices.IndexToCell(index).AnyGas(map, GasType.BlindSmoke))
+                if (cloudOf[index] >= 0 || (gasGrid.GetDirect(index) & 0xFFu) == 0u)
                 {
                     continue;
                 }
@@ -400,11 +462,12 @@ namespace SmarterCombatAI.Observation.Families
                 stack.Push(index);
                 while (stack.Count > 0)
                 {
-                    IntVec3 c = indices.IndexToCell(stack.Pop());
+                    int popIdx = stack.Pop();
+                    IntVec3 c = indices.IndexToCell(popIdx);
                     cells++;
                     sumX += c.x;
                     sumZ += c.z;
-                    int density = map.gasGrid.DensityAt(c, GasType.BlindSmoke);
+                    int density = (int)(gasGrid.GetDirect(popIdx) & 0xFFu);
                     if (density > densest)
                     {
                         densest = density;
@@ -420,7 +483,7 @@ namespace SmarterCombatAI.Observation.Families
                         }
 
                         int at = indices.CellToIndex(next);
-                        if (cloudOf[at] >= 0 || !next.AnyGas(map, GasType.BlindSmoke))
+                        if (cloudOf[at] >= 0 || (gasGrid.GetDirect(at) & 0xFFu) == 0u)
                         {
                             continue;
                         }
@@ -449,11 +512,11 @@ namespace SmarterCombatAI.Observation.Families
         private void ScanWalls()
         {
             rocks.Clear();
-            List<Thing> buildings = map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingArtificial);
+            List<Building> buildings = MapBuildingCache.LifespanImpassableBuildings(map);
             for (int i = 0; i < buildings.Count; i++)
             {
-                Thing thing = buildings[i];
-                if (thing.Spawned && !thing.Destroyed && thing.def.passability == Traversability.Impassable && thing.TryGetComp<CompLifespan>() != null)
+                Building thing = buildings[i];
+                if (thing.Spawned && !thing.Destroyed && thing.GetComp<CompLifespan>() != null)
                 {
                     rocks.Add(thing);
                 }

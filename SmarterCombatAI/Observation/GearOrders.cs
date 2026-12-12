@@ -459,12 +459,7 @@ namespace SmarterCombatAI.Observation
                 };
             }
 
-            return new ArmorRatings
-            {
-                Sharp = PawnReader.OverallArmor(pawn, StatDefOf.ArmorRating_Sharp, worn),
-                Blunt = PawnReader.OverallArmor(pawn, StatDefOf.ArmorRating_Blunt, worn),
-                Heat = PawnReader.OverallArmor(pawn, StatDefOf.ArmorRating_Heat, worn),
-            };
+            return PawnReader.Armor(pawn, worn);
         }
 
         private static bool GivesShield(List<Apparel> worn)

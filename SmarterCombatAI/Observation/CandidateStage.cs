@@ -4,6 +4,7 @@ using RimWorld;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
 using SmarterCombatAI.Observation.Families;
+using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using Verse;
 
@@ -24,14 +25,16 @@ namespace SmarterCombatAI.Observation
 
         // The pool: every candidate cell the generators may propose, in map index order.
         private readonly List<PoolCell> pool = new List<PoolCell>();
+        private readonly List<int> nearPoolIndices = new List<int>(512);
         private float[] poolCover = new float[CandidateGenerators.Threats * 256];
         private int[] poolIndex = new int[0];
         private int[] poolCellIndices = new int[256];
         private int poolCellCount;
-        private int[] reachedIndices = new int[256];
         private bool poolBuilt;
 
         private readonly List<Threat> threats = new List<Threat>(CandidateGenerators.Threats);
+        private readonly CellShots.ShooterProfile[] threatShotProfiles = new CellShots.ShooterProfile[CandidateGenerators.Threats];
+        private readonly HashSet<IntVec3> activeReservedCells = new HashSet<IntVec3>();
         private readonly List<MeleeFight> fights = new List<MeleeFight>();
         private readonly List<TurretArc> turrets = new List<TurretArc>();
         private readonly List<IntVec3> crossfireRefs = new List<IntVec3>();
@@ -44,6 +47,7 @@ namespace SmarterCombatAI.Observation
         private readonly int[] taken = new int[CandidateGenerators.Count];
         private readonly Dictionary<Thing, int> structureIndex = new Dictionary<Thing, int>();
 
+        private ObservationBuilder currentBuilder;
         private DecisionContext ctx;
         private ObservationFrame currentFrame;
         private Targets targets;
@@ -77,6 +81,7 @@ namespace SmarterCombatAI.Observation
         {
             DecisionContext context = builder.Context;
             ObservationFrame frame = builder.Frame;
+            currentBuilder = builder;
             ctx = context;
             currentFrame = frame;
             targets = builder.Targets;
@@ -98,6 +103,7 @@ namespace SmarterCombatAI.Observation
             }
 
             pool.Clear();
+            nearPoolIndices.Clear();
             poolBuilt = false;
             for (int g = 0; g < ranked.Length; g++)
             {
@@ -105,6 +111,8 @@ namespace SmarterCombatAI.Observation
             }
 
             CollectThreats();
+            Array.Clear(threatShotProfiles, 0, threats.Count);
+            CollectActiveReservations();
             CollectTurrets();
             fights.Clear();
             crossfireTarget = null;
@@ -223,7 +231,7 @@ namespace SmarterCombatAI.Observation
         private static bool InArc(TurretArc turret, IntVec3 cell) =>
             cell.DistanceTo(turret.Turret.Position) <= turret.Range && turret.Verb.CanHitTargetFrom(turret.Turret.Position, cell);
 
-        private void BuildPool()
+        private unsafe void BuildPool()
         {
             pool.Clear();
             int cells = map.cellIndices.NumGridCells;
@@ -247,60 +255,95 @@ namespace SmarterCombatAI.Observation
                 poolCellCount = 0;
             }
 
-            // Iterate only the cells reached by the travel flood, sorted into map index order
-            // so tie-breaking and random draws stay identical to scanning the full grid.
+            // Scan the travel flood's tight bounding box in natural z*sizeX + x order:
+            // identical map-index order without Array.Sort or div/mod, reading grids via raw pointers.
             TravelFlood travel = ctx.Travel;
-            int touchedCount = travel.TouchedCount;
-            if (reachedIndices.Length < touchedCount)
+            int[] costsArr = travel.CostsRaw;
+            if (!travel.HasReached || costsArr == null)
             {
-                reachedIndices = new int[Math.Max(touchedCount, reachedIndices.Length * 2)];
+                poolBuilt = true;
+                return;
             }
 
-            int reachedCount = 0;
-            for (int i = 0; i < touchedCount; i++)
+            int sizeX = map.Size.x;
+            int meX = me.Position.x;
+            int meZ = me.Position.z;
+            int nearRadiusSq = (int)(CandidateGenerators.Radius * CandidateGenerators.Radius);
+            int minX = travel.ReachedMinX;
+            int maxX = travel.ReachedMaxX;
+            int minZ = travel.ReachedMinZ;
+            int maxZ = travel.ReachedMaxZ;
+
+            int* pNormal = (int*)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(map.pathing.Normal.pathGrid.Grid_Unsafe);
+            int* pFence = (int*)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(map.pathing.FenceBlocked.pathGrid.Grid_Unsafe);
+            ThingGrid thingGrid = map.thingGrid;
+
+            fixed (int* pCosts = costsArr)
             {
-                int index = travel.TouchedAt(i);
-                if (travel.CostAt(index) >= 0)
+                for (int cz = minZ; cz <= maxZ; cz++)
                 {
-                    reachedIndices[reachedCount++] = index;
+                    int rowBase = cz * sizeX;
+                    int dz = cz - meZ;
+                    int dzSq = dz * dz;
+                    for (int cx = minX; cx <= maxX; cx++)
+                    {
+                        int index = rowBase + cx;
+                        int ticks = pCosts[index];
+                        if (ticks < 0 || pNormal[index] >= 10000 || pFence[index] >= 10000)
+                        {
+                            continue;
+                        }
+
+                        var cell = new IntVec3(cx, 0, cz);
+                        if (hasArea && !cell.InHorDistOf(areaCenter, areaRadius))
+                        {
+                            continue;
+                        }
+
+                        List<Thing> things = thingGrid.ThingsListAtFast(index);
+                        int thingCount = things.Count;
+                        bool standable = true;
+                        Pawn occupant = null;
+                        for (int t = 0; t < thingCount; t++)
+                        {
+                            Thing thing = things[t];
+                            if (thing.def.passability != Traversability.Standable)
+                            {
+                                standable = false;
+                                break;
+                            }
+
+                            if (occupant == null && thing is Pawn p)
+                            {
+                                occupant = p;
+                            }
+                        }
+
+                        if (!standable || (occupant != null && occupant != me && !occupant.Downed))
+                        {
+                            continue;
+                        }
+
+                        int at = pool.Count;
+                        if (poolCellCount == poolCellIndices.Length)
+                        {
+                            Array.Resize(ref poolCellIndices, poolCellIndices.Length * 2);
+                        }
+
+                        poolCellIndices[poolCellCount++] = index;
+                        poolIndex[index] = at;
+                        int dx = cx - meX;
+                        var entry = new PoolCell { Cell = cell, Travel = ticks };
+                        if (dx * dx + dzSq <= nearRadiusSq)
+                        {
+                            entry.Near = true;
+                            entry.SeenBy = ViewOf(cell, at);
+                            nearPoolIndices.Add(at);
+                        }
+
+                        pool.Add(entry);
+                    }
                 }
-            }
-
-            Array.Sort(reachedIndices, 0, reachedCount);
-
-            for (int r = 0; r < reachedCount; r++)
-            {
-                int index = reachedIndices[r];
-                int ticks = travel.CostAt(index);
-                IntVec3 cell = map.cellIndices.IndexToCell(index);
-                if (!cell.Standable(map) || !InAllowedArea(cell))
-                {
-                    continue;
-                }
-
-                Pawn occupant = cell.GetFirstPawn(map);
-                if (occupant != null && occupant != me && !occupant.Downed)
-                {
-                    continue;
-                }
-
-                float distance = cell.DistanceTo(me.Position);
-                int at = pool.Count;
-                if (poolCellCount == poolCellIndices.Length)
-                {
-                    Array.Resize(ref poolCellIndices, poolCellIndices.Length * 2);
-                }
-
-                poolCellIndices[poolCellCount++] = index;
-                poolIndex[index] = at;
-                var entry = new PoolCell { Cell = cell, Travel = ticks, Distance = distance };
-                if (distance <= CandidateGenerators.Radius)
-                {
-                    entry.Near = true;
-                    entry.SeenBy = ViewOf(cell, at);
-                }
-
-                pool.Add(entry);
             }
 
             poolBuilt = true;
@@ -334,9 +377,6 @@ namespace SmarterCombatAI.Observation
             return seenBy;
         }
 
-        // The cells the pawn may move to under its duty (control's allowed area), or no bound.
-        private bool InAllowedArea(IntVec3 cell) => !hasArea || cell.InHorDistOf(areaCenter, areaRadius);
-
         // The structure entry of an edifice, or false when it is no relevant structure.
         private bool TryGetStructure(Thing thing, out StructureInfo structure)
         {
@@ -368,17 +408,38 @@ namespace SmarterCombatAI.Observation
         private void Rank(CandidateGenerator generator, bool nearOnly)
         {
             ranker.Clear();
-            for (int i = 0; i < pool.Count; i++)
+            IntVec3 mePos = me.Position;
+            if (nearOnly)
             {
-                PoolCell cell = pool[i];
-                if ((nearOnly && !cell.Near) || cell.Cell == me.Position)
+                for (int n = 0; n < nearPoolIndices.Count; n++)
                 {
-                    continue;
-                }
+                    int i = nearPoolIndices[n];
+                    PoolCell cell = pool[i];
+                    if (cell.Cell == mePos)
+                    {
+                        continue;
+                    }
 
-                if (Score(generator, i, out float score))
+                    if (Score(generator, i, out float score))
+                    {
+                        ranker.Offer(score, cell.Travel, i);
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < pool.Count; i++)
                 {
-                    ranker.Offer(score, cell.Travel, i);
+                    PoolCell cell = pool[i];
+                    if (cell.Cell == mePos)
+                    {
+                        continue;
+                    }
+
+                    if (Score(generator, i, out float score))
+                    {
+                        ranker.Offer(score, cell.Travel, i);
+                    }
                 }
             }
 
@@ -683,18 +744,21 @@ namespace SmarterCombatAI.Observation
 
         private void Crossfire()
         {
+            Thing[] mateAims = currentBuilder.TeammateAims;
+            int mateCount = ctx.Teammates.Count < mateAims.Length ? ctx.Teammates.Count : mateAims.Length;
             int bestCount = 0;
-            foreach (Pawn enemy in ctx.Enemies)
+            for (int e = 0; e < ctx.Enemies.Count; e++)
             {
+                Pawn enemy = ctx.Enemies[e];
                 if (enemy.Downed)
                 {
                     continue;
                 }
 
                 int count = 0;
-                foreach (Pawn ally in ctx.Teammates)
+                for (int m = 0; m < mateCount; m++)
                 {
-                    if (!ally.Downed && AimOf(ally) == enemy)
+                    if (mateAims[m] == enemy)
                     {
                         count++;
                     }
@@ -709,11 +773,11 @@ namespace SmarterCombatAI.Observation
 
             if (crossfireTarget != null)
             {
-                foreach (Pawn ally in ctx.Teammates)
+                for (int m = 0; m < mateCount; m++)
                 {
-                    if (!ally.Downed && AimOf(ally) == crossfireTarget)
+                    if (mateAims[m] == crossfireTarget)
                     {
-                        crossfireRefs.Add(ally.Position);
+                        crossfireRefs.Add(ctx.Teammates[m].Position);
                     }
                 }
             }
@@ -739,22 +803,6 @@ namespace SmarterCombatAI.Observation
             }
 
             Rank(CandidateGenerator.Crossfire, true);
-        }
-
-        // An ally's aim: its stance's or attack job's target, else its brain intent's Attack target.
-        private static Thing AimOf(Pawn ally)
-        {
-            Thing aim = PawnReader.AimTarget(ally);
-            if (aim == null)
-            {
-                BrainIntent intent = BrainControl.Intent(ally);
-                if (intent.Kind == IntentKind.Attack)
-                {
-                    aim = intent.Target.Thing;
-                }
-            }
-
-            return aim;
         }
 
         private bool CrossfireScore(int i, out float score)
@@ -813,10 +861,12 @@ namespace SmarterCombatAI.Observation
                 kind.Clear();
             }
 
-            for (int i = 0; i < pool.Count; i++)
+            IntVec3 mePos = me.Position;
+            for (int n = 0; n < nearPoolIndices.Count; n++)
             {
+                int i = nearPoolIndices[n];
                 PoolCell cell = pool[i];
-                if (!cell.Near || cell.Cell == me.Position)
+                if (cell.Cell == mePos)
                 {
                     continue;
                 }
@@ -952,6 +1002,9 @@ namespace SmarterCombatAI.Observation
         // ---- Objective: the reached cell nearest the team's objective, and the one about half as far along.
 
         private float objectiveHere;
+        private int objectiveHereSq;
+        private bool singleObjective;
+        private IntVec3 soleObjective;
 
         private void Objective()
         {
@@ -960,7 +1013,18 @@ namespace SmarterCombatAI.Observation
                 return;
             }
 
-            objectiveHere = ObjectiveDistanceOf(me.Position);
+            singleObjective = ctx.Objectives.Count == 1;
+            if (singleObjective)
+            {
+                soleObjective = ctx.Objectives[0];
+                objectiveHereSq = (me.Position - soleObjective).LengthHorizontalSquared;
+                objectiveHere = Mathf.Sqrt(objectiveHereSq);
+            }
+            else
+            {
+                objectiveHere = ObjectiveDistanceOf(me.Position);
+            }
+
             Rank(CandidateGenerator.Objective, false);
             List<int> list = ranked[(int)CandidateGenerator.Objective];
             if (list.Count == 0)
@@ -972,10 +1036,23 @@ namespace SmarterCombatAI.Observation
             var middle = new IntVec3((me.Position.x + best.x) / 2, 0, (me.Position.z + best.z) / 2);
             int half = -1;
             int halfDistance = 0;
+            IntVec3 mePos = me.Position;
             for (int i = 0; i < pool.Count; i++)
             {
                 IntVec3 cell = pool[i].Cell;
-                if (cell == me.Position || cell == best || ObjectiveDistanceOf(cell) >= objectiveHere)
+                if (cell == mePos || cell == best)
+                {
+                    continue;
+                }
+
+                if (singleObjective)
+                {
+                    if ((cell - soleObjective).LengthHorizontalSquared >= objectiveHereSq)
+                    {
+                        continue;
+                    }
+                }
+                else if (ObjectiveDistanceOf(cell) >= objectiveHere)
                 {
                     continue;
                 }
@@ -998,9 +1075,9 @@ namespace SmarterCombatAI.Observation
         private float ObjectiveDistanceOf(IntVec3 cell)
         {
             float nearest = 1e9f;
-            foreach (IntVec3 objective in ctx.Objectives)
+            for (int i = 0; i < ctx.Objectives.Count; i++)
             {
-                nearest = Mathf.Min(nearest, cell.DistanceTo(objective));
+                nearest = Mathf.Min(nearest, cell.DistanceTo(ctx.Objectives[i]));
             }
 
             return nearest;
@@ -1008,7 +1085,24 @@ namespace SmarterCombatAI.Observation
 
         private bool ObjectiveScore(int i, out float score)
         {
-            float distance = ObjectiveDistanceOf(pool[i].Cell);
+            IntVec3 cell = pool[i].Cell;
+            if (singleObjective)
+            {
+                int dx = cell.x - soleObjective.x;
+                int dz = cell.z - soleObjective.z;
+                int distSq = dx * dx + dz * dz;
+                if (distSq >= objectiveHereSq)
+                {
+                    score = 0f;
+                    return false;
+                }
+
+                // Strictly order-preserving with -sqrt(distSq) for RankedCells (exact float for distSq <= 2^24).
+                score = -distSq;
+                return true;
+            }
+
+            float distance = ObjectiveDistanceOf(cell);
             score = -distance;
             return distance < objectiveHere;
         }
@@ -1090,10 +1184,15 @@ namespace SmarterCombatAI.Observation
                 }
             }
 
-            foreach (Threat threat in threats)
+            bool useWeaponAcc = !currentBuilder.UsesCombatExtended;
+            ref PawnSnapshot selfSnap = ref currentBuilder.PawnCache.Get(me, currentBuilder, isSelf: true);
+            for (int k = 0; k < threats.Count; k++)
             {
+                Threat threat = threats[k];
                 float distance = cell.DistanceTo(threat.Pawn.Position);
-                if (threat.HasMyVerb && CellShots.TryHitChance(me, ranged, cell, threat.Pawn, threat.Pawn.Position, out float mine))
+                if (threat.HasMyVerb
+                    && CellShots.TryHitChance(ref selfSnap.ShotProfile, me, ranged, cell, threat.Pawn, threat.Pawn.Position,
+                        myWeapon, useWeaponAcc, sight, out float mine))
                 {
                     v.MyHitChance = Mathf.Max(v.MyHitChance, mine);
                     if (distance > threat.Range)
@@ -1103,7 +1202,8 @@ namespace SmarterCombatAI.Observation
                 }
 
                 if (threat.Verb != null
-                    && CellShots.TryHitChance(threat.Pawn, threat.Verb, threat.Pawn.Position, me, cell, out float theirs))
+                    && CellShots.TryHitChance(ref threatShotProfiles[k], threat.Pawn, threat.Verb, threat.Pawn.Position,
+                        me, cell, default, false, sight, out float theirs))
                 {
                     v.TheirHitChance = Mathf.Max(v.TheirHitChance, theirs);
                 }
@@ -1201,7 +1301,7 @@ namespace SmarterCombatAI.Observation
                 }
             }
 
-            if (!v.Reserved && IsActivelyReservedByOther(map.pawnDestinationReservationManager, cell, me, ctx))
+            if (!v.Reserved && IsActivelyReservedByOther(map.pawnDestinationReservationManager, cell, me))
             {
                 v.Reserved = true;
             }
@@ -1212,27 +1312,17 @@ namespace SmarterCombatAI.Observation
             return v;
         }
 
-        // Matches rwsim's PawnDestinationReservationManager (which releases claims on StopDead):
-        // RimWorld's IsReserved() also returns obsolete claims left after a pawn ended Goto, so
-        // ignore obsolete reservations and check active claims of combat participants.
-        private static bool IsActivelyReservedByOther(PawnDestinationReservationManager mgr, IntVec3 cell, Pawn me, DecisionContext ctx)
+        private void CollectActiveReservations()
         {
-            if (mgr.IsReserved(cell, out Pawn claimant) && claimant != null && claimant != me)
-            {
-                PawnDestinationReservationManager.PawnDestinationReservation recent = mgr.MostRecentReservationFor(claimant);
-                if (recent != null && !recent.obsolete && recent.job == claimant.CurJob && recent.target == cell)
-                {
-                    return true;
-                }
-            }
-
+            activeReservedCells.Clear();
+            PawnDestinationReservationManager mgr = map.pawnDestinationReservationManager;
             for (int i = 0; i < ctx.Teammates.Count; i++)
             {
                 Pawn mate = ctx.Teammates[i];
                 PawnDestinationReservationManager.PawnDestinationReservation res = mgr.MostRecentReservationFor(mate);
-                if (res != null && !res.obsolete && res.job == mate.CurJob && res.target == cell)
+                if (res != null && !res.obsolete && res.job == mate.CurJob)
                 {
-                    return true;
+                    activeReservedCells.Add(res.target);
                 }
             }
 
@@ -1240,7 +1330,27 @@ namespace SmarterCombatAI.Observation
             {
                 Pawn enemy = ctx.Enemies[i];
                 PawnDestinationReservationManager.PawnDestinationReservation res = mgr.MostRecentReservationFor(enemy);
-                if (res != null && !res.obsolete && res.job == enemy.CurJob && res.target == cell)
+                if (res != null && !res.obsolete && res.job == enemy.CurJob)
+                {
+                    activeReservedCells.Add(res.target);
+                }
+            }
+        }
+
+        // Matches rwsim's PawnDestinationReservationManager (which releases claims on StopDead):
+        // RimWorld's IsReserved() also returns obsolete claims left after a pawn ended Goto, so
+        // ignore obsolete reservations and check active claims of combat participants.
+        private bool IsActivelyReservedByOther(PawnDestinationReservationManager mgr, IntVec3 cell, Pawn me)
+        {
+            if (activeReservedCells.Contains(cell))
+            {
+                return true;
+            }
+
+            if (mgr.IsReserved(cell, out Pawn claimant) && claimant != null && claimant != me)
+            {
+                PawnDestinationReservationManager.PawnDestinationReservation recent = mgr.MostRecentReservationFor(claimant);
+                if (recent != null && !recent.obsolete && recent.job == claimant.CurJob && recent.target == cell)
                 {
                     return true;
                 }
@@ -1253,7 +1363,6 @@ namespace SmarterCombatAI.Observation
         {
             public IntVec3 Cell;
             public int Travel;
-            public float Distance;
             public bool Near;
             public byte SeenBy;
         }

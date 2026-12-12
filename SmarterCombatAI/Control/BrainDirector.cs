@@ -994,10 +994,6 @@ namespace SmarterCombatAI.Control
 
             bool useAsync = modelSource != null && !LiveCombatReplay.Enabled;
             int tickBudget = DecisionRounds<BrainPawnState>.DecisionsPerTick;
-            if (useAsync && controlled.Count >= 32)
-            {
-                tickBudget = Math.Min(4, modelSource.WorkerCount);
-            }
 
             rounds.BeginTick(tick, tickBudget);
             foreach (BrainPawnState state in controlled)
@@ -1017,40 +1013,54 @@ namespace SmarterCombatAI.Control
                 Rand.PopState();
             }
 
-            while (rounds.TakeRound())
+            modelSource?.BeginTickBatch(tick);
+            try
             {
-                roundPawns.Clear();
-                roundDecisions.Clear();
-                for (int i = 0; i < rounds.Current.Count; i++)
+                while (rounds.TakeRound())
                 {
-                    BrainPawnState state = rounds.Current[i];
-                    // An earlier round can change which orders are legal.
-                    if (!CanDecide(state))
+                    roundPawns.Clear();
+                    roundDecisions.Clear();
+                    for (int i = 0; i < rounds.Current.Count; i++)
                     {
-                        continue;
-                    }
-
-                    if (useAsync && CombatInspection.Watching(state.Pawn) == null)
-                    {
-                        context.Tick = tick;
-                        context.Tier = state.Tier;
-                        context.Control = ControlTable.ForPawn(state.Pawn);
-                        context.Meter = meter;
-                        context.Random = VerseRandom.Instance;
-                        if (modelSource.TrySubmitAsync(state, context, asyncGeneration))
+                        BrainPawnState state = rounds.Current[i];
+                        // An earlier round can change which orders are legal.
+                        if (!CanDecide(state))
                         {
                             continue;
                         }
+
+                        if (useAsync && CombatInspection.Watching(state.Pawn) == null)
+                        {
+                            context.Tick = tick;
+                            context.Tier = state.Tier;
+                            context.Control = ControlTable.ForPawn(state.Pawn);
+                            context.Meter = meter;
+                            context.Random = VerseRandom.Instance;
+                            if (modelSource.TrySubmitAsync(state, context, asyncGeneration))
+                            {
+                                continue;
+                            }
+                        }
+
+                        roundPawns.Add(state);
+                        roundDecisions.Add(DecideOne(state, tick));
                     }
 
-                    roundPawns.Add(state);
-                    roundDecisions.Add(DecideOne(state, tick));
-                }
+                    if (roundPawns.Count > 0)
+                    {
+                        modelSource?.EndTickBatch();
+                        for (int i = 0; i < roundPawns.Count; i++)
+                        {
+                            Apply(roundPawns[i], roundDecisions[i], tick);
+                        }
 
-                for (int i = 0; i < roundPawns.Count; i++)
-                {
-                    Apply(roundPawns[i], roundDecisions[i], tick);
+                        modelSource?.BeginTickBatch(tick);
+                    }
                 }
+            }
+            finally
+            {
+                modelSource?.EndTickBatch();
             }
         }
 

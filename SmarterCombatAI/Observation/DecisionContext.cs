@@ -128,7 +128,9 @@ namespace SmarterCombatAI.Observation
         public static bool CarriesObjective(Pawn pawn) => false;
 
         /// <summary>Fills the context for the pawn at the current tick.</summary>
-        public void Build(Pawn pawn)
+        public void Build(Pawn pawn) => Build(pawn, null);
+
+        internal void Build(Pawn pawn, PawnTickCache cache)
         {
             Pawn = pawn;
             Map = pawn.MapHeld;
@@ -136,8 +138,7 @@ namespace SmarterCombatAI.Observation
             CanAct = pawn.Spawned && !pawn.Dead && !pawn.Downed;
             Tier = BrainControl.IsControlled(pawn) ? BrainControl.StateOf(pawn).Tier : BrainControl.Tier(pawn);
             Fight = Map != null ? FightClock.Of(Map) : null;
-            CollectTeammates();
-            CollectEnemies();
+            CollectPawns(cache);
             Primary = PrimarySlot(pawn);
             Melee = pawn.kindDef.canMeleeAttack ? VerbSlot.Of(FirstMeleeVerb(pawn)) : default(VerbSlot);
             Role = RoleOf(pawn, Fight);
@@ -276,63 +277,96 @@ namespace SmarterCombatAI.Observation
             return null;
         }
 
-        private void CollectTeammates()
+        private void CollectPawns(PawnTickCache cache)
         {
             Teammates.Clear();
+            Enemies.Clear();
             StandingTeammates = Pawn.Spawned && !Pawn.Downed && !Pawn.Dead ? 1 : 0;
+            StandingEnemies = 0;
             if (Map == null)
             {
                 return;
             }
 
-            IReadOnlyList<Pawn> pawns = Map.mapPawns.AllPawnsSpawned;
-            for (int i = 0; i < pawns.Count; i++)
+            bool pawnSpawned = Pawn.Spawned;
+            Faction mine = Pawn.Faction;
+            int tick = Tick;
+            int memory = BrainControl.Settings?.EngagementMemoryTicks ?? InCombatRule.DefaultEngagementMemoryTicks;
+            if (cache != null)
             {
-                Pawn other = pawns[i];
-                if (!IsTeammate(Pawn, other))
+                List<PawnTickCache.SpawnedPawnEntry> entries = cache.GetSpawnedPawns(Map, tick, memory);
+                for (int i = 0; i < entries.Count; i++)
                 {
-                    continue;
-                }
+                    PawnTickCache.SpawnedPawnEntry e = entries[i];
+                    Pawn other = e.Pawn;
+                    if (other == Pawn)
+                    {
+                        continue;
+                    }
 
-                if (!other.Downed)
+                    Faction theirs = e.Faction;
+                    if (mine != null && theirs != null && !e.IsPrisoner && e.TrackedRace
+                        && (theirs == mine || mine.RelationKindWith(theirs) == FactionRelationKind.Ally))
+                    {
+                        if (!e.Downed)
+                        {
+                            StandingTeammates++;
+                        }
+
+                        Teammates.Add(other);
+                    }
+
+                    if (pawnSpawned && !e.Fogged && !e.Invisible && !e.PeacefulNonCombatant && Pawn.HostileTo(other))
+                    {
+                        if (!e.Downed)
+                        {
+                            StandingEnemies++;
+                        }
+
+                        Enemies.Add(other);
+                    }
+                }
+            }
+            else
+            {
+                IReadOnlyList<Pawn> pawns = Map.mapPawns.AllPawnsSpawned;
+                for (int i = 0; i < pawns.Count; i++)
                 {
-                    StandingTeammates++;
-                }
+                    Pawn other = pawns[i];
+                    if (other == Pawn || other.Dead || !other.Spawned)
+                    {
+                        continue;
+                    }
 
-                Teammates.Add(other);
+                    Faction theirs = other.Faction;
+                    if (mine != null && theirs != null && !other.IsPrisoner && Coverage.TrackedRace(other.def)
+                        && (theirs == mine || mine.RelationKindWith(theirs) == FactionRelationKind.Ally))
+                    {
+                        if (!other.Downed)
+                        {
+                            StandingTeammates++;
+                        }
+
+                        Teammates.Add(other);
+                    }
+
+                    if (pawnSpawned && !other.Fogged() && Pawn.HostileTo(other) && !other.IsPsychologicallyInvisible()
+                        && !CombatSense.IsPeacefulColonyNonCombatant(other, tick, memory))
+                    {
+                        if (!other.Downed)
+                        {
+                            StandingEnemies++;
+                        }
+
+                        Enemies.Add(other);
+                    }
+                }
             }
 
             Teammates.Sort(nearer);
             if (Teammates.Count > MaxTeammates)
             {
                 Teammates.RemoveRange(MaxTeammates, Teammates.Count - MaxTeammates);
-            }
-        }
-
-        private void CollectEnemies()
-        {
-            Enemies.Clear();
-            StandingEnemies = 0;
-            if (!Pawn.Spawned)
-            {
-                return;
-            }
-
-            IReadOnlyList<Pawn> pawns = Map.mapPawns.AllPawnsSpawned;
-            for (int i = 0; i < pawns.Count; i++)
-            {
-                Pawn other = pawns[i];
-                if (!IsEnemy(Pawn, other))
-                {
-                    continue;
-                }
-
-                if (!other.Downed)
-                {
-                    StandingEnemies++;
-                }
-
-                Enemies.Add(other);
             }
 
             Enemies.Sort(standingThenNearer);

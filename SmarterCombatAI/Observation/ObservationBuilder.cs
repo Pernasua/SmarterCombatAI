@@ -68,6 +68,20 @@ namespace SmarterCombatAI.Observation
         /// <summary>Schemas v4_gear (12) and v4_ce_gear (13): the wear and outfit-swap orders and the suit-up fields.</summary>
         internal bool SupportsGear => Schema.Version >= 12;
 
+        internal SightCache Sight => sight;
+
+        internal PawnTickCache PawnCache { get; } = new PawnTickCache();
+
+        internal PawnReader.DownStats MyDownStats { get; private set; }
+
+        internal Thing[] TeammateAims { get; } = new Thing[DecisionContext.MaxTeammates];
+
+        /// <summary>Shares read-only pawn snapshots across builds in the same tick batch (zero mutation between reads).</summary>
+        internal void BeginTickBatch(int tick) => PawnCache.BeginTickBatch(tick);
+
+        /// <summary>Ends the active tick batch and drops cached pawn references.</summary>
+        internal void EndTickBatch() => PawnCache.EndTickBatch();
+
         /// <summary>The frame every build writes into, reused.</summary>
         public ObservationFrame Frame { get; }
 
@@ -110,21 +124,18 @@ namespace SmarterCombatAI.Observation
             }
 
             long start = Stopwatch.GetTimestamp();
-            Frame.Begin(pawn, Find.TickManager.TicksGame);
-            Context.Build(pawn);
+            int tick = Find.TickManager.TicksGame;
+            Frame.Begin(pawn, tick);
+            PawnCache.BeginBuild(pawn.MapHeld, tick);
+            Context.Build(pawn, PawnCache);
             Targets.Collect(Context);
             FillSlots();
-            MyWeapon = PawnReader.Weapon(pawn);
-            if (UsesCombatExtended)
-            {
-                MyWeapon = CeDetector.Api.Weapon(Context.Primary.Verb, MyWeapon);
-                MyCeState = CeDetector.Api.PawnState(pawn, Context.Primary.Verb, true);
-                MyArmor = CeDetector.Api.ArmorRatingsOf(pawn, MyCeState);
-            }
-            else
-            {
-                MyArmor = PawnReader.Armor(pawn);
-            }
+            ref PawnSnapshot selfSnap = ref PawnCache.Get(pawn, this, isSelf: true);
+            MyWeapon = selfSnap.Weapon;
+            MyArmor = selfSnap.Armor;
+            MyCeState = selfSnap.CeState;
+            MyDownStats = selfSnap.DownStats;
+            ComputeTeammateAims();
             long contextDone = Stopwatch.GetTimestamp();
             candidates.Build(this);
             long candidatesDone = Stopwatch.GetTimestamp();
@@ -154,7 +165,36 @@ namespace SmarterCombatAI.Observation
 
         public void Dispose()
         {
+            PawnCache.Clear();
+            System.Array.Clear(TeammateAims, 0, TeammateAims.Length);
             Context.Dispose();
+        }
+
+        private void ComputeTeammateAims()
+        {
+            List<Pawn> mates = Context.Teammates;
+            int count = mates.Count < TeammateAims.Length ? mates.Count : TeammateAims.Length;
+            for (int i = 0; i < count; i++)
+            {
+                Pawn mate = mates[i];
+                if (mate.Downed)
+                {
+                    TeammateAims[i] = null;
+                    continue;
+                }
+
+                Thing aim = PawnReader.AimTarget(mate);
+                if (aim == null)
+                {
+                    BrainIntent intent = BrainControl.Intent(mate);
+                    if (intent.Kind == IntentKind.Attack)
+                    {
+                        aim = intent.Target.Thing;
+                    }
+                }
+
+                TeammateAims[i] = aim;
+            }
         }
 
         private void FillSlots()

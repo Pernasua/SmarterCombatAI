@@ -104,7 +104,7 @@ namespace SmarterCombatAI.Observation
             combatExtended = builder.UsesCombatExtended;
             if (supportsGear)
             {
-                gearBefore = GearOrders.ArmorNow(me, combatExtended);
+                gearBefore = combatExtended ? GearOrders.ArmorNow(me, true) : builder.MyArmor;
             }
             sight.Sync(map, context.Tick);
             lists.Clear();
@@ -800,7 +800,7 @@ namespace SmarterCombatAI.Observation
                 }
             }
 
-            v.InSmoke = cell.AnyGas(map, GasType.BlindSmoke);
+            v.InSmoke = map.gasGrid.CalculateGasEffects && cell.AnyGas(map, GasType.BlindSmoke);
             foreach (TurretArc turret in turrets)
             {
                 if (cell.DistanceTo(turret.Turret.Position) > turret.Range || !turret.Verb.CanHitTargetFrom(turret.Turret.Position, cell))

@@ -18,6 +18,39 @@ namespace SmarterCombatAI.Observation
     /// </summary>
     public static class Usables
     {
+        private static readonly Dictionary<ThingDef, bool> PackOwnerDefCache = new Dictionary<ThingDef, bool>();
+
+        private static bool DefHasPackVerbOwner(ThingDef def)
+        {
+            if (def == null)
+            {
+                return false;
+            }
+
+            if (PackOwnerDefCache.TryGetValue(def, out bool cached))
+            {
+                return cached;
+            }
+
+            bool has = false;
+            List<CompProperties> comps = def.comps;
+            if (comps != null)
+            {
+                for (int i = 0; i < comps.Count; i++)
+                {
+                    Type compClass = comps[i]?.compClass;
+                    if (compClass != null && typeof(CompApparelVerbOwner).IsAssignableFrom(compClass))
+                    {
+                        has = true;
+                        break;
+                    }
+                }
+            }
+
+            PackOwnerDefCache[def] = has;
+            return has;
+        }
+
         /// <summary>
         /// rwsim env::usable_things for the game's vanilla ruleset: the pawn's covered abilities in
         /// Pawn_AbilityTracker.AllAbilitiesForReading order, then its pack verbs (worn order, then each
@@ -45,6 +78,11 @@ namespace SmarterCombatAI.Observation
             {
                 for (int i = 0; i < worn.Count; i++)
                 {
+                    if (!DefHasPackVerbOwner(worn[i].def))
+                    {
+                        continue;
+                    }
+
                     List<ThingComp> comps = worn[i].AllComps;
                     for (int c = 0; c < comps.Count; c++)
                     {
@@ -167,11 +205,7 @@ namespace SmarterCombatAI.Observation
         }
 
         /// <summary>A combat enhancing drug (CompProperties_Drug.isCombatEnhancingDrug) that can be ingested.</summary>
-        public static bool IsCombatDrug(ThingDef def)
-        {
-            CompProperties_Drug drug = def.GetCompProperties<CompProperties_Drug>();
-            return drug != null && drug.isCombatEnhancingDrug && def.ingestible != null;
-        }
+        public static bool IsCombatDrug(ThingDef def) => def != null && def.ingestible != null && PawnReader.IsCombatEnhancingDrugDef(def);
 
         private static bool AbilityReady(Pawn pawn, Ability ability)
         {

@@ -19,6 +19,8 @@ namespace SmarterCombatAI.Observation
         private static readonly List<Building> structures = new List<Building>(128);
         private static readonly List<Building_OutfitStand> outfitStands = new List<Building_OutfitStand>(8);
         private static readonly List<Building_Turret> mannableTurrets = new List<Building_Turret>(16);
+        private static readonly List<Building> explosiveOrBattery = new List<Building>(16);
+        private static readonly List<Building> lifespanImpassable = new List<Building>(16);
 
         private static int version;
         private static Map cachedMap;
@@ -36,6 +38,8 @@ namespace SmarterCombatAI.Observation
                 structures.Clear();
                 outfitStands.Clear();
                 mannableTurrets.Clear();
+                explosiveOrBattery.Clear();
+                lifespanImpassable.Clear();
                 hasBlockingEdifice = false;
                 cachedMap = null;
                 return;
@@ -57,6 +61,8 @@ namespace SmarterCombatAI.Observation
             structures.Clear();
             outfitStands.Clear();
             mannableTurrets.Clear();
+            explosiveOrBattery.Clear();
+            lifespanImpassable.Clear();
             hasBlockingEdifice = map.listerThings.ThingsInGroup(ThingRequestGroup.Door).Count > 0;
 
             for (int i = 0; i < count; i++)
@@ -85,6 +91,16 @@ namespace SmarterCombatAI.Observation
                 if (flags.MannableTurret && building is Building_Turret turret)
                 {
                     mannableTurrets.Add(turret);
+                }
+
+                if (flags.ExplosiveOrBattery)
+                {
+                    explosiveOrBattery.Add(building);
+                }
+
+                if (flags.LifespanImpassable)
+                {
+                    lifespanImpassable.Add(building);
                 }
             }
 
@@ -123,6 +139,18 @@ namespace SmarterCombatAI.Observation
             return mannableTurrets;
         }
 
+        internal static List<Building> ExplosiveOrBatteryBuildings(Map map)
+        {
+            EnsureFresh(map);
+            return explosiveOrBattery;
+        }
+
+        internal static List<Building> LifespanImpassableBuildings(Map map)
+        {
+            EnsureFresh(map);
+            return lifespanImpassable;
+        }
+
         internal static bool HasBlockingEdifice(Map map)
         {
             EnsureFresh(map);
@@ -138,10 +166,13 @@ namespace SmarterCombatAI.Observation
 
             bool turret = def.building != null && def.building.IsTurret;
             bool door = def.thingClass != null && typeof(Building_Door).IsAssignableFrom(def.thingClass);
+            bool battery = def.thingClass != null && typeof(Building_Battery).IsAssignableFrom(def.thingClass);
             bool blockingEdifice = def.IsEdifice() && (door || def.passability == Traversability.Impassable || def.IsFence);
             bool powerOrExplosive = false;
             bool hasPower = false;
             bool mannable = false;
+            bool hasExplosive = false;
+            bool hasLifespan = false;
             List<CompProperties> comps = def.comps;
             if (comps != null)
             {
@@ -154,10 +185,13 @@ namespace SmarterCombatAI.Observation
                     }
 
                     hasPower |= typeof(CompPower).IsAssignableFrom(compClass);
+                    bool isExp = typeof(CompExplosive).IsAssignableFrom(compClass);
+                    hasExplosive |= isExp;
                     powerOrExplosive |= typeof(CompPowerTrader).IsAssignableFrom(compClass)
                         || typeof(CompPowerBattery).IsAssignableFrom(compClass)
-                        || typeof(CompExplosive).IsAssignableFrom(compClass);
+                        || isExp;
                     mannable |= typeof(CompMannable).IsAssignableFrom(compClass);
+                    hasLifespan |= typeof(CompLifespan).IsAssignableFrom(compClass);
                 }
             }
 
@@ -166,6 +200,8 @@ namespace SmarterCombatAI.Observation
                 StructureCandidate = turret || door || powerOrExplosive || hasPower,
                 BlockingEdifice = blockingEdifice,
                 MannableTurret = turret && mannable,
+                ExplosiveOrBattery = hasExplosive || battery,
+                LifespanImpassable = hasLifespan && def.passability == Traversability.Impassable,
             };
             DefCache[def] = flags;
             return flags;
@@ -176,6 +212,8 @@ namespace SmarterCombatAI.Observation
             public bool StructureCandidate;
             public bool BlockingEdifice;
             public bool MannableTurret;
+            public bool ExplosiveOrBattery;
+            public bool LifespanImpassable;
         }
     }
 }

@@ -121,20 +121,23 @@ namespace SmarterCombatAI.Observation.Families
             RowWriter w = builder.Frame.Self.Writer(0);
             vacuum.Write(w, pawn);
 
-            HealthSummary h = PawnReader.Health(pawn);
+            ref PawnSnapshot snap = ref builder.PawnCache.Get(pawn, builder, isSelf: true);
+            HealthSummary h = snap.Health;
             health.Write(w, h);
-            w.Linear(painShockMargin, pawn.GetStatValue(StatDefOf.PainShockThreshold) - h.Pain);
-            stance.Write(w, PawnReader.Stance(pawn));
-            CompShield shield = PawnReader.Shield(pawn);
-            w.Linear(shieldEnergy, PawnReader.ShieldFraction(shield));
-            w.Flag(hasShield, shield != null);
-            w.Ticks(shieldResetTicks, PawnReader.ShieldResetTicks(shield));
+            float painShock = snap.DownStats.CanPainShock
+                ? snap.DownStats.PainShockThreshold
+                : pawn.GetStatValue(StatDefOf.PainShockThreshold);
+            w.Linear(painShockMargin, painShock - h.Pain);
+            stance.Write(w, snap.Stance);
+            w.Linear(shieldEnergy, snap.ShieldFraction);
+            w.Flag(hasShield, snap.Shield != null);
+            w.Ticks(shieldResetTicks, snap.ShieldResetTicks);
             w.Linear(armorSharp, builder.MyArmor.Sharp);
             w.Linear(armorBlunt, builder.MyArmor.Blunt);
             w.Linear(armorHeat, builder.MyArmor.Heat);
             if (builder.UsesCombatExtended)
                 ce.Write(w, builder.MyCeState);
-            w.Linear(combatDrugs, PawnReader.CarriedCombatDrugs(pawn));
+            w.Linear(combatDrugs, snap.CarriedCombatDrugs);
 
             BrainIntent current = BrainControl.Intent(pawn);
             w.OneHot(intent, (int)(current.Kind == IntentKind.ManTurret ? IntentKind.Idle : current.Kind));
@@ -152,21 +155,19 @@ namespace SmarterCombatAI.Observation.Families
             w.Log1p(ticksPerMove, pawn.TicksPerMoveCardinal);
             w.Linear(bodySize, RaceObservationRules.BodySize(pawn.BodySize));
 
-            PsychicState psychic = PawnReader.Psychic(pawn);
+            PsychicState psychic = snap.Psychic;
             w.Linear(psylinkLevel, psychic.PsylinkLevel);
             w.Linear(psyfocus, psychic.Psyfocus);
             w.Linear(entropyFraction, psychic.EntropyFraction);
             w.Linear(maxEntropy, psychic.MaxEntropy);
             w.Linear(psychicSensitivity, psychic.Sensitivity);
-            w.Flag(isInvisible, pawn.IsPsychologicallyInvisible());
-            w.Ticks(drugBuffTicks, PawnReader.DrugBuffTicksLeft(pawn));
-            PawnReader.EffectTicks(pawn, out int buff, out int debuff);
-            w.Ticks(buffTicks, buff);
-            w.Ticks(debuffTicks, debuff);
-            w.Flag(inSmoke, PawnReader.InSmoke(pawn));
-            PawnReader.ShieldCover(pawn, out _, out bool friendly, out bool hostile);
-            w.Flag(insideFriendlyShield, friendly);
-            w.Flag(insideHostileShield, hostile);
+            w.Flag(isInvisible, snap.Invisible);
+            w.Ticks(drugBuffTicks, snap.DrugBuffTicks);
+            w.Ticks(buffTicks, snap.BuffTicks);
+            w.Ticks(debuffTicks, snap.DebuffTicks);
+            w.Flag(inSmoke, snap.InSmoke);
+            w.Flag(insideFriendlyShield, snap.InsideShieldFriendly);
+            w.Flag(insideHostileShield, snap.InsideShieldHostile);
             float fireDx = 0f;
             float fireDz = 0f;
             IncomingFire fire = IncomingFire.Current;
@@ -193,7 +194,7 @@ namespace SmarterCombatAI.Observation.Families
 
             SkillRecord medicine = pawn.skills?.GetSkill(SkillDefOf.Medicine);
             w.Linear(medicalTendSkill, medicine == null || medicine.TotallyDisabled ? 0 : medicine.GetLevel());
-            w.Flag(isOnFire, pawn.GetAttachment(ThingDefOf.Fire) != null);
+            w.Flag(isOnFire, snap.OnFire);
             w.Linear(hemogen, pawn.genes?.GetFirstGeneOfType<Gene_Hemogen>()?.Value ?? 0f);
             if (builder.SupportsManning)
             {

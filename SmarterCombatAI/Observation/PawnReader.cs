@@ -126,9 +126,86 @@ namespace SmarterCombatAI.Observation
         private const int SeverityUpdateInterval = 200;
 
         private static StatDef meleeArmorPenetration;
+        private static readonly Dictionary<ApparelCoverageKey, int[]> ApparelCoverageCache = new Dictionary<ApparelCoverageKey, int[]>();
+        private static readonly Dictionary<ThingDef, bool> CombatDrugDefCache = new Dictionary<ThingDef, bool>();
 
         private static readonly AccessTools.FieldRef<Verb, int> BurstShotsLeftRef = AccessTools.FieldRefAccess<Verb, int>("burstShotsLeft");
         private static readonly AccessTools.FieldRef<CompShield, int> TicksToResetRef = AccessTools.FieldRefAccess<CompShield, int>("ticksToReset");
+
+        private readonly struct ApparelCoverageKey : System.IEquatable<ApparelCoverageKey>
+        {
+            public readonly BodyDef Body;
+            public readonly ThingDef Apparel;
+
+            public ApparelCoverageKey(BodyDef body, ThingDef apparel)
+            {
+                Body = body;
+                Apparel = apparel;
+            }
+
+            public bool Equals(ApparelCoverageKey other) => Body == other.Body && Apparel == other.Apparel;
+
+            public override bool Equals(object obj) => obj is ApparelCoverageKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    return ((Body?.GetHashCode() ?? 0) * 397) ^ (Apparel?.GetHashCode() ?? 0);
+                }
+            }
+        }
+
+        internal static bool IsCombatEnhancingDrugDef(ThingDef def)
+        {
+            if (def == null)
+            {
+                return false;
+            }
+
+            if (CombatDrugDefCache.TryGetValue(def, out bool cached))
+            {
+                return cached;
+            }
+
+            CompProperties_Drug drug = def.GetCompProperties<CompProperties_Drug>();
+            bool result = drug != null && drug.isCombatEnhancingDrug;
+            CombatDrugDefCache[def] = result;
+            return result;
+        }
+
+        private static int[] CoveredPartIndices(BodyDef body, ThingDef apparelDef)
+        {
+            var key = new ApparelCoverageKey(body, apparelDef);
+            if (ApparelCoverageCache.TryGetValue(key, out int[] cached))
+            {
+                return cached;
+            }
+
+            List<BodyPartRecord> parts = body.AllParts;
+            ApparelProperties props = apparelDef.apparel;
+            int count = 0;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (props.CoversBodyPart(parts[i]))
+                {
+                    count++;
+                }
+            }
+
+            int[] indices = count == 0 ? System.Array.Empty<int>() : new int[count];
+            int write = 0;
+            for (int i = 0; i < parts.Count && write < count; i++)
+            {
+                if (props.CoversBodyPart(parts[i]))
+                {
+                    indices[write++] = i;
+                }
+            }
+
+            ApparelCoverageCache[key] = indices;
+            return indices;
+        }
 
         /// <summary>The MeleeArmorPenetration stat (StatWorker_MeleeArmorPenetration), which StatDefOf lacks.</summary>
         public static StatDef MeleeArmorPenetrationStat => meleeArmorPenetration ?? (meleeArmorPenetration = DefDatabase<StatDef>.GetNamed("MeleeArmorPenetration"));
@@ -225,13 +302,88 @@ namespace SmarterCombatAI.Observation
         public static int ShieldResetTicks(CompShield shield) => shield == null ? 0 : Mathf.Max(TicksToResetRef(shield), 0);
 
         /// <summary>The overall armor of ITab_Pawn_Gear.TryDrawOverallArmor for the three armor stats.</summary>
-        public static ArmorRatings Armor(Pawn pawn)
+        public static ArmorRatings Armor(Pawn pawn) => Armor(pawn, pawn.apparel?.WornApparel);
+
+        /// <summary>The overall armor for all three stats in a single pass over <paramref name="worn"/>.</summary>
+        public static ArmorRatings Armor(Pawn pawn, IReadOnlyList<Apparel> worn)
         {
+            BodyDef body = pawn.RaceProps.body;
+            List<BodyPartRecord> parts = body.AllParts;
+            int partCount = parts.Count;
+
+            float oneMinusNatSharp = 1f - Mathf.Clamp01(pawn.GetStatValue(StatDefOf.ArmorRating_Sharp) / 2f);
+            float oneMinusNatBlunt = 1f - Mathf.Clamp01(pawn.GetStatValue(StatDefOf.ArmorRating_Blunt) / 2f);
+            float oneMinusNatHeat = 1f - Mathf.Clamp01(pawn.GetStatValue(StatDefOf.ArmorRating_Heat) / 2f);
+
+            if (worn == null || worn.Count == 0)
+            {
+                float s = 0f, b = 0f, h = 0f;
+                float coverSharp = 1f - oneMinusNatSharp;
+                float coverBlunt = 1f - oneMinusNatBlunt;
+                float coverHeat = 1f - oneMinusNatHeat;
+                for (int i = 0; i < partCount; i++)
+                {
+                    float cov = parts[i].coverageAbs;
+                    s += cov * coverSharp;
+                    b += cov * coverBlunt;
+                    h += cov * coverHeat;
+                }
+
+                return new ArmorRatings
+                {
+                    Sharp = Mathf.Clamp(s * 2f, 0f, 2f),
+                    Blunt = Mathf.Clamp(b * 2f, 0f, 2f),
+                    Heat = Mathf.Clamp(h * 2f, 0f, 2f),
+                };
+            }
+
+            System.Span<float> unbSharp = partCount <= 128 ? stackalloc float[partCount] : new float[partCount];
+            System.Span<float> unbBlunt = partCount <= 128 ? stackalloc float[partCount] : new float[partCount];
+            System.Span<float> unbHeat = partCount <= 128 ? stackalloc float[partCount] : new float[partCount];
+            for (int i = 0; i < partCount; i++)
+            {
+                unbSharp[i] = oneMinusNatSharp;
+                unbBlunt[i] = oneMinusNatBlunt;
+                unbHeat[i] = oneMinusNatHeat;
+            }
+
+            for (int j = 0; j < worn.Count; j++)
+            {
+                Apparel item = worn[j];
+                int[] covered = CoveredPartIndices(body, item.def);
+                if (covered.Length == 0)
+                {
+                    continue;
+                }
+
+                float fSharp = 1f - Mathf.Clamp01(item.GetStatValue(StatDefOf.ArmorRating_Sharp) / 2f);
+                float fBlunt = 1f - Mathf.Clamp01(item.GetStatValue(StatDefOf.ArmorRating_Blunt) / 2f);
+                float fHeat = 1f - Mathf.Clamp01(item.GetStatValue(StatDefOf.ArmorRating_Heat) / 2f);
+                for (int k = 0; k < covered.Length; k++)
+                {
+                    int idx = covered[k];
+                    unbSharp[idx] *= fSharp;
+                    unbBlunt[idx] *= fBlunt;
+                    unbHeat[idx] *= fHeat;
+                }
+            }
+
+            float totalSharp = 0f;
+            float totalBlunt = 0f;
+            float totalHeat = 0f;
+            for (int i = 0; i < partCount; i++)
+            {
+                float cov = parts[i].coverageAbs;
+                totalSharp += cov * (1f - unbSharp[i]);
+                totalBlunt += cov * (1f - unbBlunt[i]);
+                totalHeat += cov * (1f - unbHeat[i]);
+            }
+
             return new ArmorRatings
             {
-                Sharp = OverallArmor(pawn, StatDefOf.ArmorRating_Sharp),
-                Blunt = OverallArmor(pawn, StatDefOf.ArmorRating_Blunt),
-                Heat = OverallArmor(pawn, StatDefOf.ArmorRating_Heat),
+                Sharp = Mathf.Clamp(totalSharp * 2f, 0f, 2f),
+                Blunt = Mathf.Clamp(totalBlunt * 2f, 0f, 2f),
+                Heat = Mathf.Clamp(totalHeat * 2f, 0f, 2f),
             };
         }
 
@@ -248,24 +400,49 @@ namespace SmarterCombatAI.Observation
         /// </summary>
         public static float OverallArmor(Pawn pawn, StatDef stat, IReadOnlyList<Apparel> worn)
         {
-            float total = 0f;
-            float natural = Mathf.Clamp01(pawn.GetStatValue(stat) / 2f);
-            List<BodyPartRecord> parts = pawn.RaceProps.body.AllParts;
-            for (int i = 0; i < parts.Count; i++)
+            BodyDef body = pawn.RaceProps.body;
+            List<BodyPartRecord> parts = body.AllParts;
+            int partCount = parts.Count;
+            float oneMinusNat = 1f - Mathf.Clamp01(pawn.GetStatValue(stat) / 2f);
+
+            if (worn == null || worn.Count == 0)
             {
-                float unblocked = 1f - natural;
-                if (worn != null)
+                float emptyTotal = 0f;
+                float cover = 1f - oneMinusNat;
+                for (int i = 0; i < partCount; i++)
                 {
-                    for (int j = 0; j < worn.Count; j++)
-                    {
-                        if (worn[j].def.apparel.CoversBodyPart(parts[i]))
-                        {
-                            unblocked *= 1f - Mathf.Clamp01(worn[j].GetStatValue(stat) / 2f);
-                        }
-                    }
+                    emptyTotal += parts[i].coverageAbs * cover;
                 }
 
-                total += parts[i].coverageAbs * (1f - unblocked);
+                return Mathf.Clamp(emptyTotal * 2f, 0f, 2f);
+            }
+
+            System.Span<float> unblocked = partCount <= 128 ? stackalloc float[partCount] : new float[partCount];
+            for (int i = 0; i < partCount; i++)
+            {
+                unblocked[i] = oneMinusNat;
+            }
+
+            for (int j = 0; j < worn.Count; j++)
+            {
+                Apparel item = worn[j];
+                int[] covered = CoveredPartIndices(body, item.def);
+                if (covered.Length == 0)
+                {
+                    continue;
+                }
+
+                float factor = 1f - Mathf.Clamp01(item.GetStatValue(stat) / 2f);
+                for (int k = 0; k < covered.Length; k++)
+                {
+                    unblocked[covered[k]] *= factor;
+                }
+            }
+
+            float total = 0f;
+            for (int i = 0; i < partCount; i++)
+            {
+                total += parts[i].coverageAbs * (1f - unblocked[i]);
             }
 
             return Mathf.Clamp(total * 2f, 0f, 2f);
@@ -274,10 +451,11 @@ namespace SmarterCombatAI.Observation
         /// <summary>rwsim detail::weapon_summary for the vanilla ruleset.</summary>
         public static WeaponSummary Weapon(Pawn pawn)
         {
+            ReadMeleeStats(pawn, out float meleeDps, out float meleeAp);
             var row = new WeaponSummary
             {
-                MeleeDps = pawn.GetStatValue(StatDefOf.MeleeDPS),
-                MeleeArmorPenetration = pawn.GetStatValue(MeleeArmorPenetrationStat),
+                MeleeDps = meleeDps,
+                MeleeArmorPenetration = meleeAp,
             };
             Verb verb = pawn.equipment?.PrimaryEq?.PrimaryVerb;
             if (!Shoots(verb))
@@ -330,6 +508,78 @@ namespace SmarterCombatAI.Observation
             return row;
         }
 
+        private static void ReadMeleeStats(Pawn pawn, out float meleeDps, out float meleeAp)
+        {
+            StatDef dpsStat = StatDefOf.MeleeDPS;
+            StatDef apStat = MeleeArmorPenetrationStat;
+            if (dpsStat.Worker.GetType() != typeof(StatWorker_MeleeDPS)
+                || apStat.Worker.GetType() != typeof(StatWorker_MeleeArmorPenetration))
+            {
+                meleeDps = pawn.GetStatValue(dpsStat);
+                meleeAp = pawn.GetStatValue(apStat);
+                return;
+            }
+
+            List<VerbEntry> verbs = pawn.meleeVerbs.GetUpdatedAvailableVerbsList(terrainTools: false);
+            int count = verbs.Count;
+            if (count == 0)
+            {
+                meleeDps = 0f;
+                meleeAp = 0f;
+            }
+            else
+            {
+                System.Span<float> weights = count <= 32 ? stackalloc float[count] : new float[count];
+                float totalWeight = 0f;
+                for (int i = 0; i < count; i++)
+                {
+                    if (verbs[i].IsMeleeAttack)
+                    {
+                        float w = verbs[i].GetSelectionWeight(null);
+                        weights[i] = w;
+                        totalWeight += w;
+                    }
+                    else
+                    {
+                        weights[i] = 0f;
+                    }
+                }
+
+                if (totalWeight == 0f)
+                {
+                    meleeDps = 0f;
+                    meleeAp = 0f;
+                }
+                else
+                {
+                    float avgDamage = 0f;
+                    float avgCooldownTicks = 0f;
+                    float avgAp = 0f;
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (verbs[i].IsMeleeAttack)
+                        {
+                            float share = weights[i] / totalWeight;
+                            Verb v = verbs[i].verb;
+                            VerbProperties vp = v.verbProps;
+                            avgDamage += share * vp.AdjustedMeleeDamageAmount(v, pawn);
+                            avgCooldownTicks += share * vp.AdjustedCooldownTicks(v, pawn);
+                            avgAp += share * vp.AdjustedArmorPenetration(v, pawn);
+                        }
+                    }
+
+                    float hitChance = pawn.GetStatValue(StatDefOf.MeleeHitChance);
+                    float cooldownSec = avgCooldownTicks / 60f;
+                    meleeDps = avgDamage * hitChance / cooldownSec;
+                    meleeAp = avgAp;
+                }
+            }
+
+            StatRequest req = StatRequest.For(pawn);
+            dpsStat.Worker.FinalizeValue(req, ref meleeDps, applyPostProcess: true);
+            apStat.Worker.FinalizeValue(req, ref meleeAp, applyPostProcess: true);
+        }
+
         /// <summary>Whether the pawn's main attack shoots (rwsim WeaponSummary.ranged): its primary weapon's primary verb launches projectiles.</summary>
         public static bool MainAttackShoots(Pawn pawn) => Shoots(pawn.equipment?.PrimaryEq?.PrimaryVerb);
 
@@ -365,8 +615,7 @@ namespace SmarterCombatAI.Observation
 
             for (int i = 0; i < inventory.Count; i++)
             {
-                CompProperties_Drug drug = inventory[i].def.GetCompProperties<CompProperties_Drug>();
-                if (drug != null && drug.isCombatEnhancingDrug)
+                if (IsCombatEnhancingDrugDef(inventory[i].def))
                 {
                     count += inventory[i].stackCount;
                 }
@@ -539,9 +788,35 @@ namespace SmarterCombatAI.Observation
             return most;
         }
 
-        public static bool InSmoke(Pawn pawn) => pawn.Spawned
-            && (pawn.Position.AnyGas(pawn.Map, GasType.BlindSmoke)
-                || CeDetector.Active && pawn.Position.GetThingList(pawn.Map).Any(t => t.def.defName == "Gas_BlackSmoke"));
+        public static bool InSmoke(Pawn pawn)
+        {
+            if (!pawn.Spawned)
+            {
+                return false;
+            }
+
+            Map map = pawn.Map;
+            if (map.gasGrid.CalculateGasEffects && pawn.Position.AnyGas(map, GasType.BlindSmoke))
+            {
+                return true;
+            }
+
+            if (!CeDetector.Active)
+            {
+                return false;
+            }
+
+            List<Thing> things = pawn.Position.GetThingList(map);
+            for (int i = 0; i < things.Count; i++)
+            {
+                if (things[i].def.defName == "Gas_BlackSmoke")
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>
         /// The active ground-shot interceptors whose radius holds the pawn's cell centre: any; one that
@@ -633,6 +908,99 @@ namespace SmarterCombatAI.Observation
             }
 
             return factor;
+        }
+
+        /// <summary>Cached per-victim values for repeated <see cref="ShotsToDown(WeaponSummary, in DownStats, ArmorRatings)"/> calls.</summary>
+        public struct DownStats
+        {
+            public bool DownedOrDead;
+            public bool CanPainShock;
+            public float HealthScale;
+            public float PainFactorProduct;
+            public float PainShockThreshold;
+            public float PainMargin;
+            public bool ShieldActive;
+            public float ShieldEnergy;
+            public float ShieldEnergyLossPerDamage;
+        }
+
+        /// <summary>Reads a victim's pain-shock and shield state once for repeated down-model queries.</summary>
+        public static DownStats ReadDownStats(Pawn victim, CompShield shield)
+        {
+            var stats = new DownStats
+            {
+                DownedOrDead = victim.Downed || victim.Dead,
+            };
+            if (stats.DownedOrDead)
+            {
+                return stats;
+            }
+
+            stats.CanPainShock = !victim.kindDef.ignoresPainShock && victim.RaceProps.IsFlesh;
+            if (stats.CanPainShock)
+            {
+                stats.HealthScale = victim.HealthScale;
+                stats.PainFactorProduct = PainFactorProduct(victim);
+                stats.PainShockThreshold = victim.GetStatValue(StatDefOf.PainShockThreshold);
+                stats.PainMargin = stats.PainShockThreshold - victim.health.hediffSet.PainTotal;
+            }
+
+            if (shield != null && TicksToResetRef(shield) <= 0)
+            {
+                stats.ShieldActive = true;
+                stats.ShieldEnergy = shield.Energy;
+                stats.ShieldEnergyLossPerDamage = ((CompProperties_Shield)shield.props).energyLossPerDamage;
+            }
+
+            return stats;
+        }
+
+        /// <summary>Exact down model using pre-read victim stats (avoids repeated stat/hediff/shield lookups).</summary>
+        public static int ShotsToDown(WeaponSummary attacker, in DownStats victim, ArmorRatings victimArmor)
+        {
+            if (victim.DownedOrDead)
+            {
+                return 0;
+            }
+
+            DamageDef def = attacker.HitDamageDef;
+            if (def == null || !(attacker.HitDamage > 0f) || def.hediff == null || def.hediff.injuryProps == null)
+            {
+                return MaxShotsToDown;
+            }
+
+            if (!victim.CanPainShock)
+            {
+                return MaxShotsToDown;
+            }
+
+            float painPerDamage = def.hediff.injuryProps.painPerSeverity / victim.HealthScale * victim.PainFactorProduct;
+            if (!(painPerDamage > 0f))
+            {
+                return MaxShotsToDown;
+            }
+
+            if (victim.PainMargin <= 0f)
+            {
+                return 0;
+            }
+
+            StatDef armorStat = def.armorCategory?.armorRatingStat;
+            float hit = attacker.HitDamage * ArmorDamageFactor(armorStat == null ? 0f : victimArmor.Of(armorStat), attacker.HitArmorPenetration);
+            if (!(hit > 0f))
+            {
+                return MaxShotsToDown;
+            }
+
+            int body = Mathf.CeilToInt(victim.PainMargin / painPerDamage / hit);
+            int shieldHits = 0;
+            if (victim.ShieldActive && !def.ignoreShields && (def.isRanged || def.isExplosive))
+            {
+                float perHit = attacker.HitDamage * victim.ShieldEnergyLossPerDamage;
+                shieldHits = !(perHit > 0f) ? MaxShotsToDown : Mathf.FloorToInt(victim.ShieldEnergy / perHit) + 1;
+            }
+
+            return Mathf.Min(body + shieldHits, MaxShotsToDown);
         }
 
         /// <summary>

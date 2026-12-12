@@ -13,24 +13,38 @@ namespace SmarterCombatAI.Observation.Families
     internal static class PawnRows
     {
         /// <summary>The v2 fields of the row's pawn, with the down model both ways between it and the deciding pawn.</summary>
-        public static PawnSuite Suite(ObservationBuilder builder, Pawn other, WeaponSummary theirWeapon, ArmorRatings theirArmor)
+        public static PawnSuite Suite(ObservationBuilder builder, Pawn other, ref PawnSnapshot snap)
         {
-            var suite = new PawnSuite
+            return new PawnSuite
             {
-                Invisible = other.IsPsychologicallyInvisible(),
-                DrugBuffTicks = PawnReader.DrugBuffTicksLeft(other),
-                Berserk = PawnReader.Berserk(other),
-                InSmoke = PawnReader.InSmoke(other),
-                ReadyAbilities = Usables.CountReady(other, builder.UsableScratch, builder.UsesCombatExtended),
-                ShotsToDownThem = PawnReader.ShotsToDown(builder.MyWeapon, other, theirArmor),
-                ShotsToDownMe = PawnReader.ShotsToDown(theirWeapon, builder.Context.Pawn, builder.MyArmor),
+                Invisible = snap.Invisible,
+                DrugBuffTicks = snap.DrugBuffTicks,
+                Berserk = snap.Berserk,
+                InSmoke = snap.InSmoke,
+                ReadyAbilities = builder.PawnCache.GetReadyAbilities(ref snap, other, builder),
+                ShotsToDownThem = PawnReader.ShotsToDown(builder.MyWeapon, in snap.DownStats, snap.Armor),
+                ShotsToDownMe = PawnReader.ShotsToDown(snap.Weapon, builder.MyDownStats, builder.MyArmor),
+                BuffTicks = snap.BuffTicks,
+                DebuffTicks = snap.DebuffTicks,
+                InsideShield = snap.InsideShieldAny,
+                Psyfocus = snap.Psychic.Psyfocus,
+                EntropyFraction = snap.Psychic.EntropyFraction,
             };
-            PawnReader.EffectTicks(other, out suite.BuffTicks, out suite.DebuffTicks);
-            PawnReader.ShieldCover(other, out suite.InsideShield, out _, out _);
-            PsychicState psychic = PawnReader.Psychic(other);
-            suite.Psyfocus = psychic.Psyfocus;
-            suite.EntropyFraction = psychic.EntropyFraction;
-            return suite;
+        }
+
+        internal static float PawnCoverFrom(SightCache sight, Map map, Pawn target, IntVec3 shooterLoc)
+        {
+            if (!target.def.CanBenefitFromCover)
+            {
+                return 0f;
+            }
+
+            if (target.def.size.x == 1 && target.def.size.z == 1)
+            {
+                return sight.CoverFrom(shooterLoc, target.Position);
+            }
+
+            return CoverUtility.CalculateOverallBlockChance(target, shooterLoc, map);
         }
     }
 
@@ -104,31 +118,22 @@ namespace SmarterCombatAI.Observation.Families
         {
             DecisionContext context = builder.Context;
             Pawn pawn = context.Pawn;
+            ref PawnSnapshot snap = ref builder.PawnCache.Get(mate, builder, isSelf: false);
             vacuum.Write(w, mate);
             w.RelPos(pos, mate.Position.x - pawn.Position.x, mate.Position.z - pawn.Position.z);
-            health.Write(w, PawnReader.Health(mate));
+            health.Write(w, snap.Health);
             w.Flag(downed, mate.Downed);
-            w.Flag(fleeing, PawnReader.Fleeing(mate));
-            WeaponSummary theirWeapon = PawnReader.Weapon(mate);
-            ArmorRatings armor;
+            w.Flag(fleeing, snap.Fleeing);
             if (builder.UsesCombatExtended)
             {
-                Verb primary = DecisionContext.PrimarySlot(mate).Verb;
-                theirWeapon = CeDetector.Api.Weapon(primary, theirWeapon);
-                CePawnValues state = CeDetector.Api.PawnState(mate, primary, false);
-                ce.Write(w, state);
-                armor = CeDetector.Api.ArmorRatingsOf(mate, state);
+                ce.Write(w, snap.CeState);
             }
-            else
-            {
-                armor = PawnReader.Armor(mate);
-            }
-            weapon.Write(w, theirWeapon);
-            CompShield shield = PawnReader.Shield(mate);
-            w.Linear(shieldEnergy, PawnReader.ShieldFraction(shield));
-            w.Flag(hasShield, shield != null);
-            w.Linear(combatDrugs, PawnReader.CarriedCombatDrugs(mate));
-            w.Linear(cover, CoverFromNearestStandingEnemy(context, mate));
+
+            weapon.Write(w, snap.Weapon);
+            w.Linear(shieldEnergy, snap.ShieldFraction);
+            w.Flag(hasShield, snap.Shield != null);
+            w.Linear(combatDrugs, snap.CarriedCombatDrugs);
+            w.Linear(cover, CoverFromNearestStandingEnemy(builder, context, mate));
             w.Linear(vipValue, DecisionContext.VipValue(mate));
             w.Flag(carryingObjective, DecisionContext.CarriesObjective(mate));
 
@@ -153,19 +158,19 @@ namespace SmarterCombatAI.Observation.Families
                 w.Ticks(intentAge, 0);
             }
 
-            stance.Write(w, PawnReader.Stance(mate));
-            suite.Write(w, PawnRows.Suite(builder, mate, theirWeapon, armor));
-            w.Flag(isOnFire, mate.GetAttachment(ThingDefOf.Fire) != null);
+            stance.Write(w, snap.Stance);
+            suite.Write(w, PawnRows.Suite(builder, mate, ref snap));
+            w.Flag(isOnFire, snap.OnFire);
         }
 
         // The teammate's cover from the first standing enemy row (CoverUtility.CalculateOverallBlockChance).
-        private static float CoverFromNearestStandingEnemy(DecisionContext context, Pawn mate)
+        private static float CoverFromNearestStandingEnemy(ObservationBuilder builder, DecisionContext context, Pawn mate)
         {
             for (int i = 0; i < context.Enemies.Count; i++)
             {
                 if (!context.Enemies[i].Downed)
                 {
-                    return CoverUtility.CalculateOverallBlockChance(mate, context.Enemies[i].Position, context.Map);
+                    return PawnRows.PawnCoverFrom(builder.Sight, context.Map, mate, context.Enemies[i].Position);
                 }
             }
 
@@ -291,55 +296,57 @@ namespace SmarterCombatAI.Observation.Families
         {
             DecisionContext context = builder.Context;
             Pawn pawn = context.Pawn;
+            ref PawnSnapshot snap = ref builder.PawnCache.Get(enemy, builder, isSelf: false);
             vacuum.Write(w, enemy);
             w.RelPos(pos, enemy.Position.x - pawn.Position.x, enemy.Position.z - pawn.Position.z);
-            health.Write(w, PawnReader.Health(enemy));
+            health.Write(w, snap.Health);
             w.Flag(downed, enemy.Downed);
-            w.Flag(fleeing, PawnReader.Fleeing(enemy));
-            Verb theirVerb = DecisionContext.PrimarySlot(enemy).Verb;
-            WeaponSummary theirWeapon = PawnReader.Weapon(enemy);
-            ArmorRatings armor;
+            w.Flag(fleeing, snap.Fleeing);
+            Verb theirVerb = snap.PrimarySlot.Verb;
+            WeaponSummary theirWeapon = snap.Weapon;
+            ArmorRatings armor = snap.Armor;
             if (builder.UsesCombatExtended)
             {
-                theirWeapon = CeDetector.Api.Weapon(theirVerb, theirWeapon);
-                CePawnValues state = CeDetector.Api.PawnState(enemy, theirVerb, false);
-                ce.Write(w, state);
-                armor = CeDetector.Api.ArmorRatingsOf(enemy, state);
+                ce.Write(w, snap.CeState);
             }
-            else
-            {
-                armor = PawnReader.Armor(enemy);
-            }
+
             weapon.Write(w, theirWeapon);
             w.Linear(armorSharp, armor.Sharp);
             w.Linear(armorBlunt, armor.Blunt);
             w.Linear(armorHeat, armor.Heat);
-            CompShield shield = PawnReader.Shield(enemy);
-            w.Linear(shieldEnergy, PawnReader.ShieldFraction(shield));
-            w.Flag(hasShield, shield != null);
-            stance.Write(w, PawnReader.Stance(enemy));
-            suite.Write(w, PawnRows.Suite(builder, enemy, theirWeapon, armor));
+            w.Linear(shieldEnergy, snap.ShieldFraction);
+            w.Flag(hasShield, snap.Shield != null);
+            stance.Write(w, snap.Stance);
+            suite.Write(w, PawnRows.Suite(builder, enemy, ref snap));
             if (!pawn.Spawned)
             {
                 return;
             }
 
+            Map map = context.Map;
+            float myCov = PawnRows.PawnCoverFrom(builder.Sight, map, pawn, enemy.Position);
+            float theirCov = PawnRows.PawnCoverFrom(builder.Sight, map, enemy, pawn.Position);
+            bool useWeaponAcc = !builder.UsesCombatExtended;
+
             float mine = 0f;
             if (context.Primary.Present && !context.Primary.Melee)
             {
-                mine = HitChance(pawn, context.Primary.Verb, enemy);
+                ref PawnSnapshot selfSnap = ref builder.PawnCache.Get(pawn, builder, isSelf: true);
+                mine = CellShots.CurrentHitChance(pawn, context.Primary.Verb, enemy, theirCov,
+                    ref selfSnap.ShotProfile, builder.MyWeapon, useWeaponAcc);
             }
 
             float theirs = 0f;
             if (theirVerb != null && theirWeapon.Ranged)
             {
-                theirs = HitChance(enemy, theirVerb, pawn);
+                theirs = CellShots.CurrentHitChance(enemy, theirVerb, pawn, myCov,
+                    ref snap.ShotProfile, theirWeapon, useWeaponAcc);
             }
 
             w.Linear(myHitChance, mine);
             w.Linear(theirHitChance, theirs);
-            w.Linear(myCover, CoverUtility.CalculateOverallBlockChance(pawn, enemy.Position, context.Map));
-            w.Linear(theirCover, CoverUtility.CalculateOverallBlockChance(enemy, pawn.Position, context.Map));
+            w.Linear(myCover, myCov);
+            w.Linear(theirCover, theirCov);
             w.Log1p(myDps, DpsAfterArmor(builder.MyWeapon, mine, armor));
             w.Log1p(theirDps, DpsAfterArmor(theirWeapon, theirs, builder.MyArmor));
 
@@ -368,32 +375,23 @@ namespace SmarterCombatAI.Observation.Families
 
             w.Flag(canShootNow, AttackMask.AllowsPrimary(builder.Frame, "enemy", row));
             w.Flag(canMeleeNow, AttackMask.Allows(builder.Frame, "enemy", row, "melee"));
-            w.Flag(seesMe, enemy.CanSee(pawn));
-            w.Flag(aimingAtMe, PawnReader.AimTarget(enemy) == pawn);
+            bool enemySeesMe = enemy.Position.CanBeSeenOver(map) && pawn.Position.CanBeSeenOver(map)
+                ? builder.Sight.SeesFrom(enemy.Position, pawn.Position)
+                : enemy.CanSee(pawn);
+            w.Flag(seesMe, enemySeesMe);
+            w.Flag(aimingAtMe, snap.AimTarget == pawn);
             int targeting = 0;
-            for (int i = 0; i < context.Teammates.Count; i++)
+            Thing[] mateAims = builder.TeammateAims;
+            int mateCount = context.Teammates.Count < mateAims.Length ? context.Teammates.Count : mateAims.Length;
+            for (int i = 0; i < mateCount; i++)
             {
-                Pawn mate = context.Teammates[i];
-                if (!mate.Downed && IntentOrAim(mate) == enemy)
+                if (mateAims[i] == enemy)
                 {
                     targeting++;
                 }
             }
 
             w.Linear(teammatesTargeting, targeting);
-        }
-
-        // rwsim intent_or_aim: what the stance or attack job aims at, else an Attack intent's thing.
-        private static Thing IntentOrAim(Pawn pawn)
-        {
-            Thing aim = PawnReader.AimTarget(pawn);
-            if (aim != null)
-            {
-                return aim;
-            }
-
-            BrainIntent intent = BrainControl.Intent(pawn);
-            return intent.Kind == IntentKind.Attack ? intent.Target.Thing : null;
         }
 
         /// <summary>
