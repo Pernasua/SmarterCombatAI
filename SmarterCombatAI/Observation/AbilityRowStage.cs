@@ -1,4 +1,3 @@
-using SmarterCombatAI.CombatExtended;
 using System;
 using System.Collections.Generic;
 using RimWorld;
@@ -65,7 +64,7 @@ namespace SmarterCombatAI.Observation
             }
 
             Usables.Enumerate(pawn, builder.UsableSet, usables);
-            if (builder.UsesCombatExtended) CeAmmo.Append(pawn, usables);
+            if (builder.UsesCombatExtended) CeDetector.Api.AppendAmmoOrders(pawn, usables);
             if (builder.UsableSet == UsableSet.V4)
             {
                 DraftedOrders.Append(pawn, context.Teammates, usables);
@@ -185,7 +184,7 @@ namespace SmarterCombatAI.Observation
             {
                 case UsableKind.Reload:
                 case UsableKind.SwitchAmmo:
-                    return CeAmmo.Row(pawn, usable);
+                    return CeDetector.Api.AmmoRow(pawn, usable);
                 case UsableKind.FieldTend:
                 case UsableKind.BeatFire:
                 case UsableKind.Carry:
@@ -388,11 +387,11 @@ namespace SmarterCombatAI.Observation
                 case UsableKind.FieldTend: return target.Thing is Pawn patient && DraftedOrders.FieldTendLegal(pawn, patient);
                 case UsableKind.BeatFire: return target.Thing is Pawn burning && DraftedOrders.BeatFireLegal(pawn, burning);
                 case UsableKind.Reload:
-                case UsableKind.SwitchAmmo: return target.Thing == pawn && CeAmmo.Ready(pawn, usable);
+                case UsableKind.SwitchAmmo: return target.Thing == pawn && CeDetector.Api.AmmoReady(pawn, usable);
                 case UsableKind.SwitchWeapon: return target.Thing == pawn && WeaponOrders.SwitchLegal(pawn, usable.Weapon);
                 case UsableKind.Pickup: return !target.HasThing && WeaponOrders.PickupLegal(pawn, target.Cell);
                 case UsableKind.PickupToInventory:
-                    return !target.HasThing && CeWeaponOrders.CanPickup(pawn, WeaponDescriptions.WeaponAt(pawn.Map, target.Cell));
+                    return !target.HasThing && CeDetector.Api.CanPickup(pawn, WeaponDescriptions.WeaponAt(pawn.Map, target.Cell));
                 case UsableKind.ManTurret: return MountOrders.ManTurretLegal(pawn, target);
                 case UsableKind.TargetTurret: return MountOrders.TargetTurretLegal(pawn, target);
                 case UsableKind.WearApparel: return !target.HasThing && GearOrders.WearLegal(pawn, target.Cell);

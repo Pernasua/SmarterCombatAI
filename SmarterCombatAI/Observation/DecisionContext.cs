@@ -1,5 +1,4 @@
 using System;
-using SmarterCombatAI.CombatExtended;
 using System.Collections.Generic;
 using RimWorld;
 using SmarterCombatAI.Brain.Control;
@@ -97,7 +96,7 @@ namespace SmarterCombatAI.Observation
             if (name == "primary") return Primary;
             if (name == "melee") return Melee;
             CeAimMode mode = CeAimModes.OfSlot(name);
-            return CeAttacks.GameMode(Primary.Verb, mode) != null ? Primary : default(VerbSlot);
+            return CeDetector.Api?.SupportsMode(Primary.Verb, mode) == true ? Primary : default(VerbSlot);
         }
 
         public TierSettings Tier { get; private set; }

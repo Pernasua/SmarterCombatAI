@@ -260,7 +260,7 @@ namespace SmarterCombatAI.Interface
         }
 
         private static bool HasThreat(Pawn selected, int now) => selected.Spawned && selected.Faction != null
-            && !float.IsPositiveInfinity(CombatSense.Gather(selected, true, now).NearestThreatDistance);
+            && CombatSense.HasActiveThreat(selected.Map, selected.Faction, now);
 
         private static string TierLabel(Pawn selected)
         {

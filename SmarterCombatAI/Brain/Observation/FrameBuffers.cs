@@ -38,6 +38,13 @@ namespace SmarterCombatAI.Brain.Observation
             Raw?.Clear();
         }
 
+        internal void CopyFrom(FrameBuffers source)
+        {
+            Array.Copy(source.Features, Features, Features.Length);
+            Array.Copy(source.TokenMask, TokenMask, TokenMask.Length);
+            Array.Copy(source.ActionMask, ActionMask, ActionMask.Length);
+        }
+
         public bool IsPresent(SchemaFamily family, int row)
         {
             return row >= 0 && row < family.Rows && TokenMask[family.MaskOffset + row] != 0;

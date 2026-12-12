@@ -1,4 +1,3 @@
-using SmarterCombatAI.CombatExtended;
 using System;
 using System.Collections.Generic;
 using RimWorld;
@@ -106,7 +105,7 @@ namespace SmarterCombatAI.Observation
                 case UsableKind.Pack: return PackReady(pawn, usable.Verb);
                 case UsableKind.Drug: return DrugReady(pawn, usable.Drug);
                 case UsableKind.Reload:
-                case UsableKind.SwitchAmmo: return CeAmmo.Ready(pawn, usable);
+                case UsableKind.SwitchAmmo: return CeDetector.Api.AmmoReady(pawn, usable);
                 default: throw new ArgumentOutOfRangeException(nameof(usable), usable.Kind, "readiness of a v4 order or a Combat Extended usable");
             }
         }
@@ -118,7 +117,7 @@ namespace SmarterCombatAI.Observation
         public static int CountReady(Pawn pawn, List<BrainUsable> scratch, bool ce = false)
         {
             Enumerate(pawn, UsableSet.Base, scratch);
-            if (ce) CeAmmo.Append(pawn, scratch);
+            if (ce) CeDetector.Api.AppendAmmoOrders(pawn, scratch);
             int ready = 0;
             for (int i = 0; i < scratch.Count; i++)
             {

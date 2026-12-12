@@ -1,7 +1,6 @@
 using System.IO;
 using SmarterCombatAI.Brain;
 using SmarterCombatAI.Brain.Observation;
-using SmarterCombatAI.CombatExtended;
 using SmarterCombatAI.Settings;
 using Verse;
 
@@ -42,7 +41,7 @@ namespace SmarterCombatAI.Control
             Source = null;
             StoodIn = false;
             ModelRuleset wanted = CeDetector.Ruleset;
-            if (wanted == ModelRuleset.CombatExtended && !CeAttacks.Available)
+            if (wanted == ModelRuleset.CombatExtended && !CeDetector.CodeLoaded)
             {
                 Status = "Combat Extended is enabled but its combat API did not load. The game will control pawns.";
                 Log.Warning("[SmarterCombatAI] " + Status);

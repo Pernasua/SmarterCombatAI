@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using HarmonyLib;
 using RimWorld;
 using SmarterCombatAI.Brain.Observation;
-using SmarterCombatAI.CombatExtended;
 using SmarterCombatAI.Control;
 using Verse;
 using Verse.AI;
@@ -41,16 +40,21 @@ namespace SmarterCombatAI.Observation
         /// <summary>Appends the Wear order when apparel lies spawned on the map, then the swap when a stand holds something.</summary>
         public static void Append(Pawn pawn, List<BrainUsable> output)
         {
+            if (!UserReady(pawn))
+            {
+                return;
+            }
+
             Map map = pawn.Map;
             if (map.listerThings.ThingsInGroup(ThingRequestGroup.Apparel).Count > 0)
             {
                 output.Add(BrainUsable.OfOrder(UsableKind.WearApparel));
             }
 
-            List<Thing> buildings = map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingArtificial);
-            for (int i = 0; i < buildings.Count; i++)
+            List<Building_OutfitStand> stands = MapBuildingCache.OutfitStands(map);
+            for (int i = 0; i < stands.Count; i++)
             {
-                if (Stocked(buildings[i] as Building_OutfitStand))
+                if (Stocked(stands[i]))
                 {
                     output.Add(BrainUsable.OfOrder(UsableKind.UseOutfitStand));
                     return;
@@ -449,9 +453,9 @@ namespace SmarterCombatAI.Observation
             {
                 return new ArmorRatings
                 {
-                    Sharp = CeRead.Armor(pawn, StatDefOf.ArmorRating_Sharp, null, worn),
-                    Blunt = CeRead.Armor(pawn, StatDefOf.ArmorRating_Blunt, null, worn),
-                    Heat = CeRead.Armor(pawn, StatDefOf.ArmorRating_Heat, null, worn),
+                    Sharp = CeDetector.Api.Armor(pawn, StatDefOf.ArmorRating_Sharp, null, worn),
+                    Blunt = CeDetector.Api.Armor(pawn, StatDefOf.ArmorRating_Blunt, null, worn),
+                    Heat = CeDetector.Api.Armor(pawn, StatDefOf.ArmorRating_Heat, null, worn),
                 };
             }
 

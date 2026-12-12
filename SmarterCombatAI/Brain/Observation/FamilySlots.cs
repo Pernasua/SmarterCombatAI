@@ -84,5 +84,11 @@ namespace SmarterCombatAI.Brain.Observation
             Array.Clear(items, 0, items.Length);
             Count = 0;
         }
+
+        internal void CopyFrom(FamilySlots<T> source)
+        {
+            Array.Copy(source.items, items, items.Length);
+            Count = source.Count;
+        }
     }
 }

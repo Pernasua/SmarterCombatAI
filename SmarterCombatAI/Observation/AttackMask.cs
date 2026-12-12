@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using SmarterCombatAI.Brain;
 using SmarterCombatAI.Brain.Observation;
-using SmarterCombatAI.CombatExtended;
 using SmarterCombatAI.Control;
 using Verse;
 using Verse.AI;
@@ -112,12 +111,12 @@ namespace SmarterCombatAI.Observation
             }
 
             if (target.HasThing && !(target.Thing is Pawn) && target.Thing.def.Fillage == FillCategory.None
-                && !CeAttacks.CanDamageZeroFill(slot.Verb))
+                && !CeDetector.Api.CanDamageZeroFill(slot.Verb))
             {
                 return false;
             }
 
-            return CeAttacks.CanHit(slot.Verb, mode, pawn.Position, target);
+            return CeDetector.Api.CanHit(slot.Verb, mode, pawn.Position, target);
         }
 
         private static bool TargetAllowed(DecisionContext context, LocalTargetInfo target, bool melee)

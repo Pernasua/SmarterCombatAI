@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using RimWorld;
 using SmarterCombatAI.Replay;
 using SmarterCombatAI.Brain;
@@ -187,6 +188,8 @@ namespace SmarterCombatAI.Control
         private readonly ActorInference actor;
         private readonly ObservationBuilder observations;
         private readonly ScoredAction[] inspected = new ScoredAction[4];
+        private readonly AsyncWorkerSlot[] workers;
+        private int inFlightCount;
 
         public ModelDecisionSource(ModelFolder model)
         {
@@ -195,6 +198,12 @@ namespace SmarterCombatAI.Control
             TakesDrugsItself = ListsDrugRows(model.Schema);
             Name = "model " + model.Manifest.Name;
             DecidesStatus = Name + " decides.";
+            int workerCount = Math.Clamp(Environment.ProcessorCount - 1, 2, 8);
+            workers = new AsyncWorkerSlot[workerCount];
+            for (int i = 0; i < workerCount; i++)
+            {
+                workers[i] = new AsyncWorkerSlot(this, model);
+            }
         }
 
         public string Name { get; }
@@ -207,6 +216,229 @@ namespace SmarterCombatAI.Control
         public bool IsPolicy => true;
 
         public string Failure { get; private set; }
+
+        internal int WorkerCount => workers.Length;
+
+        internal int FreeWorkerCount
+        {
+            get
+            {
+                int free = 0;
+                for (int i = 0; i < workers.Length; i++)
+                {
+                    if (Volatile.Read(ref workers[i].Status) == 0)
+                    {
+                        free++;
+                    }
+                }
+
+                return free;
+            }
+        }
+
+        internal bool TrySubmitAsync(BrainPawnState state, DecideContext context, int generation)
+        {
+            if (Failure != null)
+            {
+                return false;
+            }
+
+            AsyncWorkerSlot slot = null;
+            for (int i = 0; i < workers.Length; i++)
+            {
+                if (Volatile.Read(ref workers[i].Status) == 0)
+                {
+                    slot = workers[i];
+                    break;
+                }
+            }
+
+            if (slot == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                long start = BudgetMeter.Now();
+                ObservationFrame observation = observations.Build(state.Pawn);
+                context.Meter.AddSince(BudgetPart.Inputs, start);
+
+                start = BudgetMeter.Now();
+                slot.Frame.CopyFrom(observation);
+                slot.State = state;
+                slot.Tier = context.Tier;
+                slot.SubmittedTick = context.Tick;
+                slot.Generation = generation;
+                slot.Temperature = context.Tier.Temperature;
+                slot.Error = null;
+                slot.Random.Reset((ulong)(uint)Gen.HashCombineInt(context.Tick, state.Pawn.thingIDNumber));
+                state.InFlight = true;
+                state.Clock.Decided(context.Tick);
+                context.Meter.AddDecision();
+                Volatile.Write(ref slot.Status, 1);
+                Interlocked.Increment(ref inFlightCount);
+                ThreadPool.UnsafeQueueUserWorkItem(slot, preferLocal: false);
+                context.Meter.AddSince(BudgetPart.Forward, start);
+                return true;
+            }
+            catch (Exception e)
+            {
+                state.InFlight = false;
+                slot.State = null;
+                slot.Frame.ReleaseReferences();
+                Volatile.Write(ref slot.Status, 0);
+                Failure = "The brain stopped after a model decision failed: " + e.Message;
+                Log.ErrorOnce("[SmarterCombatAI] " + Name + " failed to decide for " + state.Pawn + ": " + e,
+                    state.Pawn.thingIDNumber ^ 0x5CA0003);
+                BrainTrace.Simple(TraceKind.Error, state.Pawn, "decide", note: e.Message);
+                return true;
+            }
+        }
+
+        internal void DrainCompleted(int tick, int generation, Func<BrainPawnState, bool> canDecide,
+            Action<BrainPawnState, BrainDecision, int> apply)
+        {
+            for (int i = 0; i < workers.Length; i++)
+            {
+                AsyncWorkerSlot slot = workers[i];
+                if (Volatile.Read(ref slot.Status) != 2)
+                {
+                    continue;
+                }
+
+                BrainPawnState state = slot.State;
+                Exception error = slot.Error;
+                slot.State = null;
+                slot.Error = null;
+                if (state != null)
+                {
+                    state.InFlight = false;
+                }
+
+                try
+                {
+                    if (error != null)
+                    {
+                        Failure = "The brain stopped after a model decision failed: " + error.Message;
+                        if (state != null)
+                        {
+                            Log.ErrorOnce("[SmarterCombatAI] " + Name + " failed to decide for " + state.Pawn + ": " + error,
+                                state.Pawn.thingIDNumber ^ 0x5CA0003);
+                            BrainTrace.Simple(TraceKind.Error, state.Pawn, "decide", note: error.Message);
+                        }
+                    }
+                    else if (Failure == null && state != null && slot.Generation == generation && canDecide(state))
+                    {
+                        Rand.PushState(Gen.HashCombineInt(slot.SubmittedTick, state.Pawn.thingIDNumber));
+                        PolicyAction noisy;
+                        try
+                        {
+                            noisy = ExecutionNoise.Apply(slot.Tier.ExecutionNoise, slot.Frame.Buffers.ActionMask,
+                                slot.Frame.Schema.Actions, VerseRandom.Instance, slot.Result);
+                        }
+                        finally
+                        {
+                            Rand.PopState();
+                        }
+
+                        if (ActionResolver.TryResolve(noisy, slot.Frame, out BrainDecision decision, out _)
+                            && TargetsStillValid(decision))
+                        {
+                            apply(state, decision, tick);
+                        }
+                    }
+                }
+                finally
+                {
+                    slot.Frame.ReleaseReferences();
+                    Volatile.Write(ref slot.Status, 0);
+                }
+            }
+        }
+
+        private static bool TargetsStillValid(in BrainDecision decision)
+        {
+            if (decision.Kind == ActionKind.Attack)
+            {
+                if (decision.Target.HasThing)
+                {
+                    Thing t = decision.Target.Thing;
+                    if (t == null || t.Destroyed || !t.Spawned || (t is Pawn p && (p.Dead || p.Downed)))
+                    {
+                        return false;
+                    }
+                }
+            }
+            else if (decision.Kind == ActionKind.UseAbility)
+            {
+                if (decision.Target.HasThing)
+                {
+                    Thing t = decision.Target.Thing;
+                    if (t == null || t.Destroyed || !t.Spawned)
+                    {
+                        return false;
+                    }
+                }
+
+                if (decision.Destination.HasThing)
+                {
+                    Thing d = decision.Destination.Thing;
+                    if (d == null || d.Destroyed || !d.Spawned)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        private sealed class AsyncWorkerSlot : IThreadPoolWorkItem
+        {
+            private readonly ModelDecisionSource owner;
+
+            public readonly ActorInference Actor;
+            public readonly ObservationFrame Frame;
+            public readonly SeededRandom Random = new SeededRandom(0);
+
+            public BrainPawnState State;
+            public TierSettings Tier;
+            public int SubmittedTick;
+            public int Generation;
+            public float Temperature;
+            public PolicyAction Result;
+            public Exception Error;
+            public int Status; // 0 = Free, 1 = Running, 2 = Completed
+
+            public AsyncWorkerSlot(ModelDecisionSource owner, ModelFolder model)
+            {
+                this.owner = owner;
+                Actor = new ActorInference(model);
+                Frame = new ObservationFrame(model.Schema);
+            }
+
+            public void Execute()
+            {
+                try
+                {
+                    FrameBuffers buf = Frame.Buffers;
+                    ActionSelection selection = Temperature > 1e-6f
+                        ? ActionSelection.Sample(Temperature, Random)
+                        : ActionSelection.Greedy;
+                    Result = Actor.DecideForPlay(buf.Features, buf.TokenMask, buf.ActionMask, selection);
+                }
+                catch (Exception e)
+                {
+                    Error = e;
+                }
+                finally
+                {
+                    Volatile.Write(ref Status, 2);
+                    Interlocked.Decrement(ref owner.inFlightCount);
+                }
+            }
+        }
 
         public BrainDecision Decide(BrainPawnState state, DecideContext context)
         {
@@ -287,7 +519,22 @@ namespace SmarterCombatAI.Control
             buffers.Clear();
         }
 
-        public void Dispose() => observations.Dispose();
+        public void Dispose()
+        {
+            var spin = new SpinWait();
+            while (Volatile.Read(ref inFlightCount) > 0)
+            {
+                spin.SpinOnce();
+            }
+
+            for (int i = 0; i < workers.Length; i++)
+            {
+                workers[i].State = null;
+                workers[i].Frame.ReleaseReferences();
+            }
+
+            observations.Dispose();
+        }
 
         // A schema whose ability rows can be a carried combat drug (v2 onward: the is_drug field).
         private static bool ListsDrugRows(ObservationSchema schema)

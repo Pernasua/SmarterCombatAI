@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using RimWorld;
+using SmarterCombatAI.Replay;
 using Verse;
 using Verse.AI;
 
@@ -63,7 +65,51 @@ namespace SmarterCombatAI.Observation
 
         private readonly List<Building> blockers = new List<Building>(2);
         private readonly HashSet<Building> coverBuildings = new HashSet<Building>();
+        private readonly HashSet<Building> consideredBuildings = new HashSet<Building>();
         private readonly PowerTargets powerTargets = new PowerTargets();
+        private readonly Dictionary<PathBlockerKey, PathBlockerEntry> pathBlockerCache = new Dictionary<PathBlockerKey, PathBlockerEntry>();
+        private Map pathBlockerMap;
+        private int pathBlockerGeomVersion = -1;
+
+        private const int PathBlockerTtlTicks = 15;
+
+        private readonly struct PathBlockerKey : IEquatable<PathBlockerKey>
+        {
+            public readonly int BucketX;
+            public readonly int BucketZ;
+            public readonly int FactionId;
+            public readonly int ObjectiveCell;
+
+            public PathBlockerKey(int bucketX, int bucketZ, int factionId, int objectiveCell)
+            {
+                BucketX = bucketX;
+                BucketZ = bucketZ;
+                FactionId = factionId;
+                ObjectiveCell = objectiveCell;
+            }
+
+            public bool Equals(PathBlockerKey other) =>
+                BucketX == other.BucketX && BucketZ == other.BucketZ
+                && FactionId == other.FactionId && ObjectiveCell == other.ObjectiveCell;
+
+            public override bool Equals(object obj) => obj is PathBlockerKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int h = BucketX * 397 ^ BucketZ;
+                    h = h * 397 ^ FactionId;
+                    return h * 397 ^ ObjectiveCell;
+                }
+            }
+        }
+
+        private struct PathBlockerEntry
+        {
+            public int Tick;
+            public Building Blocker;
+        }
 
         /// <summary>
         /// Every relevant structure in priority order: turrets and path blockers, then sabotage
@@ -119,6 +165,7 @@ namespace SmarterCombatAI.Observation
         {
             Structures.Clear();
             powerTargets.Clear();
+            consideredBuildings.Clear();
             if (context.Map == null)
             {
                 return;
@@ -126,23 +173,36 @@ namespace SmarterCombatAI.Observation
 
             FindPathBlockers(context);
             CollectCoverBuildings(context);
-            List<Thing> buildings = context.Map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingArtificial);
             bool hasCover = coverBuildings.Count > 0;
             bool hasBlockers = blockers.Count > 0;
-            for (int i = 0; i < buildings.Count; i++)
+
+            List<Building> candidates = MapBuildingCache.Structures(context.Map);
+            for (int i = 0; i < candidates.Count; i++)
             {
-                if (buildings[i] is Building building)
+                Building building = candidates[i];
+                if (consideredBuildings.Add(building))
                 {
                     Consider(context, building, hasCover, hasBlockers);
                 }
             }
 
-            // A natural rock blocking a path is no artificial building but is a structure.
+            if (hasCover)
+            {
+                foreach (Building cover in coverBuildings)
+                {
+                    if (consideredBuildings.Add(cover))
+                    {
+                        Consider(context, cover, hasCover, hasBlockers);
+                    }
+                }
+            }
+
             for (int i = 0; i < blockers.Count; i++)
             {
-                if (!blockers[i].def.IsBuildingArtificial)
+                Building blocker = blockers[i];
+                if (consideredBuildings.Add(blocker))
                 {
-                    Consider(context, blockers[i], hasCover, hasBlockers);
+                    Consider(context, blocker, hasCover, hasBlockers);
                 }
             }
 
@@ -289,26 +349,62 @@ namespace SmarterCombatAI.Observation
         {
             blockers.Clear();
             Pawn pawn = context.Pawn;
-            if (!context.CanAct || context.Objectives.Count == 0 || !AnyBlockingEdifice(context.Map))
+            Map map = context.Map;
+            if (!context.CanAct || context.Objectives.Count == 0 || !MapBuildingCache.HasBlockingEdifice(map))
             {
                 return;
             }
 
+            bool useCache = !LiveCombatReplay.Enabled;
+            int geomVer = SightCache.GeometryVersion;
+            if (useCache && (pathBlockerMap != map || pathBlockerGeomVersion != geomVer || pathBlockerCache.Count > 512))
+            {
+                pathBlockerCache.Clear();
+                pathBlockerMap = map;
+                pathBlockerGeomVersion = geomVer;
+            }
+
+            int tick = context.Tick;
+            int factionId = pawn.Faction?.loadID ?? -1;
+            int bucketX = pawn.Position.x >> 3;
+            int bucketZ = pawn.Position.z >> 3;
             TraverseParms parms = TraverseParms.For(pawn, Danger.Deadly, TraverseMode.PassAllDestroyableThings);
             for (int i = 0; i < context.Objectives.Count; i++)
             {
                 IntVec3 objective = context.Objectives[i];
-                if (!objective.IsValid || !objective.InBounds(context.Map))
+                if (!objective.IsValid || !objective.InBounds(map))
                 {
                     continue;
                 }
 
                 Building found = null;
-                using (PawnPath path = context.Map.pathFinder.FindPathNow(pawn.Position, objective, parms, null, PathEndMode.OnCell))
+                PathBlockerKey key = default;
+                bool hit = false;
+                if (useCache)
                 {
-                    if (path != null && path.Found)
+                    key = new PathBlockerKey(bucketX, bucketZ, factionId, map.cellIndices.CellToIndex(objective));
+                    if (pathBlockerCache.TryGetValue(key, out PathBlockerEntry entry)
+                        && tick >= entry.Tick && tick - entry.Tick < PathBlockerTtlTicks
+                        && (entry.Blocker == null || (entry.Blocker.Spawned && !entry.Blocker.Destroyed)))
                     {
-                        found = path.FirstBlockingBuilding(out _, pawn) as Building;
+                        found = entry.Blocker;
+                        hit = true;
+                    }
+                }
+
+                if (!hit)
+                {
+                    using (PawnPath path = map.pathFinder.FindPathNow(pawn.Position, objective, parms, null, PathEndMode.OnCell))
+                    {
+                        if (path != null && path.Found)
+                        {
+                            found = path.FirstBlockingBuilding(out _, pawn) as Building;
+                        }
+                    }
+
+                    if (useCache)
+                    {
+                        pathBlockerCache[key] = new PathBlockerEntry { Tick = tick, Blocker = found };
                     }
                 }
 
@@ -318,24 +414,6 @@ namespace SmarterCombatAI.Observation
                 }
             }
         }
-
-        private static bool AnyBlockingEdifice(Map map)
-        {
-            List<Thing> things = map.listerThings.AllThings;
-            for (int i = 0; i < things.Count; i++)
-            {
-                if (IsBlockingEdifice(things[i]))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static bool IsBlockingEdifice(Thing thing) =>
-            thing is Building building && building.Spawned && building.def.IsEdifice()
-            && (building is Building_Door || building.def.passability == Traversability.Impassable || building.def.IsFence);
 
         private void CollectCells(DecisionContext context)
         {

@@ -31,6 +31,40 @@ namespace SmarterCombatAI.Observation
         private readonly List<IntVec3> centres = new List<IntVec3>();
         private readonly List<Scored> scored = new List<Scored>();
         private readonly List<Pawn> allies = new List<Pawn>();
+        private readonly HashSet<int> seenGearCells = new HashSet<int>();
+        private readonly Dictionary<ApparelUpgradeKey, bool> apparelUpgradeMemo = new Dictionary<ApparelUpgradeKey, bool>();
+
+        private readonly struct ApparelUpgradeKey : IEquatable<ApparelUpgradeKey>
+        {
+            public readonly ThingDef Def;
+            public readonly ThingDef Stuff;
+            public readonly QualityCategory Quality;
+            public readonly int HpBucket;
+
+            public ApparelUpgradeKey(ThingDef def, ThingDef stuff, QualityCategory quality, int hpBucket)
+            {
+                Def = def;
+                Stuff = stuff;
+                Quality = quality;
+                HpBucket = hpBucket;
+            }
+
+            public bool Equals(ApparelUpgradeKey other) =>
+                Def == other.Def && Stuff == other.Stuff && Quality == other.Quality && HpBucket == other.HpBucket;
+
+            public override bool Equals(object obj) => obj is ApparelUpgradeKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int h = Def?.shortHash ?? 0;
+                    h = h * 397 ^ (Stuff?.shortHash ?? 0);
+                    h = h * 397 ^ (int)Quality;
+                    return h * 397 ^ HpBucket;
+                }
+            }
+        }
 
         private DecisionContext ctx;
         private Map map;
@@ -559,11 +593,11 @@ namespace SmarterCombatAI.Observation
             }
 
             scored.Clear();
-            List<Thing> buildings = map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingArtificial);
-            for (int i = 0; i < buildings.Count; i++)
+            List<Building_Turret> mannable = MapBuildingCache.MannableTurrets(map);
+            for (int i = 0; i < mannable.Count; i++)
             {
-                if (!(buildings[i] is Building_Turret turret) || !turret.Spawned
-                    || turret.GetComp<CompMannable>() == null || turret.Faction != me.Faction)
+                Building_Turret turret = mannable[i];
+                if (!turret.Spawned || turret.Destroyed || turret.Faction != me.Faction)
                 {
                     continue;
                 }
@@ -597,7 +631,14 @@ namespace SmarterCombatAI.Observation
         // (rwsim ability_cells.cpp gear).
         private void Gear()
         {
+            if (!GearOrders.UserReady(me))
+            {
+                return;
+            }
+
             scored.Clear();
+            seenGearCells.Clear();
+            apparelUpgradeMemo.Clear();
             int order = 0;
             List<Thing> apparel = map.listerThings.ThingsInGroup(ThingRequestGroup.Apparel);
             for (int i = 0; i < apparel.Count; i++)
@@ -608,20 +649,44 @@ namespace SmarterCombatAI.Observation
                     continue;
                 }
 
-                GearValues gear = GearOrders.Describe(me, cell, combatExtended, gearBefore);
+                int cellIdx = map.cellIndices.CellToIndex(cell);
+                if (!seenGearCells.Add(cellIdx))
+                {
+                    continue;
+                }
+
+                bool upgrade;
+                Apparel first = GearOrders.ApparelAt(map, cell);
+                if (first != null && !CompBiocodable.IsBiocoded(first))
+                {
+                    QualityCategory quality = first.TryGetQuality(out QualityCategory q) ? q : QualityCategory.Normal;
+                    int hpBucket = combatExtended ? first.HitPoints * 20 / Math.Max(1, first.MaxHitPoints) : 0;
+                    var key = new ApparelUpgradeKey(first.def, first.Stuff, quality, hpBucket);
+                    if (!apparelUpgradeMemo.TryGetValue(key, out upgrade))
+                    {
+                        upgrade = GearOrders.Describe(me, cell, combatExtended, gearBefore).Upgrade;
+                        apparelUpgradeMemo[key] = upgrade;
+                    }
+                }
+                else
+                {
+                    upgrade = GearOrders.Describe(me, cell, combatExtended, gearBefore).Upgrade;
+                }
+
                 scored.Add(new Scored
                 {
                     Cell = cell,
-                    Primary = gear.Upgrade ? 0f : 1f,
+                    Primary = upgrade ? 0f : 1f,
                     Secondary = cell.DistanceToSquared(me.Position),
                     Order = order++,
                 });
             }
 
-            List<Thing> buildings = map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingArtificial);
-            for (int i = 0; i < buildings.Count; i++)
+            List<Building_OutfitStand> stands = MapBuildingCache.OutfitStands(map);
+            for (int i = 0; i < stands.Count; i++)
             {
-                if (!(buildings[i] is Building_OutfitStand stand) || !stand.Spawned || stand.HeldItems.Count == 0)
+                Building_OutfitStand stand = stands[i];
+                if (!stand.Spawned || stand.Destroyed || stand.HeldItems.Count == 0)
                 {
                     continue;
                 }

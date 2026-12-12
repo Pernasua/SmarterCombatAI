@@ -316,14 +316,10 @@ namespace SmarterCombatAI.Brain
             {
                 for (int r = 0; r < candidate.Rows; r++)
                 {
-                    bool legal = anyLegal ? actionMask[actions.MoveOffset + r] != 0 : r == 0;
-                    moveRowValid[r] = legal;
-                    if (legal)
-                    {
-                        encoder.Encode(features, candidate.RowFeatureOffset(r), p.EncCandidate, candidates, r * d);
-                    }
+                    moveRowValid[r] = anyLegal ? actionMask[actions.MoveOffset + r] != 0 : r == 0;
                 }
 
+                encoder.EncodeRows(features, candidate, moveRowValid, p.EncCandidate, candidates);
                 encoder.CrossAttention(p.CandidateCross, candidates, moveRowValid, candidate.Rows);
             }
             else
@@ -469,14 +465,7 @@ namespace SmarterCombatAI.Brain
                 if (needCells)
                 {
                     Array.Clear(cells, 0, cells.Length);
-                    for (int r = 0; r < abilityCell.Rows; r++)
-                    {
-                        if (cellValid[r])
-                        {
-                            encoder.Encode(features, abilityCell.RowFeatureOffset(r), p.EncAbilityCell, cells, r * d);
-                        }
-                    }
-
+                    encoder.EncodeRows(features, abilityCell, cellValid, p.EncAbilityCell, cells);
                     encoder.CrossAttention(p.AbilityCellCross, cells, cellValid, abilityCell.Rows);
                 }
                 else if (anyCellSlotLegal)
@@ -599,28 +588,30 @@ namespace SmarterCombatAI.Brain
             {
                 bool valid = tokenMask[candidate.MaskOffset + r] != 0;
                 candValid[r] = valid;
-                if (!valid)
-                {
-                    continue;
-                }
-
-                anyCandValid = true;
-                int rowOffset = candidate.RowFeatureOffset(r);
-                int destOffset = r * d;
-                encoder.Encode(features, rowOffset, p.EncCandidate, candidates, destOffset);
-                if (intentMove
-                    && Math.Abs(features[rowOffset] - intentDx) < WorldEncoder.IntentPosTolerance
-                    && Math.Abs(features[rowOffset + 1] - intentDz) < WorldEncoder.IntentPosTolerance)
-                {
-                    for (int c = 0; c < d; c++)
-                    {
-                        candidates[destOffset + c] += moveDestEmb[c];
-                    }
-                }
+                anyCandValid |= valid;
             }
 
             if (anyCandValid)
             {
+                encoder.EncodeRows(features, candidate, candValid, p.EncCandidate, candidates);
+                if (intentMove)
+                {
+                    for (int r = 0; r < candidate.Rows; r++)
+                    {
+                        if (!candValid[r])
+                        {
+                            continue;
+                        }
+
+                        int rowOffset = candidate.RowFeatureOffset(r);
+                        if (MathF.Abs(features[rowOffset] - intentDx) < WorldEncoder.IntentPosTolerance
+                            && MathF.Abs(features[rowOffset + 1] - intentDz) < WorldEncoder.IntentPosTolerance)
+                        {
+                            NetworkMath.AddInPlace(candidates, r * d, moveDestEmb, 0, d);
+                        }
+                    }
+                }
+
                 encoder.CrossAttention(p.CandidateCross, candidates, candValid, candidate.Rows);
                 encoder.SelfAttention(p.CandidateSelf, candidates, candValid, candidate.Rows);
             }
@@ -632,15 +623,12 @@ namespace SmarterCombatAI.Brain
             {
                 bool valid = tokenMask[abilityCell.MaskOffset + r] != 0;
                 cellValid[r] = valid;
-                if (valid)
-                {
-                    anyCellValid = true;
-                    encoder.Encode(features, abilityCell.RowFeatureOffset(r), p.EncAbilityCell, cells, r * d);
-                }
+                anyCellValid |= valid;
             }
 
             if (anyCellValid)
             {
+                encoder.EncodeRows(features, abilityCell, cellValid, p.EncAbilityCell, cells);
                 encoder.CrossAttention(p.AbilityCellCross, cells, cellValid, abilityCell.Rows);
             }
 
@@ -704,25 +692,24 @@ namespace SmarterCombatAI.Brain
             }
 
             // Stage 3a (v4): every candidate row, cross-attending to the world.
-            for (int r = 0; r < candidate.Rows; r++)
-            {
-                encoder.Encode(features, candidate.RowFeatureOffset(r), p.EncCandidate, candidates, r * d);
-            }
-
+            encoder.EncodeRows(features, candidate, allCandidates, p.EncCandidate, candidates);
             encoder.CrossAttention(p.CandidateCross, candidates, allCandidates, candidate.Rows);
 
             // Stage 3b (v4): the present ability cells (the trainer zeroes the others afterwards).
             Array.Clear(cells, 0, cells.Length);
+            bool anyV4Cell = false;
             for (int r = 0; r < abilityCell.Rows; r++)
             {
-                cellValid[r] = tokenMask[abilityCell.MaskOffset + r] != 0;
-                if (cellValid[r])
-                {
-                    encoder.Encode(features, abilityCell.RowFeatureOffset(r), p.EncAbilityCell, cells, r * d);
-                }
+                bool valid = tokenMask[abilityCell.MaskOffset + r] != 0;
+                cellValid[r] = valid;
+                anyV4Cell |= valid;
             }
 
-            encoder.CrossAttention(p.AbilityCellCross, cells, cellValid, abilityCell.Rows);
+            if (anyV4Cell)
+            {
+                encoder.EncodeRows(features, abilityCell, cellValid, p.EncAbilityCell, cells);
+                encoder.CrossAttention(p.AbilityCellCross, cells, cellValid, abilityCell.Rows);
+            }
 
             Heads();
         }

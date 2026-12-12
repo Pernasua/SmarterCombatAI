@@ -64,6 +64,7 @@ namespace SmarterCombatAI.Brain
             Bias = bias;
             In = inDim;
             Out = outDim;
+            PackedWeight = weight != null ? NetworkMath.PackWeight(weight, inDim, outDim) : null;
         }
 
         public float[] Weight { get; }
@@ -73,6 +74,9 @@ namespace SmarterCombatAI.Brain
         public int In { get; }
 
         public int Out { get; }
+
+        /// <summary>16-output-column panels [panel, k, 16] for tiled SIMD GEMM; null when Out &lt; 16.</summary>
+        internal float[] PackedWeight { get; }
     }
 
     public sealed class LayerNormParams

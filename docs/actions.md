@@ -16,7 +16,7 @@ The actor chooses an **action kind**, then fills in the arguments for that kind.
 
 Each nonzero byte enables one option. Ranges are zero-based and inclusive. A **usable** is an ability, item or command in one of the eight ability rows. Each usable has its own set of targets and destinations.
 
-| Region | Vanilla Gear | CE Mount | Shape |
+| Region | Vanilla Gear | CE Gear | Shape |
 | --- | ---: | ---: | --- |
 | Kind | 0 to 4 | 0 to 4 | 5 |
 | Move | 5 to 36 | 5 to 36 | 32 |

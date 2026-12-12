@@ -21,7 +21,7 @@ An unsupported race, item or ability can return control to RimWorld for the pawn
 
 ## Decision timing
 
-A newly controlled pawn is due immediately. The [decision clock](../SmarterCombatAI/Brain/Control/DecisionClock.cs) normally schedules another decision after 30 ticks. Events can bring it forward. The reaction delay controls when the pawn reconsiders. A separate switch interval protects an order it just started.
+A newly controlled pawn is due immediately. The [decision clock](../SmarterCombatAI/Brain/Control/DecisionClock.cs) normally schedules another decision after 30 ticks. Events can bring it forward. The reaction delay sets the earliest tick the pawn can respond to an event. A separate switch interval protects an order it just started.
 
 ```mermaid
 sequenceDiagram
@@ -40,9 +40,11 @@ sequenceDiagram
 
 [Decision timing (SVG)](diagrams/decision-timing.svg)
 
-On High, the pawn reacts to a hit after 6 ticks. The current move is protected for 20 ticks from its start. Tick 120 lifts the restriction without scheduling a decision.
+On High, the pawn can react to a hit after 6 ticks. The current move is protected for 20 ticks from its start. Tick 120 lifts the restriction without scheduling a decision.
 
-When several pawns are due together, the director shuffles each team’s order. One pawn per team decides from the same game state, then the director applies those orders together. Later teammates can see earlier choices if their tier allows it.
+The [scheduler](../SmarterCombatAI/Brain/Control/DecisionRounds.cs) lets up to two pawns decide per game tick (scaling up to four in raids with 32 or more controlled pawns while forward passes run asynchronously on background worker threads). Teams take turns. Within a team the longest wait wins, with a shuffle to break ties. If two opponents decide in the same round, both see the same game state. Teammates act in separate rounds so the second can see the first pawn’s orders.
+
+The limit spreads CPU work across ticks. A waiting pawn keeps its current intent and pending events. The director checks for player orders and live targets again before applying an order.
 
 ### Tier presets
 
@@ -67,7 +69,7 @@ Use the .NET 10 SDK. The [test project](../SmarterCombatAI.Tests/) compiles the 
 dotnet test SmarterCombatAI.Tests/SmarterCombatAI.Tests.csproj
 ```
 
-Building the [mod](../SmarterCombatAI/SmarterCombatAI.csproj) also requires RimWorld 1.7 and Harmony. Point the first path at the directory containing `Assembly-CSharp.dll` and the second at the one containing `0Harmony.dll`.
+The [core](../SmarterCombatAI/SmarterCombatAI.csproj) needs RimWorld 1.7 and Harmony. Build it alone for vanilla development.
 
 ```sh
 dotnet build SmarterCombatAI/SmarterCombatAI.csproj -c Release \
@@ -75,4 +77,28 @@ dotnet build SmarterCombatAI/SmarterCombatAI.csproj -c Release \
   -p:HarmonyAssembliesPath="/path/to/Harmony/1.7/Assemblies"
 ```
 
-To try the build, copy `SmarterCombatAI/bin/Release/net10.0/SmarterCombatAI.dll` into the local mod’s `Assemblies/` folder. Enable only that copy. Restart RimWorld, watch **Crossfire** and inspect a pawn in **Tactics**. Use [Dump observation](observation.md#comparing-a-dump-with-the-simulator) to check the inputs behind a decision.
+### Combat Extended
+
+The [adapter](../SmarterCombatAI.CE/) calls CE directly. [LoadFolders.xml](../LoadFolders.xml) loads it when `CETeam.CombatExtended` is active. The core has no CE dependency. If CE is enabled and the adapter fails to load, RimWorld keeps control.
+
+Build the full solution with a reference from a matching [CE 1.7 build](https://github.com/CombatExtended-Continued/CombatExtended/tree/6903f44584c671de0e7c82fe2e06ea434471c9cf). Use the compiler output under `Source/CombatExtended/obj/Release/ref/` or that build’s runtime assembly. The DLL under CE’s `Source/packages/` targets an older game.
+
+When upgrading CE, check the reload guard in [Ammo.cs](../SmarterCombatAI.CE/Ammo.cs). CE keeps the last reload tick private. A .NET `UnsafeAccessor` reads that field so checking available orders never starts a reload.
+
+```sh
+dotnet build SmarterCombatAI.sln -c Release \
+  -p:RimWorldManagedPath="/path/to/RimWorld" \
+  -p:HarmonyAssembliesPath="/path/to/Harmony/1.7/Assemblies" \
+  -p:CombatExtendedReference="/path/to/CombatExtended.dll"
+```
+
+Keep `LoadFolders.xml` at the mod root. Copy each Release DLL from its project’s `bin/Release/net10.0/` folder to the matching path.
+
+| Mod file | Loaded for |
+|---|---|
+| `Assemblies/SmarterCombatAI.dll` | All games |
+| `Compat/CE/Assemblies/SmarterCombatAI.CE.dll` | Combat Extended |
+
+CE supplies its own runtime. Leave the reference DLL out of the package.
+
+To check the build, enable only one copy of Smarter Combat AI, restart RimWorld and check the model in settings. Watch **Crossfire** and inspect a pawn in **Tactics**. Use [Dump observation](observation.md#comparing-a-dump-with-the-simulator) to check the inputs behind a decision.

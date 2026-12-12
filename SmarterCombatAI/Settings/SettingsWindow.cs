@@ -123,9 +123,9 @@ namespace SmarterCombatAI.Settings
             TooltipHandler.TipRegion(new Rect(0f, y, width, RowHeight), "How long a recent attack keeps a pawn in combat.");
             y += RowHeight + Gap;
 
-            s.DecisionFloorTicks = Mathf.RoundToInt(SliderRow(y, width, "Maximum decision interval", s.DecisionFloorTicks, 6f, 120f));
+            s.DecisionFloorTicks = Mathf.RoundToInt(SliderRow(y, width, "Decision interval", s.DecisionFloorTicks, 6f, 120f));
             ValueLabel(y, width, s.DecisionFloorTicks + " ticks (" + (s.DecisionFloorTicks / 60f).ToString("0.##", CultureInfo.InvariantCulture) + " s)");
-            TooltipHandler.TipRegion(new Rect(0f, y, width, RowHeight), "Longest interval between decisions. Combat events can trigger an earlier decision.");
+            TooltipHandler.TipRegion(new Rect(0f, y, width, RowHeight), "Events can prompt an earlier decision. Pawns may wait longer in large fights.");
             y += RowHeight + Gap;
 
             y = CheckRow(y, width, "Fight beside unsupported allies (experimental)",

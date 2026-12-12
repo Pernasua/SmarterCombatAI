@@ -16,8 +16,6 @@ namespace SmarterCombatAI.Replay
     {
         private record Cell(string Terrain, string Roof, bool Walkable, bool Water, float SnowDepth, string Foundation);
 
-        private static readonly Type CeProjectile = CeAccess.TypeNamed("ProjectileCE");
-        private static readonly Type CeSuppressable = CeAccess.TypeNamed("CompSuppressable");
         private static readonly AccessTools.FieldRef<Thing, int> PawnTickDelta =
             AccessTools.FieldRefAccess<Thing, int>("tickDelta");
         private static readonly AccessTools.FieldRef<Hediff, bool> CausesNoPain =
@@ -144,7 +142,7 @@ namespace SmarterCombatAI.Replay
                 Hediffs = pawn.health.hediffSet.hediffs.Select(hediff => HediffState(hediff, pawn.RaceProps.body)).ToArray(),
                 Psyfocus = pawn.psychicEntropy?.CurrentPsyfocus,
                 Entropy = pawn.psychicEntropy?.EntropyValue,
-                Ce = combatExtended ? CeState(pawn, primary) : null,
+                Ce = combatExtended ? CeDetector.Api?.PawnReplay(pawn, primary) : null,
                 Skills = full ? pawn.skills?.skills.Select(skill => new
                 {
                     Def = skill.def.defName,
@@ -192,10 +190,9 @@ namespace SmarterCombatAI.Replay
                 {
                     projectiles.Add(ProjectileState(projectile, projectile.ExactPosition, projectile.Launcher, projectile.intendedTarget));
                 }
-                else if (CeProjectile?.IsInstanceOfType(thing) == true)
+                else if (CeDetector.Api?.ProjectileReplay(thing) is object ceProjectile)
                 {
-                    projectiles.Add(ProjectileState(thing, CeAccess.Read<Vector3>(thing, "ExactPosition", thing.DrawPos),
-                        CeAccess.Read<Thing>(thing, "launcher"), CeAccess.Read(thing, "intendedTarget", LocalTargetInfo.Invalid)));
+                    projectiles.Add(ceProjectile);
                 }
                 else if (thing is Explosion explosion)
                 {
@@ -255,7 +252,7 @@ namespace SmarterCombatAI.Replay
             };
         }
 
-        private static object ProjectileState(Thing thing, Vector3 position, Thing launcher, LocalTargetInfo target) => new
+        internal static object ProjectileState(Thing thing, Vector3 position, Thing launcher, LocalTargetInfo target) => new
         {
             Id = thing.thingIDNumber,
             Def = thing.def.defName,
@@ -284,7 +281,7 @@ namespace SmarterCombatAI.Replay
                 Id = thing.thingIDNumber,
                 Def = thing.def.defName,
                 Stuff = thing.Stuff?.defName,
-                Kind = door != null ? "door" : turret != null ? "turret" : CeRead.Embrasure(thing) ? "embrasure"
+                Kind = door != null ? "door" : turret != null ? "turret" : CeCover.Embrasure(thing) ? "embrasure"
                     : thing.def.Fillage == FillCategory.Full ? "wall" : thing.def.Fillage == FillCategory.Partial ? "cover" : "building",
                 X = thing.Position.x,
                 Z = thing.Position.z,
@@ -320,26 +317,6 @@ namespace SmarterCombatAI.Replay
                 Quality = thing.TryGetQuality(out QualityCategory quality) ? quality.ToString() : null,
                 Count = thing.stackCount,
                 Utility = thing is Apparel apparel && apparel.GetComp<CompApparelVerbOwner>()?.AllVerbs.Count > 0,
-            };
-        }
-
-        private static object CeState(Pawn pawn, Verb primary)
-        {
-            var user = CeAmmo.User(pawn);
-            var suppressable = CeAccess.Comp(pawn, CeSuppressable);
-            return new
-            {
-                Ammo = CeAccess.Read<ThingDef>(user, "CurrentAmmo")?.defName,
-                SelectedAmmo = CeAccess.Read<ThingDef>(user, "SelectedAmmo")?.defName,
-                Magazine = user != null ? CeAmmo.MagazineCount(user) : (int?)null,
-                MagazineSize = user != null ? CeAmmo.MagazineSize(user) : (int?)null,
-                Reloading = CeAmmo.Reloading(pawn),
-                ReloadTicks = CeAmmo.Reloading(pawn) ? pawn.jobs.curDriver?.ticksLeftThisToil : null,
-                Suppression = suppressable != null ? Finite(CeAccess.Read<float>(suppressable, "CurrentSuppression")) : null,
-                SuppressionThreshold = suppressable != null ? Finite(CeAccess.Read<float>(suppressable, "SuppressionThreshold")) : null,
-                Suppressed = suppressable != null ? CeAccess.Read<bool>(suppressable, "isSuppressed") : (bool?)null,
-                Hunkered = suppressable != null ? CeAccess.Read<bool>(suppressable, "IsHunkering") : (bool?)null,
-                AimMode = CeAccess.Read<object>(CeAttacks.Modes(primary), "CurrentAimMode")?.ToString(),
             };
         }
     }

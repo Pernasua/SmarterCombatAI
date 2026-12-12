@@ -1,4 +1,4 @@
-using SmarterCombatAI.CombatExtended;
+using SmarterCombatAI.Control;
 using RimWorld;
 using SmarterCombatAI.Brain.Observation;
 using Verse;
@@ -76,10 +76,10 @@ namespace SmarterCombatAI.Observation.Families
                 WeaponSummary weapon = builder.MyWeapon;
                 if (builder.UsesCombatExtended)
                 {
-                    CeVerbValues state = CeRead.VerbState(context.Pawn, verb.Verb);
+                    CeVerbValues state = CeDetector.Api.VerbState(context.Pawn, verb.Verb);
                     ce.Write(writer, row, state);
                     if (!verb.Melee)
-                        weapon = CeRead.ForMode(context.Pawn, verb.Verb, CeAimModes.OfSlot(name), weapon, state.Recoil);
+                        weapon = CeDetector.Api.ForMode(context.Pawn, verb.Verb, CeAimModes.OfSlot(name), weapon, state.Recoil);
                 }
 
                 WriteRow(writer, verb, context, weapon, CeAimModes.OfSlot(name));
@@ -92,7 +92,7 @@ namespace SmarterCombatAI.Observation.Families
             Verb verb = verbSlot.Verb;
             w.OneHot(slot, verbSlot.Melee ? 1 : 0);
             w.Flag(melee, verbSlot.Melee);
-            w.Flag(available, context.CanAct && (aimMode == CeAimMode.None || CeAmmo.CanFire(verb)) && verb.Available());
+            w.Flag(available, context.CanAct && (aimMode == CeAimMode.None || CeDetector.Api.CanFire(verb)) && verb.Available());
             w.Linear(range, verb.EffectiveRange);
             w.Linear(minRange, verb.verbProps.EffectiveMinRange(LocalTargetInfo.Invalid, pawn));
             w.Ticks(warmup, verbSlot.Melee ? PawnReader.WarmupTicks(verb, pawn) : weapon.WarmupTicks);

@@ -19,15 +19,14 @@ namespace SmarterCombatAI.Control
     /// collect_due and rounds):
     ///   1. Who the brain drives: each humanlike pawn whose seat is on (a colonist also opted in),
     ///      that is not downed, whose Lord toil and duty the control table give to the brain, that
-    ///      is in combat and covered. A pawn that starts to qualify is taken: it thinks at once, so
+    ///      is in combat and covered. A pawn that starts to qualify is taken: it is due immediately, so
     ///      its job comes from the brain's think tree. One that stops is handed back: its intent is
     ///      forgotten and its intent job ends, so the vanilla AI starts its own job at once.
     ///   2. The decision events: a failed path or a target gone down fails the intent, and those,
     ///      hediffs coming or going, an ability coming off cooldown, a new melee threat and a
     ///      hazard close by reach the pawn after the tier's reaction ticks.
-    ///   3. The decisions: the pawns due (the floor since their last decision, or an event that
-    ///      reached them) decide in rounds, each team's in a shuffled turn order; a round builds
-    ///      one decision per team from one game state, then applies them all.
+    ///   3. The decisions: due pawns share a fixed number of turns each tick. One pawn per team
+    ///      decides from the same game state before the director applies that round's orders.
     /// </summary>
     public sealed class BrainDirector : GameComponent
     {
@@ -45,15 +44,16 @@ namespace SmarterCombatAI.Control
         private readonly List<Pawn> scan = new List<Pawn>();
         private readonly List<Pawn> uncoveredOnMap = new List<Pawn>();
         private readonly Dictionary<Faction, Pawn> fightGapBySide = new Dictionary<Faction, Pawn>();
+        private readonly Dictionary<Faction, bool> activeThreatBySide = new Dictionary<Faction, bool>();
         private readonly Dictionary<FightKey, int> loggedFightGaps = new Dictionary<FightKey, int>();
         private Map fightGapMap;
         private int fightGapTick = -1;
+        private Map threatMap;
+        private int threatTick = -1;
         private readonly List<BrainPawnState> controlled = new List<BrainPawnState>();
         private readonly List<BrainPawnState> pathFailures = new List<BrainPawnState>();
         private readonly List<Hazard> hazards = new List<Hazard>();
-        private readonly Dictionary<int, List<BrainPawnState>> dueByTeam = new Dictionary<int, List<BrainPawnState>>();
-        private readonly List<int> teams = new List<int>();
-        private readonly List<int> cursors = new List<int>();
+        private readonly DecisionRounds<BrainPawnState> rounds = new DecisionRounds<BrainPawnState>();
         private readonly List<BrainPawnState> roundPawns = new List<BrainPawnState>();
         private readonly List<BrainDecision> roundDecisions = new List<BrainDecision>();
         private readonly DecideContext context = new DecideContext();
@@ -61,6 +61,7 @@ namespace SmarterCombatAI.Control
         private readonly BudgetMeter meter = new BudgetMeter();
         private IDecisionSource source;
         private string sourceStatus = "";
+        private int asyncGeneration;
 
         public BrainDirector(Game game)
         {
@@ -330,6 +331,7 @@ namespace SmarterCombatAI.Control
         /// <summary>Hands every driven pawn back to the vanilla AI.</summary>
         public void ReleaseAll(string reason)
         {
+            asyncGeneration++;
             for (int i = controlled.Count - 1; i >= 0; i--)
             {
                 Release(controlled[i], reason);
@@ -383,6 +385,8 @@ namespace SmarterCombatAI.Control
             for (int m = 0; m < maps.Count; m++)
             {
                 fightGapMap = null;
+                threatMap = null;
+                activeThreatBySide.Clear();
                 scan.Clear();
                 IReadOnlyList<Pawn> pawns = maps[m].mapPawns.AllPawnsSpawned;
                 for (int i = 0; i < pawns.Count; i++)
@@ -471,12 +475,33 @@ namespace SmarterCombatAI.Control
             }
 
             bool gate = seat != Seat.Colonist || !pawn.Drafted;
-            state.CombatReason = InCombatRule.Evaluate(
-                CombatSense.Gather(pawn, gate, tick, settings.EngagementMemoryTicks),
-                settings.EngagementMemoryTicks);
+            if (!gate)
+            {
+                state.CombatReason = CombatReason.None;
+                reason = seat == Seat.Colonist && pawn.Drafted ? "paused while drafted" : "it left combat";
+                return false;
+            }
+
+            if (HasActiveThreatForSide(pawn.Map, pawn.Faction, tick, settings.EngagementMemoryTicks))
+            {
+                state.CombatReason = CombatReason.ThreatOnMap;
+            }
+            else
+            {
+                var signals = new CombatSignals
+                {
+                    SeatGate = true,
+                    NearestThreatDistance = float.PositiveInfinity,
+                    TargetedByThreat = false,
+                    TicksSinceHarmed = tick - pawn.mindState.lastHarmTick,
+                    TicksSinceAttacked = tick - pawn.mindState.lastAttackTargetTick,
+                };
+                state.CombatReason = InCombatRule.Evaluate(signals, settings.EngagementMemoryTicks);
+            }
+
             if (state.CombatReason == CombatReason.None)
             {
-                reason = seat == Seat.Colonist && pawn.Drafted ? "paused while drafted" : "it left combat";
+                reason = "it left combat";
                 return false;
             }
 
@@ -497,6 +522,30 @@ namespace SmarterCombatAI.Control
 
             reason = null;
             return true;
+        }
+
+        private bool HasActiveThreatForSide(Map map, Faction faction, int tick, int engagementMemoryTicks)
+        {
+            if (map == null || faction == null)
+            {
+                return false;
+            }
+
+            if (threatMap != map || threatTick != tick)
+            {
+                threatMap = map;
+                threatTick = tick;
+                activeThreatBySide.Clear();
+            }
+
+            if (activeThreatBySide.TryGetValue(faction, out bool cached))
+            {
+                return cached;
+            }
+
+            bool has = CombatSense.HasActiveThreat(map, faction, tick, engagementMemoryTicks);
+            activeThreatBySide[faction] = has;
+            return has;
         }
 
         // The first uncovered pawn hostile to the pawn's side on its map, once per side and tick.
@@ -625,6 +674,7 @@ namespace SmarterCombatAI.Control
         {
             Pawn pawn = state.Pawn;
             state.Controlled = false;
+            state.InFlight = false;
             ControlledCount--;
             controlled.Remove(state);
             bool intentJob = Actuator.RunsIntentJob(pawn);
@@ -911,6 +961,11 @@ namespace SmarterCombatAI.Control
         // decides on events (rwsim Env::can_decide).
         private static bool CanDecide(BrainPawnState state)
         {
+            return !state.InFlight && CanDecideNow(state);
+        }
+
+        private static bool CanDecideNow(BrainPawnState state)
+        {
             Pawn pawn = state.Pawn;
             return state.Controlled && pawn.Spawned && !pawn.Dead && !pawn.Downed && !pawn.InMentalState
                    && !Actuator.PlayerOrderActive(pawn, state.GearJobId) && ControlTable.ForPawn(pawn).Controlled;
@@ -931,74 +986,65 @@ namespace SmarterCombatAI.Control
 
         private void DecideRounds(int tick)
         {
-            foreach (List<BrainPawnState> list in dueByTeam.Values)
+            ModelDecisionSource modelSource = source as ModelDecisionSource;
+            if (modelSource != null)
             {
-                list.Clear();
+                modelSource.DrainCompleted(tick, asyncGeneration, CanDecideNow, Apply);
             }
 
-            teams.Clear();
-            for (int i = 0; i < controlled.Count; i++)
+            bool useAsync = modelSource != null && !LiveCombatReplay.Enabled;
+            int tickBudget = DecisionRounds<BrainPawnState>.DecisionsPerTick;
+            if (useAsync && controlled.Count >= 32)
             {
-                BrainPawnState state = controlled[i];
-                if (!state.Clock.Due(tick, FloorTicks(state)) || !CanDecide(state))
-                {
-                    continue;
-                }
-
-                if (!dueByTeam.TryGetValue(state.TeamKey, out List<BrainPawnState> list))
-                {
-                    list = new List<BrainPawnState>();
-                    dueByTeam[state.TeamKey] = list;
-                }
-
-                if (list.Count == 0)
-                {
-                    teams.Add(state.TeamKey);
-                }
-
-                list.Add(state);
+                tickBudget = Math.Min(4, modelSource.WorkerCount);
             }
 
-            cursors.Clear();
-            for (int t = 0; t < teams.Count; t++)
+            rounds.BeginTick(tick, tickBudget);
+            foreach (BrainPawnState state in controlled)
             {
-                cursors.Add(0);
-                Rand.PushState(Gen.HashCombineInt(tick, teams[t]));
-                try
-                {
-                    TurnOrder.Shuffle(dueByTeam[teams[t]], VerseRandom.Instance);
-                }
-                finally
-                {
-                    Rand.PopState();
-                }
+                rounds.Offer(state.TeamKey, state, state.Clock, FloorTicks(state), CanDecide);
             }
 
-            while (teams.Count > 0)
+            if (!rounds.HasCandidates) return;
+
+            Rand.PushState(tick);
+            try
+            {
+                rounds.Shuffle(VerseRandom.Instance);
+            }
+            finally
+            {
+                Rand.PopState();
+            }
+
+            while (rounds.TakeRound())
             {
                 roundPawns.Clear();
                 roundDecisions.Clear();
-                for (int t = 0; t < teams.Count; t++)
+                for (int i = 0; i < rounds.Current.Count; i++)
                 {
-                    List<BrainPawnState> list = dueByTeam[teams[t]];
-                    while (cursors[t] < list.Count)
+                    BrainPawnState state = rounds.Current[i];
+                    // An earlier round can change which orders are legal.
+                    if (!CanDecide(state))
                     {
-                        BrainPawnState state = list[cursors[t]];
-                        cursors[t]++;
-                        if (!CanDecide(state))
+                        continue;
+                    }
+
+                    if (useAsync && CombatInspection.Watching(state.Pawn) == null)
+                    {
+                        context.Tick = tick;
+                        context.Tier = state.Tier;
+                        context.Control = ControlTable.ForPawn(state.Pawn);
+                        context.Meter = meter;
+                        context.Random = VerseRandom.Instance;
+                        if (modelSource.TrySubmitAsync(state, context, asyncGeneration))
                         {
                             continue;
                         }
-
-                        roundPawns.Add(state);
-                        roundDecisions.Add(DecideOne(state, tick));
-                        break;
                     }
-                }
 
-                if (roundPawns.Count == 0)
-                {
-                    break;
+                    roundPawns.Add(state);
+                    roundDecisions.Add(DecideOne(state, tick));
                 }
 
                 for (int i = 0; i < roundPawns.Count; i++)

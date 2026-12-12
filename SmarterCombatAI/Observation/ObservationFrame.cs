@@ -101,6 +101,40 @@ namespace SmarterCombatAI.Observation
             Tick = tick;
         }
 
+        internal void CopyFrom(ObservationFrame source)
+        {
+            Buffers.CopyFrom(source.Buffers);
+            Self.CopyFrom(source.Self);
+            Context.CopyFrom(source.Context);
+            Verbs.CopyFrom(source.Verbs);
+            Teammates.CopyFrom(source.Teammates);
+            Enemies.CopyFrom(source.Enemies);
+            Structures.CopyFrom(source.Structures);
+            Hazards.CopyFrom(source.Hazards);
+            CellTargets.CopyFrom(source.CellTargets);
+            Candidates.CopyFrom(source.Candidates);
+            Abilities.CopyFrom(source.Abilities);
+            AbilityCells.CopyFrom(source.AbilityCells);
+            Pawn = source.Pawn;
+            Tick = source.Tick;
+        }
+
+        internal void ReleaseReferences()
+        {
+            Self.Clear();
+            Context.Clear();
+            Verbs.Clear();
+            Teammates.Clear();
+            Enemies.Clear();
+            Structures.Clear();
+            Hazards.Clear();
+            CellTargets.Clear();
+            Candidates.Clear();
+            Abilities.Clear();
+            AbilityCells.Clear();
+            Pawn = null;
+        }
+
         public LocalTargetInfo Target(string family, int row)
         {
             switch (family)

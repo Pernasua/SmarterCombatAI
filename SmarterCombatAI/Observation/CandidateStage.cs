@@ -1,4 +1,3 @@
-using SmarterCombatAI.CombatExtended;
 using System;
 using System.Collections.Generic;
 using RimWorld;
@@ -151,7 +150,7 @@ namespace SmarterCombatAI.Observation
                 IntVec3 cell = picks[i].Pool >= 0 ? pool[picks[i].Pool].Cell : me.Position;
                 int row = frame.Candidates.Add(cell);
                 CandidateValues values = Features(cell);
-                if (builder.UsesCombatExtended) CeRead.Candidate(me.Map, cell, ref values);
+                if (builder.UsesCombatExtended) CeDetector.Api.Candidate(me.Map, cell, ref values);
                 values.Generators = picks[i].Generators;
                 if (builder.Schema.Version >= 8 && PawnReader.InVacuum(map)) values.Vacuum = cell.GetVacuum(map);
                 fields.Write(frame.Candidates.Writer(row), values);
@@ -478,7 +477,9 @@ namespace SmarterCombatAI.Observation
                     continue;
                 }
 
-                float block = CoverUtility.CalculateOverallBlockChance(threat.Pawn, cell, map);
+                float block = threat.Pawn.def.CanBenefitFromCover
+                    ? sight.CoverFrom(cell, threat.Pawn.Position)
+                    : 0f;
                 float value = (1f - Mathf.Abs(distance - idealDistance) / Mathf.Max(weaponRange, 1f)) * (1f - block);
                 if (!any || value > score)
                 {

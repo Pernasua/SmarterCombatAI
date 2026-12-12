@@ -17,6 +17,11 @@ namespace SmarterCombatAI.Brain
             state = seed;
         }
 
+        internal void Reset(ulong seed)
+        {
+            state = seed;
+        }
+
         public bool Chance(float chance)
         {
             return NextDouble() < chance;

@@ -1,6 +1,5 @@
 using System;
 using SmarterCombatAI.Brain.Control;
-using SmarterCombatAI.CombatExtended;
 using SmarterCombatAI.Control;
 using Verse;
 
@@ -15,9 +14,9 @@ namespace SmarterCombatAI.Interface
                 return "Unable to fight";
             if (control == TacticalControl.Idle)
                 return "Waiting for contact";
-            if (CeAmmo.Reloading(pawn))
+            if (CeDetector.Api?.Reloading(pawn) == true)
             {
-                string ammo = CeAmmo.SelectedAmmo(pawn)?.label;
+                string ammo = CeDetector.Api.SelectedAmmo(pawn)?.label;
                 return ammo == null ? "Reloading" : "Reloading " + ammo;
             }
             if (control != TacticalControl.Active)

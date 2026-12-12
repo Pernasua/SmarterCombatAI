@@ -22,9 +22,9 @@ The actor can use E’s position when comparing destinations even though it cann
 
 Each entry is **maximum rows × floats per row**. The two default [schemas](../Models/) define the field names, offsets, transforms and action slots. All indices start at zero.
 
-| Family | [Vanilla Gear](../Models/brain_vanilla_v4/schema.json) | [CE Mount](../Models/brain_ce_v4/schema.json) | Examples |
+| Family | [Vanilla Gear](../Models/brain_vanilla_v4/schema.json) | [CE Gear](../Models/brain_ce_v4/schema.json) | Examples |
 | --- | ---: | ---: | --- |
-| `self` | 1 × 90 | 1 × 98 | Health, stance, current intent, equipment |
+| `self` | 1 × 90 | 1 × 101 | Health, stance, current intent, equipment |
 | `context` | 1 × 37 | 1 × 37 | Role, objective, fight clock, relative strength |
 | `verb` | 2 × 23 | 4 × 37 | Attack mode, range, warmup, damage |
 | `teammate` | 15 × 92 | 15 × 99 | Position, health, weapon, known intent |
@@ -33,9 +33,9 @@ Each entry is **maximum rows × floats per row**. The two default [schemas](../M
 | `hazard` | 8 × 27 | 8 × 27 | Incoming explosives, fire, smoke, shields |
 | `cell_target` | 8 × 9 | 8 × 9 | Ground shots and pawns in the blast radius |
 | `candidate` | 32 × 42 | 32 × 46 | Movement destinations, travel cost, exposure |
-| `ability` | 8 × 49 | 8 × 51 | Abilities, items and commands |
-| `ability_cell` | 32 × 55 | 32 × 43 | Spatial targets and destinations for commands |
-| **Features** | **7,417** | **7,616** | 32-bit floats |
+| `ability` | 8 × 49 | 8 × 53 | Abilities, items and commands |
+| `ability_cell` | 32 × 55 | 32 × 55 | Spatial targets and destinations for commands |
+| **Features** | **7,417** | **8,019** | 32-bit floats |
 | **Token mask** | **139** | **141** | One byte per row |
 | **[Action mask](actions.md#read-the-action-mask)** | **893** | **973** | One byte per option |
 

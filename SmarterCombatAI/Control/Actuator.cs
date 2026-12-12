@@ -1,4 +1,3 @@
-using SmarterCombatAI.CombatExtended;
 using SmarterCombatAI.Observation;
 using SmarterCombatAI.Replay;
 using RimWorld;
@@ -217,8 +216,8 @@ namespace SmarterCombatAI.Control
 
             return HasVerb(pawn, intent.Verb)
                 && (intent.AimMode == Brain.Observation.CeAimMode.None ? intent.Verb.Available()
-                    : CeAttacks.CanHit(intent.Verb, intent.AimMode, pawn.Position, intent.Target)
-                      && CeAttacks.ApplyMode(intent.Verb, intent.AimMode));
+                    : CeDetector.Api.CanHit(intent.Verb, intent.AimMode, pawn.Position, intent.Target)
+                      && CeDetector.Api.ApplyMode(intent.Verb, intent.AimMode));
         }
 
         /// <summary>Whether the verb is still one of the pawn's: its own, or its equipment's while it holds it.</summary>

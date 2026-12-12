@@ -1,4 +1,3 @@
-using SmarterCombatAI.CombatExtended;
 using SmarterCombatAI.Replay;
 using HarmonyLib;
 using RimWorld;
@@ -19,28 +18,7 @@ namespace SmarterCombatAI.Control
         {
             var harmony = new Harmony("smartercombatai.core");
             harmony.PatchAll(typeof(HarmonyPatches).Assembly);
-            if (CeDetector.Active)
-            {
-                var runForCover = CeAccess.Method(CeAccess.TypeNamed("SuppressionUtility"), "GetRunForCoverJob", typeof(Pawn));
-                if (runForCover != null)
-                    harmony.Patch(runForCover, prefix: new HarmonyMethod(typeof(HarmonyPatches), nameof(NativeRunForCover)));
-                var launch = CeAccess.Method(CeAccess.TypeNamed("ProjectileCE"), "Launch", typeof(Thing), typeof(Vector2), typeof(Thing));
-                if (launch != null)
-                    harmony.Patch(launch, postfix: new HarmonyMethod(typeof(ReplayHooks), nameof(ReplayHooks.CeProjectile)));
-                var ceTurret = CeAccess.TypeNamed("Building_TurretGunCE");
-                var ceTick = CeAccess.Method(ceTurret, "Tick");
-                var ceCanForce = ceTurret != null ? AccessTools.PropertyGetter(ceTurret, "CanSetForcedTarget") : null;
-                if (ceTick != null && ceCanForce != null)
-                {
-                    harmony.Patch(ceTick,
-                        prefix: new HarmonyMethod(typeof(Patch_TurretForcedTarget), nameof(Patch_TurretForcedTarget.TickPrefix)),
-                        finalizer: new HarmonyMethod(typeof(Patch_TurretForcedTarget), nameof(Patch_TurretForcedTarget.TickFinalizer)));
-                    harmony.Patch(ceCanForce,
-                        postfix: new HarmonyMethod(typeof(Patch_TurretForcedTarget), nameof(Patch_TurretForcedTarget.CanSetForcedTargetPostfix)));
-                }
-            }
         }
-        private static bool NativeRunForCover(Pawn pawn) => BrainControl.StateOf(pawn)?.Controlled != true;
     }
 
     /// <summary>
@@ -376,6 +354,57 @@ namespace SmarterCombatAI.Control
             {
                 BrainTrace.Simple(TraceKind.MeleeBlow, pawn, __instance.verbProps.label ?? "melee", __instance.CurrentTarget.Thing,
                     Patch_Projectile_Launch.ShooterState(pawn));
+            }
+        }
+    }
+
+    /// <summary>Invalidates persistent sight/cover and building caches when cover, edifices or doors change.</summary>
+    [HarmonyPatch(typeof(CoverGrid), nameof(CoverGrid.Register))]
+    internal static class Patch_CoverGrid_Register
+    {
+        private static void Postfix() => SightCache.InvalidateGeometry();
+    }
+
+    [HarmonyPatch(typeof(CoverGrid), nameof(CoverGrid.DeRegister))]
+    internal static class Patch_CoverGrid_DeRegister
+    {
+        private static void Postfix() => SightCache.InvalidateGeometry();
+    }
+
+    [HarmonyPatch(typeof(EdificeGrid), nameof(EdificeGrid.Register))]
+    internal static class Patch_EdificeGrid_Register
+    {
+        private static void Postfix()
+        {
+            SightCache.InvalidateGeometry();
+            MapBuildingCache.Invalidate();
+        }
+    }
+
+    [HarmonyPatch(typeof(EdificeGrid), nameof(EdificeGrid.DeRegister))]
+    internal static class Patch_EdificeGrid_DeRegister
+    {
+        private static void Postfix()
+        {
+            SightCache.InvalidateGeometry();
+            MapBuildingCache.Invalidate();
+        }
+    }
+
+    [HarmonyPatch(typeof(Building_Door), "DoorOpen")]
+    internal static class Patch_BuildingDoor_DoorOpen
+    {
+        private static void Postfix() => SightCache.InvalidateGeometry();
+    }
+
+    [HarmonyPatch(typeof(Building_Door), "DoorTryClose")]
+    internal static class Patch_BuildingDoor_DoorTryClose
+    {
+        private static void Postfix(bool __result)
+        {
+            if (__result)
+            {
+                SightCache.InvalidateGeometry();
             }
         }
     }

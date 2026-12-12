@@ -59,6 +59,9 @@ namespace SmarterCombatAI.Control
         /// <summary>The tick the director last saw the pawn on a map.</summary>
         internal int SeenTick = -1;
 
+        /// <summary>True while an async background forward pass is running for this pawn.</summary>
+        internal bool InFlight;
+
         // Coverage: the tick of the last check (-1 before the first) and what it found outside it ("" when covered).
         internal int CoverageTick = -1;
         internal string CoverageGap = "";

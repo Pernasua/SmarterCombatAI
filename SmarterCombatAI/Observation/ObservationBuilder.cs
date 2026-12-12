@@ -1,5 +1,4 @@
 using System;
-using SmarterCombatAI.CombatExtended;
 using System.Collections.Generic;
 using System.Diagnostics;
 using SmarterCombatAI.Brain;
@@ -39,6 +38,11 @@ namespace SmarterCombatAI.Observation
         public ObservationBuilder(ObservationSchema schema)
         {
             Schema = schema ?? throw new ArgumentNullException(nameof(schema));
+            if (UsesCombatExtended && !CeDetector.CodeLoaded)
+            {
+                throw new SchemaBindingException("The selected model requires the Combat Extended integration.");
+            }
+
             Frame = new ObservationFrame(schema);
             UsableSet = UsableSets.Of(schema);
             var binding = new SchemaBinding(schema);
@@ -113,9 +117,9 @@ namespace SmarterCombatAI.Observation
             MyWeapon = PawnReader.Weapon(pawn);
             if (UsesCombatExtended)
             {
-                MyWeapon = CeRead.Weapon(Context.Primary.Verb, MyWeapon);
-                MyCeState = CeRead.PawnState(pawn, Context.Primary.Verb, true);
-                MyArmor = CeRead.ArmorRatingsOf(pawn, MyCeState);
+                MyWeapon = CeDetector.Api.Weapon(Context.Primary.Verb, MyWeapon);
+                MyCeState = CeDetector.Api.PawnState(pawn, Context.Primary.Verb, true);
+                MyArmor = CeDetector.Api.ArmorRatingsOf(pawn, MyCeState);
             }
             else
             {

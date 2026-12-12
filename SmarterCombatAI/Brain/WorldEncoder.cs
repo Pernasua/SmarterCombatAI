@@ -2,7 +2,7 @@ using System;
 
 namespace SmarterCombatAI.Brain
 {
-    /// <summary>Builds contextualized world tokens and the pooled context using reusable scratch buffers.</summary>
+    /// <summary>Builds contextualized world tokens and the pooled context using reusable packed scratch buffers.</summary>
     internal sealed class WorldEncoder
     {
         public const int VerbToken = 1;
@@ -31,19 +31,28 @@ namespace SmarterCombatAI.Brain
         private readonly SchemaFamily context;
         private readonly SchemaFamily enemy;
         private readonly SchemaFamily structure;
+
         private readonly float[] world;
         private readonly bool[] worldValid;
+        private readonly float[] packedWorld;
+        private readonly int[] worldValidIdx;
+        private int packedWorldCount;
+
+        private readonly float[] rawBatch;
+        private readonly float[] packedRows;
+        private readonly int[] packedIdx;
         private readonly float[] norm;
         private readonly float[] qkv;
         private readonly float[] attention;
         private readonly float[] scores;
         private readonly float[] query;
         private readonly float[] row;
-        private readonly float[] hidden;
-        private readonly float[] wide;
+        private readonly float[] ffnHidden;
+        private readonly float[] outProjBuf;
         private readonly float[] keyValue;
         private readonly float[] context2;
         private readonly float[] hContext;
+
         private readonly float[] tokenPosX;
         private readonly float[] tokenPosZ;
         private readonly bool[] tokenHasPos;
@@ -65,7 +74,7 @@ namespace SmarterCombatAI.Brain
             headDim = config.HeadDim;
             ffn = config.FfnDim;
             eps = config.LayerNormEps;
-            attentionScale = 1f / (float)Math.Sqrt(headDim);
+            attentionScale = 1f / MathF.Sqrt(headDim);
 
             self = schema.Family("self");
             context = schema.Family("context");
@@ -95,19 +104,42 @@ namespace SmarterCombatAI.Brain
             };
 
             int maxTokens = Math.Max(worldTokens, crossAttentionRows);
+            int maxRawElems = Math.Max(self.Width, context.Width);
+            foreach (FamilyRows fam in worldFamilies)
+            {
+                maxRawElems = Math.Max(maxRawElems, fam.Family.Rows * fam.Family.Width);
+            }
+
+            if (schema.TryGetFamily("candidate", out SchemaFamily candFam))
+            {
+                maxRawElems = Math.Max(maxRawElems, candFam.Rows * candFam.Width);
+            }
+
+            if (schema.TryGetFamily("ability_cell", out SchemaFamily abCellFam))
+            {
+                maxRawElems = Math.Max(maxRawElems, abCellFam.Rows * abCellFam.Width);
+            }
+
             world = new float[worldTokens * d];
             worldValid = new bool[worldTokens];
+            packedWorld = new float[worldTokens * d];
+            worldValidIdx = new int[worldTokens];
+
+            rawBatch = new float[maxRawElems];
+            packedRows = new float[maxTokens * d];
+            packedIdx = new int[maxTokens];
             norm = new float[maxTokens * d];
             qkv = new float[maxTokens * 3 * d];
             attention = new float[maxTokens * d];
             scores = new float[maxTokens];
             query = new float[crossAttentionRows * d];
             row = new float[d];
-            hidden = new float[Math.Max(ffn, d)];
-            wide = new float[d];
+            ffnHidden = new float[maxTokens * Math.Max(ffn, d)];
+            outProjBuf = new float[maxTokens * d];
             keyValue = crossAttentionRows == 0 ? Array.Empty<float>() : new float[worldTokens * 2 * d];
             context2 = new float[2 * d];
             hContext = new float[d];
+
             if (hasGeoBias)
             {
                 tokenPosX = new float[worldTokens];
@@ -121,7 +153,6 @@ namespace SmarterCombatAI.Brain
                 geoHidden = new float[16];
                 geoOut = new float[heads];
 
-                // Static per-slot spatial/allegiance flags matching mlx-rl WorldEncoderSpec::forward.
                 tokenHasPos[0] = true;
                 tokenIsAlly[0] = true;
                 for (int i = TeammateToken; i < EnemyToken; i++)
@@ -153,132 +184,234 @@ namespace SmarterCombatAI.Brain
 
         public void Run(float[] features, byte[] tokenMask)
         {
-            // Stage 1: the world tokens. Self and context are encoded apart and summed into token 0.
+            // Stage 1: encode valid world tokens directly into contiguous packedWorld[0..mw).
             Array.Clear(world, 0, world.Length);
             Array.Clear(worldValid, 0, worldValid.Length);
-            Encode(features, self.FeatureOffset, p.EncSelf, world, 0);
+
+            Encode(features, self.FeatureOffset, p.EncSelf, packedWorld, 0);
             Encode(features, context.FeatureOffset, p.EncContext, row, 0);
-            for (int c = 0; c < d; c++)
+            NetworkMath.AddInPlace(packedWorld, 0, row, 0, d);
+            worldValid[0] = true;
+            worldValidIdx[0] = 0;
+            int mw = 1;
+
+            bool intentAttack = false;
+            bool selfWarmup = false;
+            float intentDx = 0f;
+            float intentDz = 0f;
+            if (isV5)
             {
-                world[c] += row[c];
+                int selfBase = self.FeatureOffset;
+                intentAttack = features[selfBase + SelfIntentAttackCol] > 0.5f
+                    && features[selfBase + SelfIntentHasTargetCol] > 0.5f;
+                if (intentAttack)
+                {
+                    selfWarmup = features[selfBase + SelfStanceWarmupCol] > 0.5f;
+                    intentDx = features[selfBase + SelfIntentDxCol];
+                    intentDz = features[selfBase + SelfIntentDzCol];
+                }
             }
 
-            worldValid[0] = true;
-            foreach (FamilyRows family in worldFamilies)
+            for (int f = 0; f < worldFamilies.Length; f++)
             {
-                for (int r = 0; r < family.Family.Rows; r++)
+                FamilyRows fam = worldFamilies[f];
+                SchemaFamily sf = fam.Family;
+                int width = sf.Width;
+                int rows = sf.Rows;
+                int maskBase = sf.MaskOffset;
+                int firstToken = fam.FirstToken;
+                int startSlot = mw;
+                int count = 0;
+                for (int r = 0; r < rows; r++)
                 {
-                    if (tokenMask[family.Family.MaskOffset + r] == 0)
+                    if (tokenMask[maskBase + r] == 0)
                     {
                         continue;
                     }
 
-                    int token = family.FirstToken + r;
+                    int token = firstToken + r;
                     worldValid[token] = true;
-                    Encode(features, family.Family.RowFeatureOffset(r), family.Encoder, world, token * d);
+                    worldValidIdx[mw++] = token;
+                    Array.Copy(features, sf.RowFeatureOffset(r), rawBatch, count * width, width);
+                    count++;
+                }
+
+                if (count == 0)
+                {
+                    continue;
+                }
+
+                EncodeBatch(rawBatch, width, count, fam.Encoder, packedWorld, startSlot * d);
+
+                if (intentAttack && (firstToken == EnemyToken || firstToken == StructureToken))
+                {
+                    float[] targetEmb = p.CurrentTargetEmbedding;
+                    float[] warmupEmb = p.CurrentTargetWarmupEmbedding;
+                    for (int k = 0; k < count; k++)
+                    {
+                        int rawOff = k * width;
+                        if (MathF.Abs(rawBatch[rawOff] - intentDx) < IntentPosTolerance
+                            && MathF.Abs(rawBatch[rawOff + 1] - intentDz) < IntentPosTolerance)
+                        {
+                            int dstOff = (startSlot + k) * d;
+                            NetworkMath.AddInPlace(packedWorld, dstOff, targetEmb, 0, d);
+                            if (selfWarmup)
+                            {
+                                NetworkMath.AddInPlace(packedWorld, dstOff, warmupEmb, 0, d);
+                            }
+                        }
+                    }
                 }
             }
 
-            if (isV5)
-            {
-                int selfBase = self.FeatureOffset;
-                bool intentAttack = features[selfBase + SelfIntentAttackCol] > 0.5f
-                    && features[selfBase + SelfIntentHasTargetCol] > 0.5f;
-                if (intentAttack)
-                {
-                    bool selfWarmup = features[selfBase + SelfStanceWarmupCol] > 0.5f;
-                    float intentDx = features[selfBase + SelfIntentDxCol];
-                    float intentDz = features[selfBase + SelfIntentDzCol];
-                    AddIntentTargetEmbeddings(features, tokenMask, enemy, EnemyToken, intentDx, intentDz, selfWarmup);
-                    AddIntentTargetEmbeddings(features, tokenMask, structure, StructureToken, intentDx, intentDz, selfWarmup);
-                }
-            }
+            packedWorldCount = mw;
 
             if (hasGeoBias)
             {
                 ComputeWorldGeoBias(features);
             }
 
-            // Stage 2: Pre-LN self-attention over the world tokens.
+            // Stage 2: Pre-LN self-attention blocks over packedWorld[0..mw) without repacking.
             for (int i = 0; i < p.WorldBlocks.Length; i++)
             {
-                SelfAttention(p.WorldBlocks[i], world, worldValid, worldTokens, hasGeoBias ? worldGeoBias : null);
+                RunSelfAttentionPacked(p.WorldBlocks[i], packedWorld, mw, hasGeoBias ? worldGeoBias : null, worldTokens, worldValidIdx);
             }
 
-            // Pooling: token 0 and the masked attention pool, projected into the context vector.
-            Array.Copy(world, 0, context2, 0, d);
-            MaskedPool(p.PoolScore, world, worldValid, worldTokens, context2, d);
+            // Unpack world tokens into their slot positions for pointer heads.
+            for (int m = 0; m < mw; m++)
+            {
+                Array.Copy(packedWorld, m * d, world, worldValidIdx[m] * d, d);
+            }
+
+            // Pooling: token 0 and the masked attention pool over packedWorld[0..mw).
+            Array.Copy(packedWorld, 0, context2, 0, d);
+            MaskedPoolPacked(p.PoolScore, packedWorld, mw, context2, d);
 
             NetworkMath.Linear(context2, 0, 0, p.ContextProj, row, 0, 0, 1);
             NetworkMath.SiluInPlace(row, 0, d);
             NetworkMath.LayerNorm(row, 0, p.ContextNorm, eps, hContext, 0, d);
         }
 
-        private void AddIntentTargetEmbeddings(float[] features, byte[] tokenMask, SchemaFamily family, int firstToken,
-            float intentDx, float intentDz, bool selfWarmup)
+        /// <summary>Encodes all rows marked true in rowValid into dest[r * d] using a single batched GEMM.</summary>
+        public void EncodeRows(float[] features, SchemaFamily family, bool[] rowValid, TokenEncoderParams encoder, float[] dest)
         {
-            float[] targetEmb = p.CurrentTargetEmbedding;
-            float[] warmupEmb = p.CurrentTargetWarmupEmbedding;
-            for (int r = 0; r < family.Rows; r++)
+            int rows = family.Rows;
+            int width = family.Width;
+            int count = 0;
+            for (int r = 0; r < rows; r++)
             {
-                if (tokenMask[family.MaskOffset + r] == 0)
+                if (!rowValid[r])
                 {
                     continue;
                 }
 
-                int rowOffset = family.RowFeatureOffset(r);
-                if (Math.Abs(features[rowOffset] - intentDx) < IntentPosTolerance
-                    && Math.Abs(features[rowOffset + 1] - intentDz) < IntentPosTolerance)
-                {
-                    int tokenOffset = (firstToken + r) * d;
-                    for (int c = 0; c < d; c++)
-                    {
-                        world[tokenOffset + c] += targetEmb[c];
-                    }
+                packedIdx[count] = r;
+                Array.Copy(features, family.RowFeatureOffset(r), rawBatch, count * width, width);
+                count++;
+            }
 
-                    if (selfWarmup)
-                    {
-                        for (int c = 0; c < d; c++)
-                        {
-                            world[tokenOffset + c] += warmupEmb[c];
-                        }
-                    }
-                }
+            if (count == 0)
+            {
+                return;
+            }
+
+            EncodeBatch(rawBatch, width, count, encoder, packedRows, 0);
+            for (int k = 0; k < count; k++)
+            {
+                Array.Copy(packedRows, k * d, dest, packedIdx[k] * d, d);
+            }
+        }
+
+        /// <summary>Encodes count contiguous raw rows of width into dest[destOffset .. destOffset + count * d).</summary>
+        private void EncodeBatch(float[] raw, int width, int count, TokenEncoderParams encoder, float[] dest, int destOffset)
+        {
+            if (count == 1)
+            {
+                Encode(raw, 0, encoder, dest, destOffset);
+                return;
+            }
+
+            NetworkMath.Linear(raw, 0, width, encoder.Fc1, ffnHidden, 0, d, count);
+            NetworkMath.LayerNormBatch(ffnHidden, 0, d, encoder.Ln1, eps, outProjBuf, 0, d, count, d);
+            NetworkMath.SiluInPlace(outProjBuf, 0, count * d);
+            NetworkMath.Linear(outProjBuf, 0, d, encoder.Fc2, dest, destOffset, d, count);
+            if (encoder.TypeEmbedding != null)
+            {
+                NetworkMath.AddRowBroadcast(dest, destOffset, count, d, encoder.TypeEmbedding);
+            }
+        }
+
+        // TokenEncoderSpec::forward for one row.
+        public void Encode(float[] input, int offset, TokenEncoderParams encoder, float[] dest, int destOffset)
+        {
+            NetworkMath.Linear(input, offset, 0, encoder.Fc1, ffnHidden, 0, 0, 1);
+            NetworkMath.LayerNorm(ffnHidden, 0, encoder.Ln1, eps, outProjBuf, 0, d);
+            NetworkMath.SiluInPlace(outProjBuf, 0, d);
+            NetworkMath.Linear(outProjBuf, 0, 0, encoder.Fc2, dest, destOffset, 0, 1);
+            if (encoder.TypeEmbedding != null)
+            {
+                NetworkMath.AddInPlace(dest, destOffset, encoder.TypeEmbedding, 0, d);
             }
         }
 
         /// <summary>MaskedAttentionPoolSpec::forward: outputs zero when no row is valid.</summary>
-        public void MaskedPool(LinearParams poolScore, float[] rows, bool[] rowValid, int rowCount, float[] dest, int destOffset)
+        public unsafe void MaskedPool(LinearParams poolScore, float[] rows, bool[] rowValid, int rowCount, float[] dest, int destOffset)
         {
             Array.Clear(dest, destOffset, d);
-            bool anyValid = false;
+            int count = 0;
             float bias = poolScore.Bias[0];
             for (int j = 0; j < rowCount; j++)
             {
                 if (rowValid[j])
                 {
-                    anyValid = true;
-                    scores[j] = NetworkMath.Dot(rows, j * d, poolScore.Weight, 0, d) + bias;
-                }
-                else
-                {
-                    scores[j] = NetworkMath.MaskedLogit;
+                    packedIdx[count] = j;
+                    scores[count] = NetworkMath.Dot(rows, j * d, poolScore.Weight, 0, d) + bias;
+                    count++;
                 }
             }
 
-            if (!anyValid)
+            if (count == 0)
             {
                 return;
             }
 
-            NetworkMath.Softmax(scores, 0, rowCount, rowValid);
-            for (int j = 0; j < rowCount; j++)
+            fixed (float* ps = scores)
             {
-                if (!rowValid[j])
-                {
-                    continue;
-                }
+                NetworkMath.SoftmaxContiguous(ps, count);
+            }
 
+            for (int k = 0; k < count; k++)
+            {
+                float weight = scores[k];
+                int at = packedIdx[k] * d;
+                for (int c = 0; c < d; c++)
+                {
+                    dest[destOffset + c] += rows[at + c] * weight;
+                }
+            }
+        }
+
+        private unsafe void MaskedPoolPacked(LinearParams poolScore, float[] rows, int count, float[] dest, int destOffset)
+        {
+            Array.Clear(dest, destOffset, d);
+            if (count <= 0)
+            {
+                return;
+            }
+
+            float bias = poolScore.Bias[0];
+            for (int j = 0; j < count; j++)
+            {
+                scores[j] = NetworkMath.Dot(rows, j * d, poolScore.Weight, 0, d) + bias;
+            }
+
+            fixed (float* ps = scores)
+            {
+                NetworkMath.SoftmaxContiguous(ps, count);
+            }
+
+            for (int j = 0; j < count; j++)
+            {
                 float weight = scores[j];
                 int at = j * d;
                 for (int c = 0; c < d; c++)
@@ -288,28 +421,10 @@ namespace SmarterCombatAI.Brain
             }
         }
 
-        // TokenEncoderSpec::forward: Linear, LayerNorm, SiLU, Linear, plus the type embedding.
-        public void Encode(float[] input, int offset, TokenEncoderParams encoder, float[] dest, int destOffset)
-        {
-            NetworkMath.Linear(input, offset, 0, encoder.Fc1, hidden, 0, 0, 1);
-            NetworkMath.LayerNorm(hidden, 0, encoder.Ln1, eps, wide, 0, d);
-            NetworkMath.SiluInPlace(wide, 0, d);
-            NetworkMath.Linear(wide, 0, 0, encoder.Fc2, dest, destOffset, 0, 1);
-            float[] type = encoder.TypeEmbedding;
-            if (type != null)
-            {
-                for (int c = 0; c < d; c++)
-                {
-                    dest[destOffset + c] += type[c];
-                }
-            }
-        }
-
         private void ComputeWorldGeoBias(float[] features)
         {
             Array.Clear(tokenPosX, 0, worldTokens);
             Array.Clear(tokenPosZ, 0, worldTokens);
-            // Token 0 (self) sits at (0, 0); read (dx, dz) from cols 0..1 of each valid spatial family.
             foreach (FamilyRows family in worldFamilies)
             {
                 if (family.FirstToken < TeammateToken || family.FirstToken >= AbilityToken)
@@ -355,7 +470,7 @@ namespace SmarterCombatAI.Brain
 
                     float dx = xi - tokenPosX[j];
                     float dz = zi - tokenPosZ[j];
-                    float dist = (float)Math.Sqrt(dx * dx + dz * dz + 1e-4f);
+                    float dist = MathF.Sqrt(dx * dx + dz * dz + 1e-4f);
                     geoIn[0] = dx;
                     geoIn[1] = dz;
                     geoIn[2] = dist;
@@ -375,108 +490,93 @@ namespace SmarterCombatAI.Brain
             }
         }
 
-        // SelfAttentionBlockSpec::forward on the present tokens: LN, QKV, SDPA (MLX's CPU fallback:
-        // q times the scale, q k^T, masked scores at -FLT_MAX, precise softmax, times v), the output
-        // projection's residual, then LN, the SiLU feed-forward and its residual.
         public void SelfAttention(SelfAttentionParams block, float[] rows, bool[] rowValid, int rowCount,
             float[] attnBias = null)
         {
-            int stride = 3 * d;
+            int count = 0;
             for (int n = 0; n < rowCount; n++)
             {
                 if (rowValid[n])
                 {
-                    NetworkMath.LayerNorm(rows, n * d, block.Ln1, eps, norm, n * d, d);
-                    NetworkMath.Linear(norm, n * d, 0, block.Qkv, qkv, n * stride, 0, 1);
+                    packedIdx[count] = n;
+                    Array.Copy(rows, n * d, packedRows, count * d, d);
+                    count++;
                 }
             }
 
-            for (int n = 0; n < rowCount; n++)
+            if (count == 0)
             {
-                if (rowValid[n])
-                {
-                    Attend(qkv, n * stride, qkv, stride, d, 2 * d, rowValid, rowCount, attention, n * d, attnBias, n);
-                }
+                return;
             }
 
-            for (int n = 0; n < rowCount; n++)
+            RunSelfAttentionPacked(block, packedRows, count, attnBias, rowCount, packedIdx);
+
+            for (int k = 0; k < count; k++)
             {
-                if (rowValid[n])
-                {
-                    Residual(rows, n * d, attention, n * d, block.OutProj, block.Ln2, block.Ffn1, block.Ffn2);
-                }
+                Array.Copy(packedRows, k * d, rows, packedIdx[k] * d, d);
             }
         }
 
-        // CrossAttentionBlockSpec::forward: the queries' rows attend to the present world tokens.
+        private void RunSelfAttentionPacked(SelfAttentionParams block, float[] x, int count,
+            float[] attnBias, int origRowCount, int[] origIdx)
+        {
+            NetworkMath.LayerNormBatch(x, 0, d, block.Ln1, eps, norm, 0, d, count, d);
+            NetworkMath.Linear(norm, 0, d, block.Qkv, qkv, 0, 3 * d, count);
+            NetworkMath.AttendPacked(qkv, 3 * d, qkv, 3 * d, d, 2 * d, count, count, heads, headDim,
+                attentionScale, row, scores, attention, attnBias, origRowCount, origIdx);
+            ResidualBatch(x, attention, count, block.OutProj, block.Ln2, block.Ffn1, block.Ffn2);
+        }
+
         public void CrossAttention(CrossAttentionParams block, float[] rows, bool[] rowValid, int rowCount)
         {
-            int stride = 2 * d;
-            for (int j = 0; j < worldTokens; j++)
-            {
-                if (worldValid[j])
-                {
-                    NetworkMath.LayerNorm(world, j * d, block.LnKv, eps, norm, j * d, d);
-                    NetworkMath.Linear(norm, j * d, 0, block.Kv, keyValue, j * stride, 0, 1);
-                }
-            }
-
+            int mq = 0;
             for (int r = 0; r < rowCount; r++)
             {
                 if (rowValid[r])
                 {
-                    NetworkMath.LayerNorm(rows, r * d, block.LnQ, eps, row, 0, d);
-                    NetworkMath.Linear(row, 0, 0, block.Q, query, r * d, 0, 1);
-                    Attend(query, r * d, keyValue, stride, 0, d, worldValid, worldTokens, attention, r * d);
+                    packedIdx[mq] = r;
+                    Array.Copy(rows, r * d, packedRows, mq * d, d);
+                    mq++;
                 }
             }
 
-            for (int r = 0; r < rowCount; r++)
+            int mw = packedWorldCount;
+            if (mq == 0 || mw == 0)
             {
-                if (rowValid[r])
-                {
-                    Residual(rows, r * d, attention, r * d, block.OutProj, block.LnFfn, block.Ffn1, block.Ffn2);
-                }
+                return;
+            }
+
+            NetworkMath.LayerNormBatch(packedWorld, 0, d, block.LnKv, eps, norm, 0, d, mw, d);
+            NetworkMath.Linear(norm, 0, d, block.Kv, keyValue, 0, 2 * d, mw);
+
+            NetworkMath.LayerNormBatch(packedRows, 0, d, block.LnQ, eps, norm, 0, d, mq, d);
+            NetworkMath.Linear(norm, 0, d, block.Q, query, 0, d, mq);
+
+            NetworkMath.AttendPacked(query, d, keyValue, 2 * d, 0, d, mq, mw, heads, headDim,
+                attentionScale, row, scores, attention);
+
+            ResidualBatch(packedRows, attention, mq, block.OutProj, block.LnFfn, block.Ffn1, block.Ffn2);
+
+            for (int k = 0; k < mq; k++)
+            {
+                Array.Copy(packedRows, k * d, rows, packedIdx[k] * d, d);
             }
         }
 
-        // One query row against every valid key/value token, each head apart: keys at keyStride * j + keyOffset,
-        // values at keyStride * j + valueOffset.
-        private void Attend(float[] q, int qOffset, float[] kv, int keyStride, int keyOffset, int valueOffset,
-            bool[] kvValid, int kvTokens, float[] dest, int destOffset, float[] attnBias = null, int queryRow = 0)
-        {
-            int headStride = attnBias != null ? kvTokens * kvTokens : 0;
-            for (int h = 0; h < heads; h++)
-            {
-                int headOffset = h * headDim;
-                int biasOffset = attnBias != null ? h * headStride + queryRow * kvTokens : 0;
-                NetworkMath.AttendHead(q, qOffset + headOffset, attentionScale, kv, keyStride, keyOffset + headOffset,
-                    valueOffset + headOffset, kvValid, kvTokens, headDim, row, scores, dest, destOffset + headOffset,
-                    attnBias, biasOffset);
-            }
-        }
-
-        // y = x + out(attention); x = y + ffn2(silu(ffn1(ln(y)))).
-        private void Residual(float[] x, int xOffset, float[] attended, int attendedOffset, LinearParams outProj,
+        private void ResidualBatch(float[] x, float[] attended, int count, LinearParams outProj,
             LayerNormParams ln, LinearParams ffn1, LinearParams ffn2)
         {
-            NetworkMath.Linear(attended, attendedOffset, 0, outProj, row, 0, 0, 1);
-            for (int c = 0; c < d; c++)
-            {
-                x[xOffset + c] += row[c];
-            }
+            NetworkMath.Linear(attended, 0, d, outProj, outProjBuf, 0, d, count);
+            NetworkMath.AddInPlace(x, 0, outProjBuf, 0, count * d);
 
-            NetworkMath.LayerNorm(x, xOffset, ln, eps, row, 0, d);
-            NetworkMath.Linear(row, 0, 0, ffn1, hidden, 0, 0, 1);
-            NetworkMath.SiluInPlace(hidden, 0, ffn);
-            NetworkMath.Linear(hidden, 0, 0, ffn2, row, 0, 0, 1);
-            for (int c = 0; c < d; c++)
-            {
-                x[xOffset + c] += row[c];
-            }
+            NetworkMath.LayerNormBatch(x, 0, d, ln, eps, norm, 0, d, count, d);
+            NetworkMath.Linear(norm, 0, d, ffn1, ffnHidden, 0, ffn, count);
+            NetworkMath.SiluInPlace(ffnHidden, 0, count * ffn);
+            NetworkMath.Linear(ffnHidden, 0, ffn, ffn2, outProjBuf, 0, d, count);
+            NetworkMath.AddInPlace(x, 0, outProjBuf, 0, count * d);
         }
 
-        private struct FamilyRows
+        private readonly struct FamilyRows
         {
             public FamilyRows(SchemaFamily family, TokenEncoderParams encoder, int firstToken)
             {

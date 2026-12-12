@@ -1,4 +1,3 @@
-using SmarterCombatAI.CombatExtended;
 using RimWorld;
 using SmarterCombatAI.Observation;
 using Verse;
@@ -44,12 +43,12 @@ namespace SmarterCombatAI.Control
                 case UsableKind.BeatFire: return BeatFire(pawn, target.Thing as Pawn);
                 case UsableKind.Carry: return Carry(state, target.Thing as Pawn, destination.Cell);
                 case UsableKind.SwitchWeapon:
-                    return CeDetector.Active ? CeWeaponOrders.OrderSwitch(pawn, usable.Weapon) : SwitchWeapon(pawn, usable.Weapon);
+                    return CeDetector.CodeLoaded ? CeDetector.Api.OrderSwitch(pawn, usable.Weapon) : SwitchWeapon(pawn, usable.Weapon);
                 case UsableKind.Pickup: return Pickup(pawn, target.Cell);
                 case UsableKind.PickupToInventory:
-                    return CeWeaponOrders.OrderPickup(pawn, WeaponDescriptions.WeaponAt(pawn.Map, target.Cell));
+                    return CeDetector.Api.OrderPickup(pawn, WeaponDescriptions.WeaponAt(pawn.Map, target.Cell));
                 case UsableKind.Reload:
-                case UsableKind.SwitchAmmo: return CeAmmo.Order(pawn, usable);
+                case UsableKind.SwitchAmmo: return CeDetector.Api.OrderAmmo(pawn, usable);
                 case UsableKind.WearApparel: return Gear(state, GearOrders.OrderWear(pawn, target.Cell, out Job wear), wear);
                 case UsableKind.UseOutfitStand: return Gear(state, GearOrders.OrderSwap(pawn, target.Cell, out Job swap), swap);
                 default: return "no order for " + usable.Kind;

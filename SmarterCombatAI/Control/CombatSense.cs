@@ -62,6 +62,38 @@ namespace SmarterCombatAI.Control
             return signals;
         }
 
+        /// <summary>
+        /// Fast O(1)-early-exit check: whether any hostile, standing, active combat threat exists on
+        /// <paramref name="map"/> for <paramref name="faction"/> (matches the NearestThreatDistance &lt; inf
+        /// condition of <see cref="Gather"/> without scanning every hostile for every pawn).
+        /// </summary>
+        public static bool HasActiveThreat(Map map, Faction faction, int tick,
+            int engagementMemoryTicks = InCombatRule.DefaultEngagementMemoryTicks)
+        {
+            if (faction == null || map == null)
+            {
+                return false;
+            }
+
+            foreach (IAttackTarget target in map.attackTargetsCache.TargetsHostileToFaction(faction))
+            {
+                Thing thing = target.Thing;
+                if (thing == null || !thing.Spawned || !GenHostility.IsActiveThreatTo(target, faction))
+                {
+                    continue;
+                }
+
+                if (thing is Pawn other && (other.Downed || IsPeacefulColonyNonCombatant(other, tick, engagementMemoryTicks)))
+                {
+                    continue;
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
         /// <summary>The nearest hostile pawn that is an active threat and not downed, or null.</summary>
         public static Pawn NearestStandingEnemy(Pawn pawn)
         {

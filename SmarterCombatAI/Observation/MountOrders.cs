@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
 using RimWorld;
 using SmarterCombatAI.Brain.Observation;
-using SmarterCombatAI.CombatExtended;
 using SmarterCombatAI.Control;
 using Verse;
 using Verse.AI;
@@ -29,31 +27,6 @@ namespace SmarterCombatAI.Observation
 
         private static readonly AccessTools.FieldRef<CompMannable, int> MannableLastTick =
             AccessTools.FieldRefAccess<CompMannable, int>("lastManTick");
-
-        private static bool ceResolved;
-        private static Type ceAmmoUserType;
-        private static MethodInfo ceCanReload;
-        private static MethodInfo ceWithinFireArc;
-
-        private static void EnsureCeResolved()
-        {
-            if (ceResolved)
-            {
-                return;
-            }
-
-            ceResolved = true;
-            if (!CeDetector.Active)
-            {
-                return;
-            }
-
-            ceAmmoUserType = CeAccess.TypeNamed("CompAmmoUser");
-            Type reloadUtils = CeAccess.TypeNamed("CombatExtended.Jobs.Utils.JobGiverUtils_Reload");
-            ceCanReload = CeAccess.Method(reloadUtils, "CanReload", typeof(Pawn), typeof(Thing), typeof(bool), typeof(bool));
-            Type fireArc = CeAccess.TypeNamed("CompFireArc");
-            ceWithinFireArc = CeAccess.Method(fireArc, "WithinFireArc", typeof(LocalTargetInfo));
-        }
 
         internal static bool IsTurretCrewJob(Job job, Thing turret)
         {
@@ -125,27 +98,7 @@ namespace SmarterCombatAI.Observation
                 return vanilla.gun;
             }
 
-            return CeDetector.Active ? CeAccess.Read<Thing>(turret, "Gun") : null;
-        }
-
-        internal static ThingComp CeAmmoComp(Building_Turret turret)
-        {
-            if (!CeDetector.Active || turret == null)
-            {
-                return null;
-            }
-
-            EnsureCeResolved();
-            if (!(turret is Building_TurretGun))
-            {
-                ThingComp comp = CeAccess.Read<ThingComp>(turret, "CompAmmo");
-                if (comp != null)
-                {
-                    return comp;
-                }
-            }
-
-            return CeAccess.Comp(TurretGun(turret) as ThingWithComps, ceAmmoUserType);
+            return CeDetector.Api?.TurretGun(turret);
         }
 
         internal static bool IsMortar(Building_Turret turret) => turret?.def?.building != null && turret.def.building.IsMortar;
@@ -153,7 +106,7 @@ namespace SmarterCombatAI.Observation
         internal static bool TurretLoadsShells(Building_Turret turret)
         {
             Thing gun = TurretGun(turret);
-            return gun != null && CeAmmoComp(turret) == null && gun.TryGetComp<CompChangeableProjectile>() != null;
+            return gun != null && CeDetector.Api?.AmmoFraction(turret) == null && gun.TryGetComp<CompChangeableProjectile>() != null;
         }
 
         internal static bool TurretProjectileOverhead(Building_Turret turret)
@@ -168,16 +121,7 @@ namespace SmarterCombatAI.Observation
                 return vanilla.AttackVerb?.ProjectileFliesOverhead() ?? false;
             }
 
-            if (CeDetector.Active)
-            {
-                ThingDef proj = CeAccess.Read<ThingDef>(turret, "Projectile");
-                if (proj?.projectile != null)
-                {
-                    return proj.projectile.flyOverhead;
-                }
-            }
-
-            return turret.AttackVerb?.ProjectileFliesOverhead() ?? false;
+            return CeDetector.Api?.ProjectileOverhead(turret) ?? turret.AttackVerb?.ProjectileFliesOverhead() ?? false;
         }
 
         internal static bool TurretActive(Building_Turret turret)
@@ -187,7 +131,7 @@ namespace SmarterCombatAI.Observation
                 return vanilla.Active;
             }
 
-            return CeDetector.Active && CeAccess.Read<bool>(turret, "Active", true);
+            return CeDetector.Api?.TurretActive(turret) ?? false;
         }
 
         internal static bool TurretStunned(Building_Turret turret) =>
@@ -200,7 +144,7 @@ namespace SmarterCombatAI.Observation
                 return VanillaWarmupLeft(vanilla);
             }
 
-            return CeDetector.Active ? CeAccess.Read<int>(turret, "burstWarmupTicksLeft") : 0;
+            return CeDetector.Api?.WarmupLeft(turret) ?? 0;
         }
 
         internal static int TurretCooldownTicksLeft(Building_Turret turret)
@@ -210,7 +154,7 @@ namespace SmarterCombatAI.Observation
                 return VanillaCooldownLeft(vanilla);
             }
 
-            return CeDetector.Active ? CeAccess.Read<int>(turret, "burstCooldownTicksLeft") : 0;
+            return CeDetector.Api?.CooldownLeft(turret) ?? 0;
         }
 
         internal static float TurretEffectiveRange(Building_Turret turret)
@@ -239,16 +183,9 @@ namespace SmarterCombatAI.Observation
 
         internal static float TurretAmmoFraction(Building_Turret turret)
         {
-            ThingComp ceAmmo = CeAmmoComp(turret);
-            if (ceAmmo != null)
+            if (CeDetector.Api?.AmmoFraction(turret) is float fraction)
             {
-                int capacity = CeAccess.Read<int>(ceAmmo, "MagSize");
-                if (capacity > 0)
-                {
-                    return (float)CeAccess.Read<int>(ceAmmo, "CurMagCount") / capacity;
-                }
-
-                return 1f;
+                return fraction;
             }
 
             if (TurretLoadsShells(turret))
@@ -341,26 +278,9 @@ namespace SmarterCombatAI.Observation
         /// <summary>Whether the turret is ready to fire or its crew can supply/reload it (rwsim turret_has_supply).</summary>
         internal static bool TurretHasSupply(Pawn pawn, Building_Turret turret)
         {
-            ThingComp ceAmmo = CeAmmoComp(turret);
-            if (ceAmmo != null)
+            if (CeDetector.Api?.HasSupply(pawn, turret) is bool supplied)
             {
-                if (CeAccess.Read<bool>(ceAmmo, "CanBeFiredNow", false))
-                {
-                    return true;
-                }
-
-                if (CeAccess.Read<bool>(turret, "isReloading", false))
-                {
-                    return true;
-                }
-
-                EnsureCeResolved();
-                if (ceCanReload != null)
-                {
-                    return (bool)ceCanReload.Invoke(null, new object[] { pawn, turret, false, false });
-                }
-
-                return false;
+                return supplied;
             }
 
             if (!(turret is Building_TurretGun vanilla))
@@ -445,14 +365,9 @@ namespace SmarterCombatAI.Observation
                 return false;
             }
 
-            if (CeDetector.Active && !(turret is Building_TurretGun))
+            if (CeDetector.Api?.WithinArc(turret, target) == false)
             {
-                EnsureCeResolved();
-                ThingComp fireArc = CeAccess.Read<ThingComp>(turret, "CompFireArc");
-                if (fireArc != null && ceWithinFireArc != null && !(bool)ceWithinFireArc.Invoke(fireArc, new object[] { target }))
-                {
-                    return false;
-                }
+                return false;
             }
 
             if (TurretProjectileOverhead(turret) || IsMortar(turret))

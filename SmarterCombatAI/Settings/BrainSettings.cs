@@ -31,7 +31,7 @@ namespace SmarterCombatAI.Settings
         /// <summary>The in-combat rule's engagement memory: ticks since the pawn was harmed or attacked.</summary>
         public int EngagementMemoryTicks = InCombatRule.DefaultEngagementMemoryTicks;
 
-        /// <summary>The decision floor: a driven pawn decides at least this often (ticks); 30 is what the brain trained with.</summary>
+        /// <summary>Regular interval in ticks before event, skill and scheduling adjustments.</summary>
         public int DecisionFloorTicks = DecisionClock.DefaultFloorTicks;
 
         /// <summary>Draw each driven pawn's last action and target on the map.</summary>

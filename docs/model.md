@@ -26,14 +26,14 @@ flowchart TD
 
 ## Default models
 
-| | Vanilla Gear v6.0 | Combat Extended Mount v5.5 |
+| | Vanilla Gear v6.0 | Combat Extended Gear v6.0 |
 | --- | ---: | ---: |
-| Input schema | [`v4_gear`, version 12](../Models/brain_vanilla_v4/schema.json) | [`v4_ce_mount`, version 11](../Models/brain_ce_v4/schema.json) |
-| Actor parameters | 2,155,917 | 2,161,837 |
-| Predictor parameters | 510,406 | 516,166 |
+| Input schema | [`v4_gear`, version 12](../Models/brain_vanilla_v4/schema.json) | [`v4_ce_gear`, version 13](../Models/brain_ce_v4/schema.json) |
+| Actor parameters | 2,155,917 | 2,164,557 |
+| Predictor parameters | 510,406 | 516,806 |
 | Training and export details | [Vanilla manifest](../Models/brain_vanilla_v4/model.json) | [CE manifest](../Models/brain_ce_v4/model.json) |
 
-Vanilla Gear supports outfit stands and loose apparel. CE Mount includes ammunition and extra attack modes.
+Both models support outfit stands and loose apparel. CE Gear also handles ammunition and extra attack modes.
 
 ### Automatic selection
 
@@ -51,7 +51,7 @@ Both policies started with **behavior cloning**. They learned to imitate combat 
 
 **Reinforcement learning** then refined the policies in simulated fights. The reward included the outcome, allied casualties and role-specific costs such as damage to a defended base. In Vanilla Gear a win contributes 2 and a loss or timeout contributes 0. Discounting favors an earlier win without making a delayed loss more attractive.
 
-During training a **critic** estimated future reward across 51 bins from −1 to 3, using the scenario type, team and opponent category as extra context. The game leaves the critic out of the decision loop. Each release averages two actor checkpoints at equal weight, so the game runs a single C# forward pass per decision.
+During training a **critic** estimated future reward across 51 bins from −1 to 3, using the scenario type, team and opponent category as extra context. The game leaves the critic out of the decision loop. The game runs a single C# actor forward pass per decision.
 
 ## The actor
 
@@ -69,7 +69,7 @@ Each present row passes through a linear layer, layer normalization, SiLU activa
 ```text
               rows      moves     ability cells     merge     world tokens
 Vanilla Gear   139   −    32    −       32        −   1     =      74
-CE Mount       141   −    32    −       32        −   1     =      76
+CE Gear        141   −    32    −       32        −   1     =      76
 ```
 
 Each block applies pre-normalized multi-head self-attention and a SiLU feed-forward network, with residual connections around both. Attention lets an enemy’s representation depend on nearby cover and teammates. Padding is masked. Learned markers identify the current attack target and whether the pawn is warming up a shot against it.
@@ -116,7 +116,7 @@ The trainer assigns each fight to one dataset split. This keeps earlier decision
 | Simulator holdout | Decisions | ROC AUC | Calibration error, 10 bins |
 | --- | ---: | ---: | ---: |
 | Vanilla Gear | 53,533 | 0.853 | 1.62% |
-| CE Mount | 37,666 | 0.835 | 3.16% |
+| CE Gear | 51,364 | 0.849 | 2.91% |
 
 AUC measures how well the predictor ranks wins above losses. Calibration error measures how closely predicted probabilities match observed win rates across bins. These results come from the simulator. Accuracy in a particular modded colony is unknown.
 

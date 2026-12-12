@@ -1,4 +1,3 @@
-using SmarterCombatAI.CombatExtended;
 using System.Collections.Generic;
 using HarmonyLib;
 using RimWorld;
@@ -86,7 +85,7 @@ namespace SmarterCombatAI.Observation
         /// </summary>
         public static bool SwitchLegal(Pawn pawn, Thing weapon)
         {
-            if (CeDetector.Active) return CeWeaponOrders.CanSwitch(pawn, weapon);
+            if (CeDetector.CodeLoaded) return CeDetector.Api.CanSwitch(pawn, weapon);
             if (!OrderTaker(pawn) || pawn.equipment == null || weapon == null || !pawn.inventory.innerContainer.Contains(weapon))
             {
                 return false;
@@ -149,7 +148,7 @@ namespace SmarterCombatAI.Observation
             else
             {
                 bool inventory = usable.Kind == UsableKind.PickupToInventory;
-                values.Ready = inventory ? CeWeaponOrders.PickupReady(pawn) : PickupReady(pawn);
+                values.Ready = inventory ? CeDetector.Api.PickupReady(pawn) : PickupReady(pawn);
                 values.TargetMode = TargetMode.Cell;
                 values.IsWeaponPickup = !inventory;
                 values.IsPickupToInventory = inventory;

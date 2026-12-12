@@ -1,3 +1,4 @@
+using SmarterCombatAI.Control;
 using SmarterCombatAI.CombatExtended;
 using HarmonyLib;
 using RimWorld;
@@ -147,11 +148,11 @@ namespace SmarterCombatAI.Observation.Families
                 w.Flag(canMeleeNow, AttackMask.Allows(builder.Frame, "structure", row, "melee"));
                 if (builder.UsesCombatExtended)
                 {
-                    float height = CeRead.CoverHeight(building);
+                    float height = CeCover.CoverHeight(building);
                     w.Linear(coverHeight, height);
-                    w.Flag(embrasure, CeRead.Embrasure(building));
+                    w.Flag(embrasure, CeCover.Embrasure(building));
                     w.Flag(blocksStandingOnly, building.def.Fillage == FillCategory.Partial
-                        && height < CeRead.StandingShotHeight(pawn));
+                        && height < CeDetector.Api.StandingShotHeight(pawn));
                 }
             }
         }

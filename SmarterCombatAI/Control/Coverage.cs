@@ -28,6 +28,14 @@ namespace SmarterCombatAI.Control
     public static class Coverage
     {
         private static CoverageList list;
+        private static readonly Dictionary<ThingDef, string> RaceGapCache = new Dictionary<ThingDef, string>();
+        private static readonly Dictionary<int, AnimalGapEntry> AnimalGapCache = new Dictionary<int, AnimalGapEntry>();
+
+        private struct AnimalGapEntry
+        {
+            public int Tick;
+            public string Gap;
+        }
 
         public static CoverageList List => list ?? (list = CoverageList.LoadEmbedded(typeof(Coverage).Assembly));
 
@@ -50,7 +58,25 @@ namespace SmarterCombatAI.Control
         {
             if (!TrackedRace(pawn.def))
             {
-                return CoveredAnimalRace(pawn.def) ? GapOf(pawn) : RaceGap(pawn);
+                if (!CoveredAnimalRace(pawn.def))
+                {
+                    return RaceGap(pawn);
+                }
+
+                int id = pawn.thingIDNumber;
+                if (AnimalGapCache.TryGetValue(id, out AnimalGapEntry cached) && tick >= cached.Tick && tick - cached.Tick < recheckTicks)
+                {
+                    return cached.Gap;
+                }
+
+                if (AnimalGapCache.Count > 2048)
+                {
+                    AnimalGapCache.Clear();
+                }
+
+                string gap = GapOf(pawn);
+                AnimalGapCache[id] = new AnimalGapEntry { Tick = tick, Gap = gap };
+                return gap;
             }
 
             BrainPawnState state = pawn.GetComp<CompBrainPawn>()?.State;
@@ -168,10 +194,18 @@ namespace SmarterCombatAI.Control
         /// <summary>A race outside coverage: what kind of pawn it is, and its def.</summary>
         public static string RaceGap(Pawn pawn)
         {
+            ThingDef def = pawn.def;
+            if (RaceGapCache.TryGetValue(def, out string cached))
+            {
+                return cached;
+            }
+
             RaceProperties race = pawn.RaceProps;
             string kind = race.Humanlike ? "humanlike race" : race.IsMechanoid ? "mechanoid" : race.IsAnomalyEntity ? "entity"
                 : race.Insect ? "insect" : race.Animal ? "animal" : "race";
-            return kind + " " + pawn.def.defName;
+            string text = kind + " " + def.defName;
+            RaceGapCache[def] = text;
+            return text;
         }
 
         /// <summary>

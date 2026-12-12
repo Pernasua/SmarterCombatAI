@@ -15,10 +15,15 @@ namespace SmarterCombatAI.Observation
         private const byte SeesKnown = 1;
         private const byte Sees = 2;
         private const byte CoverKnown = 4;
+        private const int MaxEntries = 32768;
+
+        internal static int GeometryVersion;
+
+        internal static void InvalidateGeometry() => GeometryVersion++;
 
         private readonly Dictionary<long, Entry> entries = new Dictionary<long, Entry>();
         private Map map;
-        private int tick = -1;
+        private int geometryVersion = -1;
         private long cells;
 
         /// <summary>Lookups, and the computations they caused, since the cache was made (for the cost readout).</summary>
@@ -26,17 +31,18 @@ namespace SmarterCombatAI.Observation
 
         public long Computed { get; private set; }
 
-        /// <summary>Forgets what another tick or map computed.</summary>
+        /// <summary>Keeps cached sight/cover on the same map until cover, edifices, or doors change.</summary>
         public void Sync(Map current, int currentTick)
         {
-            if (current == map && currentTick == tick)
+            int ver = GeometryVersion;
+            if (current == map && geometryVersion == ver && entries.Count < MaxEntries)
             {
                 return;
             }
 
             entries.Clear();
             map = current;
-            tick = currentTick;
+            geometryVersion = ver;
             cells = current.cellIndices.NumGridCells;
         }
 

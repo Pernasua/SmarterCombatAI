@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmarterCombatAI", "SmarterC
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SmarterCombatAI.Tests", "SmarterCombatAI.Tests\SmarterCombatAI.Tests.csproj", "{6F0F5E3A-0D4B-4E61-9C55-3B2A8E1D7C42}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SmarterCombatAI.CE", "SmarterCombatAI.CE\SmarterCombatAI.CE.csproj", "{9AC4DC45-431B-45E4-AB6F-B841A463CF28}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,10 @@ Global
 		{6F0F5E3A-0D4B-4E61-9C55-3B2A8E1D7C42}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{6F0F5E3A-0D4B-4E61-9C55-3B2A8E1D7C42}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{6F0F5E3A-0D4B-4E61-9C55-3B2A8E1D7C42}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9AC4DC45-431B-45E4-AB6F-B841A463CF28}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9AC4DC45-431B-45E4-AB6F-B841A463CF28}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9AC4DC45-431B-45E4-AB6F-B841A463CF28}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9AC4DC45-431B-45E4-AB6F-B841A463CF28}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <RimWorldManagedPath Condition="'$(RimWorldManagedPath)' == ''">$(ProgramFiles(x86))\Steam\steamapps\common\RimWorld</RimWorldManagedPath>
+    <HarmonyAssembliesPath Condition="'$(HarmonyAssembliesPath)' == ''">$(ProgramFiles(x86))\Steam\steamapps\workshop\content\294100\2009463077\1.7\Assemblies</HarmonyAssembliesPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" HintPath="$(RimWorldManagedPath)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="UnityStubs" HintPath="$(RimWorldManagedPath)\UnityStubs.dll" Private="false" />
+    <Reference Include="Waylith.UnityCompat" HintPath="$(RimWorldManagedPath)\Waylith.UnityCompat.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(HarmonyAssembliesPath)\0Harmony.dll" Private="false" />
+  </ItemGroup>
+</Project>

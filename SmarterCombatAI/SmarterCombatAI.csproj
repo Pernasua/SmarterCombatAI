@@ -6,14 +6,9 @@
     <PathMap>$(MSBuildProjectDirectory)=/_/SmarterCombatAI</PathMap>
     <!-- The forward pass reads its weights through pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <RimWorldManagedPath Condition="'$(RimWorldManagedPath)' == ''">$(ProgramFiles(x86))\Steam\steamapps\common\RimWorld</RimWorldManagedPath>
-    <HarmonyAssembliesPath Condition="'$(HarmonyAssembliesPath)' == ''">$(ProgramFiles(x86))\Steam\steamapps\workshop\content\294100\2009463077\1.7\Assemblies</HarmonyAssembliesPath>
   </PropertyGroup>
+  <Import Project="../GameReferences.props" />
   <ItemGroup>
-    <Reference Include="Assembly-CSharp" HintPath="$(RimWorldManagedPath)\Assembly-CSharp.dll" Private="false" />
-    <Reference Include="UnityStubs" HintPath="$(RimWorldManagedPath)\UnityStubs.dll" Private="false" />
-    <Reference Include="Waylith.UnityCompat" HintPath="$(RimWorldManagedPath)\Waylith.UnityCompat.dll" Private="false" />
-    <Reference Include="0Harmony" HintPath="$(HarmonyAssembliesPath)\0Harmony.dll" Private="false" />
     <EmbeddedResource Include="Resources\rwsim-coverage.txt" LogicalName="SmarterCombatAI.Resources.rwsim-coverage.txt" />
     <EmbeddedResource Include="Resources\rwsim-coverage-ce.txt" LogicalName="SmarterCombatAI.Resources.rwsim-coverage-ce.txt" />
     <EmbeddedResource Include="Resources\DemoMaps\*.json" LogicalName="SmarterCombatAI.Resources.DemoMaps.%(Filename)%(Extension)" />

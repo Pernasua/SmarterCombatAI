@@ -31,19 +31,24 @@ namespace SmarterCombatAI.Brain.Control
     }
 
     /// <summary>
-    /// When one pawn decides next (rwsim env/decision.hpp DecisionScheduler, one slot): at least
-    /// every floor ticks since its last decision, and once each event's tick plus the tier's
-    /// reaction ticks has passed. A pawn that never decided is due at once. Holds no allocation per
-    /// event once its small buffer has grown.
+    /// A new pawn is due immediately. Its next decision becomes due at the regular interval
+    /// or when a combat event reaches it. Waiting for a turn never consumes an event.
     /// </summary>
     public sealed class DecisionClock
     {
-        /// <summary>DESIGN.md's floor: at least every 30 ticks since the last decision.</summary>
+        /// <summary>The interval used during training, before event and skill adjustments.</summary>
         public const int DefaultFloorTicks = 30;
 
         private int[] arrivalTicks = new int[8];
         private int[] eventTicks = new int[8];
         private int count;
+        private int? waitingSince;
+
+        internal int WaitingSince(int tick)
+        {
+            waitingSince ??= tick;
+            return waitingSince.Value;
+        }
 
         /// <summary>The tick of the last decision, -1 before the first.</summary>
         public int LastDecisionTick { get; private set; } = -1;
@@ -56,6 +61,7 @@ namespace SmarterCombatAI.Brain.Control
         /// <summary>Forgets every decision and event, as for a pawn the brain takes again.</summary>
         public void Reset()
         {
+            waitingSince = null;
             LastDecisionTick = -1;
             count = 0;
         }
@@ -105,6 +111,7 @@ namespace SmarterCombatAI.Brain.Control
         /// </summary>
         public int Decided(int tick)
         {
+            waitingSince = null;
             LastDecisionTick = tick;
             int used = 0;
             while (used < count && arrivalTicks[used] <= tick)
@@ -122,6 +129,7 @@ namespace SmarterCombatAI.Brain.Control
         /// <summary>The pawn cannot decide now (downed, gone, released): its pending events are dropped.</summary>
         public void DropEvents()
         {
+            waitingSince = null;
             count = 0;
         }
     }

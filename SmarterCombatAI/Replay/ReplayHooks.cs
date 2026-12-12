@@ -10,7 +10,6 @@ using SmarterCombatAI.Brain;
 using SmarterCombatAI.Brain.Control;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
-using SmarterCombatAI.CombatExtended;
 using SmarterCombatAI.Settings;
 using SmarterCombatAI.Observation;
 using UnityEngine;
@@ -297,15 +296,7 @@ namespace SmarterCombatAI.Replay
 
         internal static void ClearShotReport() => pendingShot = default;
 
-        internal static void CeProjectile(Thing __instance, Thing launcher)
-        {
-            if (LiveCombatReplay.Enabled)
-            {
-                RecordCeProjectile(__instance, launcher, CeAccess.Read(__instance, "intendedTarget", LocalTargetInfo.Invalid));
-            }
-        }
-
-        private static void RecordCeProjectile(Thing projectile, Thing launcher, LocalTargetInfo target)
+        internal static void RecordCeProjectile(Thing projectile, Thing launcher, LocalTargetInfo target)
         {
             if (!LiveCombatReplay.Enabled || LiveCombatReplay.Recording(projectile.Map) is not { } recording) return;
 
