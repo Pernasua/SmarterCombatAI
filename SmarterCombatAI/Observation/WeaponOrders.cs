@@ -61,7 +61,7 @@ namespace SmarterCombatAI.Observation
             !pawn.Dead && pawn.Spawned && !pawn.Downed && !pawn.Deathresting && !pawn.InMentalState && !pawn.RaceProps.IsMechanoid;
 
         /// <summary>The Equip order's checks of the pawn alone (rwsim equip_user_refusal): it takes orders and has equipment.</summary>
-        public static bool PickupReady(Pawn pawn) => OrderTaker(pawn) && pawn.equipment != null;
+        public static bool PickupReady(Pawn pawn) => BrainControl.AutoEquipAllowed(pawn) && OrderTaker(pawn) && pawn.equipment != null;
 
         /// <summary>
         /// The Equip order on the weapon on the cell (rwsim equip_refusal): a spawned weapon with
@@ -85,6 +85,7 @@ namespace SmarterCombatAI.Observation
         /// </summary>
         public static bool SwitchLegal(Pawn pawn, Thing weapon)
         {
+            if (!BrainControl.AutoEquipAllowed(pawn)) return false;
             if (CeDetector.CodeLoaded) return CeDetector.Api.CanSwitch(pawn, weapon);
             if (!OrderTaker(pawn) || pawn.equipment == null || weapon == null || !pawn.inventory.innerContainer.Contains(weapon))
             {
@@ -148,7 +149,8 @@ namespace SmarterCombatAI.Observation
             else
             {
                 bool inventory = usable.Kind == UsableKind.PickupToInventory;
-                values.Ready = inventory ? CeDetector.Api.PickupReady(pawn) : PickupReady(pawn);
+                values.Ready = BrainControl.AutoEquipAllowed(pawn)
+                    && (inventory ? CeDetector.Api.PickupReady(pawn) : PickupReady(pawn));
                 values.TargetMode = TargetMode.Cell;
                 values.IsWeaponPickup = !inventory;
                 values.IsPickupToInventory = inventory;

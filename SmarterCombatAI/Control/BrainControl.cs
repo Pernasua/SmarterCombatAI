@@ -34,6 +34,21 @@ namespace SmarterCombatAI.Control
         internal static BrainSettings Settings => DemoMatch.Active?.CombatSettings ?? SmarterCombatAIMod.Settings;
 
         /// <summary>
+        /// Whether the brain may issue gear or weapon swap orders (Wear, outfit-stand swap, weapon
+        /// pickup/switch) for this pawn. Controlled by <see cref="BrainSettings.ColonistsAutoEquip"/>
+        /// for player colonists; raiders and allies always keep normal order legality.
+        /// </summary>
+        public static bool AutoEquipAllowed(Pawn pawn)
+        {
+            if (pawn == null || ControlTable.SeatOf(pawn) != Seat.Colonist)
+            {
+                return true;
+            }
+
+            return Settings?.ColonistsAutoEquip ?? true;
+        }
+
+        /// <summary>
         /// The pawn's tier: a hostile pawn's follows the enemy tier setting (the game's difficulty
         /// by default), a colonist's or an ally's the player-side setting (high by default).
         /// </summary>

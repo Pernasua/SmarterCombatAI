@@ -269,6 +269,25 @@ namespace SmarterCombatAI.Control
             }
 
             instance.source = next;
+            if (next != null && !BrainControl.Settings.ColonistsAutoEquip)
+            {
+                instance.CancelColonistGearJobs();
+            }
+        }
+
+        private void CancelColonistGearJobs()
+        {
+            int tick = Find.TickManager.TicksGame;
+            for (int i = 0; i < controlled.Count; i++)
+            {
+                BrainPawnState state = controlled[i];
+                if (state.GearJobId >= 0 && ControlTable.SeatOf(state.Pawn) == Seat.Colonist)
+                {
+                    EndGearOrder(state);
+                    state.GearJobId = -1;
+                    Notify(state, DecisionEvent.GearDone, tick);
+                }
+            }
         }
 
         public override void GameComponentTick()

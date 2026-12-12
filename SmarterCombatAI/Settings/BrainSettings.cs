@@ -22,6 +22,9 @@ namespace SmarterCombatAI.Settings
         /// <summary>Player colonists: off by default, and each colonist also needs its own opt-in toggle.</summary>
         public bool SeatColonists;
 
+        /// <summary>Whether brain-controlled player colonists may swap weapons, apparel, or outfit stands.</summary>
+        public bool ColonistsAutoEquip = true;
+
         /// <summary>The tier of hostile pawns: the game's difficulty, or a named preset.</summary>
         public TierChoice EnemyTier = TierChoice.FollowDifficulty;
 
@@ -113,6 +116,7 @@ namespace SmarterCombatAI.Settings
             Scribe_Values.Look(ref SeatMechanoids, "seatMechanoids", true);
             Scribe_Values.Look(ref ScaleHumanSkillWithStats, "scaleHumanSkillWithStats", true);
             Scribe_Values.Look(ref SeatColonists, "seatColonists", false);
+            Scribe_Values.Look(ref ColonistsAutoEquip, "colonistsAutoEquip", true);
             Scribe_Values.Look(ref EnemyTier, "enemyTier", TierChoice.FollowDifficulty);
             Scribe_Values.Look(ref PlayerSideTier, "playerSideTier", TierChoice.High);
             Scribe_Values.Look(ref EngagementMemoryTicks, "engagementMemoryTicks", InCombatRule.DefaultEngagementMemoryTicks);

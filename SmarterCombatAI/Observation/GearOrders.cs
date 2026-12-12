@@ -71,7 +71,7 @@ namespace SmarterCombatAI.Observation
         /// </summary>
         public static bool UserReady(Pawn pawn)
         {
-            if (pawn.Dead || pawn.Downed || !pawn.Spawned || pawn.Deathresting || pawn.InMentalState)
+            if (!BrainControl.AutoEquipAllowed(pawn) || pawn.Dead || pawn.Downed || !pawn.Spawned || pawn.Deathresting || pawn.InMentalState)
             {
                 return false;
             }

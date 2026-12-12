@@ -43,14 +43,22 @@ namespace SmarterCombatAI.Control
                 case UsableKind.BeatFire: return BeatFire(pawn, target.Thing as Pawn);
                 case UsableKind.Carry: return Carry(state, target.Thing as Pawn, destination.Cell);
                 case UsableKind.SwitchWeapon:
+                    if (!BrainControl.AutoEquipAllowed(pawn)) return "auto equip is off for colonists";
                     return CeDetector.CodeLoaded ? CeDetector.Api.OrderSwitch(pawn, usable.Weapon) : SwitchWeapon(pawn, usable.Weapon);
-                case UsableKind.Pickup: return Pickup(pawn, target.Cell);
+                case UsableKind.Pickup:
+                    if (!BrainControl.AutoEquipAllowed(pawn)) return "auto equip is off for colonists";
+                    return Pickup(pawn, target.Cell);
                 case UsableKind.PickupToInventory:
+                    if (!BrainControl.AutoEquipAllowed(pawn)) return "auto equip is off for colonists";
                     return CeDetector.Api.OrderPickup(pawn, WeaponDescriptions.WeaponAt(pawn.Map, target.Cell));
                 case UsableKind.Reload:
                 case UsableKind.SwitchAmmo: return CeDetector.Api.OrderAmmo(pawn, usable);
-                case UsableKind.WearApparel: return Gear(state, GearOrders.OrderWear(pawn, target.Cell, out Job wear), wear);
-                case UsableKind.UseOutfitStand: return Gear(state, GearOrders.OrderSwap(pawn, target.Cell, out Job swap), swap);
+                case UsableKind.WearApparel:
+                    if (!BrainControl.AutoEquipAllowed(pawn)) return "auto equip is off for colonists";
+                    return Gear(state, GearOrders.OrderWear(pawn, target.Cell, out Job wear), wear);
+                case UsableKind.UseOutfitStand:
+                    if (!BrainControl.AutoEquipAllowed(pawn)) return "auto equip is off for colonists";
+                    return Gear(state, GearOrders.OrderSwap(pawn, target.Cell, out Job swap), swap);
                 default: return "no order for " + usable.Kind;
             }
         }

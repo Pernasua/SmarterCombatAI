@@ -15,7 +15,7 @@ The model runs offline on your CPU. Raiders, allies and combat mechs use it by d
 Select a pawn and open **Tactics** to see its current order, other choices and its side’s estimated chance of winning. **Pin** keeps the panel open.
 
 - **Mechs** applies to all supported combat mechs, including yours. Leave **Combat brain** and **Mechs** on.
-- **Colonists** lets you choose who fights automatically. Turn on **Combat brain for this pawn** in each colonist’s Tactics tab.
+- **Colonists** lets you choose who fights automatically. Turn on **Combat brain for this pawn** in each colonist’s Tactics tab. Turn off **Colonist auto equip** in mod settings if you don’t want them swapping weapons or armor.
 
 Draft a colonist or mech to take over. Undraft to resume automatic control.
 

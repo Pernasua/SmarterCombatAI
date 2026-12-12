@@ -68,7 +68,10 @@ namespace SmarterCombatAI.Observation
             if (builder.UsableSet == UsableSet.V4)
             {
                 DraftedOrders.Append(pawn, context.Teammates, usables);
-                WeaponOrders.Append(pawn, usables, builder.UsesCombatExtended);
+                if (BrainControl.AutoEquipAllowed(pawn))
+                {
+                    WeaponOrders.Append(pawn, usables, builder.UsesCombatExtended);
+                }
             }
 
             if (builder.SupportsManning)
@@ -81,7 +84,7 @@ namespace SmarterCombatAI.Observation
                 usables.Add(BrainUsable.OfOrder(UsableKind.ManTurret));
             }
 
-            if (builder.SupportsGear)
+            if (builder.SupportsGear && BrainControl.AutoEquipAllowed(pawn))
             {
                 GearOrders.Append(pawn, usables);
             }
