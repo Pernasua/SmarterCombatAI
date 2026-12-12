@@ -249,13 +249,10 @@ namespace SmarterCombatAI.Interface
                 return TacticalControl.Downed;
             if (Actuator.PlayerOrderActive(selected))
                 return TacticalControl.PlayerOrder;
+            if (selected.Drafted && selected.Faction?.IsPlayer == true && SetupBlocker(selected, now) == null)
+                return TacticalControl.PausedDrafted;
             if (BrainDirector.DrivesNow(selected))
                 return TacticalControl.Active;
-            if (ControlTable.SeatOf(selected) == Seat.Colonist
-                && selected.Drafted
-                && selected.GetComp<CompBrainPawn>()?.OptIn == true
-                && ControlTable.SeatEnabled(Seat.Colonist, BrainControl.Settings))
-                return TacticalControl.PausedDrafted;
             return HasThreat(selected, now) ? TacticalControl.Vanilla : TacticalControl.Idle;
         }
 
@@ -333,7 +330,7 @@ namespace SmarterCombatAI.Interface
             }
             else if (Control == TacticalControl.Idle)
             {
-                Standing = ControlTable.SeatOf(pawn) == Seat.Colonist ? "Waiting for hostiles."
+                Standing = pawn.Faction?.IsPlayer == true ? "Waiting for hostiles."
                     : "Ready. The brain takes over when this pawn fights under a combat duty.";
                 Tone = StandingTone.Good;
             }
@@ -363,15 +360,18 @@ namespace SmarterCombatAI.Interface
             if (demo != null && !demo.Controls(selected))
                 return "This demo leaves this side to RimWorld's AI.";
             if (demo == null && !ControlTable.SeatEnabled(seat, settings))
-                return "The " + (seat == Seat.Raider ? "raiders" : seat == Seat.Ally ? "allies" : "colonists") + " seat is off in the mod settings.";
+            {
+                switch (seat)
+                {
+                    case Seat.Mechanoid: return "Turn on Mechs in the mod settings.";
+                    case Seat.Raider: return "Turn on Raiders in the mod settings.";
+                    case Seat.Ally: return "Turn on Allies in the mod settings.";
+                    case Seat.Colonist: return "Turn on Colonists in the mod settings.";
+                }
+            }
 
-            bool mech = selected.RaceProps.IsMechanoid;
-            if (mech && !settings.SeatMechanoids)
-                return "The combat mechanoids seat is off in the mod settings.";
             if (seat == Seat.Colonist)
             {
-                if (mech && !selected.IsColonyMechPlayerControlled)
-                    return "This mech has no overseer.";
                 if (selected.WorkTagIsDisabled(WorkTags.Violent))
                     return "This pawn is incapable of violence.";
                 if (selected.GetComp<CompBrainPawn>()?.OptIn != true)

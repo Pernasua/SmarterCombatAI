@@ -15,9 +15,15 @@ RimWorld assigns the raid’s goal. Smarter Combat AI chooses what each eligible
 
 [BrainDirector](../SmarterCombatAI/Control/BrainDirector.cs) checks the pawn’s settings, [duty](../SmarterCombatAI/Control/ControlTable.cs), combat state and [coverage](../SmarterCombatAI/Control/Coverage.cs). A pawn can enter combat because of a threat on the map, direct targeting or a recent exchange of attacks. The default memory for recent attacks and harm is 600 ticks.
 
-An opted-in colonist can leave work or wake up when a threat appears. Drafting returns control to the player. Colony combat mechs also need the Colonists setting, an overseer and individual opt-in.
+**Combat brain** and **Mechs** enable automatic control of supported combat mechs across factions. **Colonists** applies only to colonists you select in Tactics. They can leave work or wake up when a threat appears. Draft a colony mech or colonist to take over.
 
-An unsupported race, item or ability can return control to RimWorld for the pawn or others in the fight. Animals can be targets while RimWorld continues to control them. Check **Tactics** for the reason a particular pawn is sitting out.
+### Modded equipment
+
+[PawnReader](../SmarterCombatAI/Observation/PawnReader.cs) reads armor from each worn item and weights it by the body parts it covers. [WeaponDescriptions](../SmarterCombatAI/Observation/WeaponDescriptions.cs) evaluates weapons the pawn can switch to or pick up. Both use the actual item, so material, quality and other modifiers count when they change a stat. The model receives the resulting numbers.
+
+A new item, gene or health condition can change those numbers without appearing in the training data. [Usables](../SmarterCombatAI/Observation/Usables.cs) only offers abilities and pack actions the model understands. An unfamiliar ability stays out of the action list while the pawn keeps fighting.
+
+Unsupported races, mutants and non-adult humanlikes can still trigger fallback for a pawn or side. Supported animals can be targets while RimWorld controls them. Check **Tactics** to see why a pawn is sitting out.
 
 ## Decision timing
 

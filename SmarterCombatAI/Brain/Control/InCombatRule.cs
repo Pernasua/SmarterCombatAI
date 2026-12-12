@@ -16,8 +16,7 @@ namespace SmarterCombatAI.Brain.Control
     public struct CombatSignals
     {
         /// <summary>
-        /// The seat's own gate: a colonist is drafted; a raider or ally is in a Lord toil and duty
-        /// the control table gives to the brain (its combat toils).
+        /// The pawn is eligible for automatic control under its current duty and draft status.
         /// </summary>
         public bool SeatGate;
 
@@ -36,8 +35,7 @@ namespace SmarterCombatAI.Brain.Control
 
     /// <summary>
     /// "In combat" (the brain overrides only while the pawn is in combat). The brain may take a
-    /// pawn only when its seat's gate holds (drafted for a colonist, a combat toil of its Lord for
-    /// a raider or an ally) and one of these does:
+    /// pawn only when its seat's gate holds and one of these does:
     ///   - any hostile, non-downed active threat is on the map (at any distance);
     ///   - a hostile active threat targets the pawn;
     ///   - violence harmed the pawn, or the pawn attacked, within the engagement memory (ticks).

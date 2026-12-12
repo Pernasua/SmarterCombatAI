@@ -17,7 +17,7 @@ namespace SmarterCombatAI.Control
     /// <summary>
     /// Runs the brain once per tick, after every thing has ticked (rwsim Env's after_tick,
     /// collect_due and rounds):
-    ///   1. Who the brain drives: each humanlike pawn whose seat is on (a colonist also opted in),
+    ///   1. Who the brain drives: each eligible humanlike or combat mech with its setting on,
     ///      that is not downed, whose Lord toil and duty the control table give to the brain, that
     ///      is in combat and covered. A pawn that starts to qualify is taken: it is due immediately, so
     ///      its job comes from the brain's think tree. One that stops is handed back: its intent is
@@ -113,7 +113,7 @@ namespace SmarterCombatAI.Control
         /// <summary>
         /// Whether RimWorld's undrafted constant think tree (HostilityResponse FleeAndCower/Attack,
         /// FleePotentialExplosion, FindOxygen, caravan join) should be suppressed for this pawn so
-        /// an undrafted opted-in colonist controlled by SCA behaves like a drafted combatant without
+        /// an undrafted colony pawn controlled by SCA behaves like a drafted combatant without
         /// mutating the player's saved hostility response stance.
         /// </summary>
         public static bool SuppressesConstantThinkTree(Pawn pawn)
@@ -123,7 +123,7 @@ namespace SmarterCombatAI.Control
                 return false;
             }
 
-            return ControlTable.SeatOf(pawn) == Seat.Colonist && DrivesNow(pawn);
+            return pawn.Faction?.IsPlayer == true && DrivesNow(pawn);
         }
 
         /// <summary>
@@ -442,11 +442,8 @@ namespace SmarterCombatAI.Control
         private bool Wants(Pawn pawn, CompBrainPawn comp, BrainPawnState state, BrainSettings settings, int tick, out string reason)
         {
             Seat seat = ControlTable.SeatOf(pawn);
-            bool mech = pawn.RaceProps.IsMechanoid;
-            DemoMatch demo = DemoMatch.Active;
-            if (!(demo?.Controls(pawn) ?? ControlTable.SeatEnabled(seat, settings))
-                || seat == Seat.Colonist && (!comp.OptIn || mech && !pawn.IsColonyMechPlayerControlled)
-                || mech && !settings.SeatMechanoids)
+            bool enabled = DemoMatch.Active?.Controls(pawn) ?? ControlTable.SeatEnabled(seat, settings);
+            if (!enabled || (seat == Seat.Colonist && !comp.OptIn))
             {
                 reason = "its seat is off";
                 state.CombatReason = CombatReason.None;
@@ -474,11 +471,10 @@ namespace SmarterCombatAI.Control
                 return false;
             }
 
-            bool gate = seat != Seat.Colonist || !pawn.Drafted;
-            if (!gate)
+            if (pawn.Drafted && pawn.Faction.IsPlayer)
             {
                 state.CombatReason = CombatReason.None;
-                reason = seat == Seat.Colonist && pawn.Drafted ? "paused while drafted" : "it left combat";
+                reason = "paused while drafted";
                 return false;
             }
 
@@ -653,12 +649,12 @@ namespace SmarterCombatAI.Control
             PollAbilities(state);
             BrainTrace.Simple(TraceKind.Take, pawn, state.CombatReason.ToString());
 
-            // A pawn without a job of the brain's tree thinks now. For undrafted colonists,
+            // A pawn without a job of the brain's tree thinks now. For undrafted colony pawns,
             // interrupt peacetime work or sleep (ThinkNode_ConditionalMustKeepLyingDown sits
             // above Humanlike_PostMentalState) so they jump into combat immediately.
             if (pawn.jobs != null && !Actuator.RunsInsertJob(pawn) && !Actuator.PlayerOrderActive(pawn))
             {
-                if (ControlTable.SeatOf(pawn) == Seat.Colonist && !pawn.Drafted)
+                if (pawn.Faction.IsPlayer && !pawn.Drafted)
                 {
                     pawn.jobs.ClearQueuedJobs(canReturnToPool: true);
                     pawn.jobs.EndCurrentJob(JobCondition.InterruptForced);

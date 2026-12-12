@@ -588,7 +588,7 @@ namespace SmarterCombatAI.Observation
         /// <summary>The verb's warmup if a use started now: warmupTime times AimingDelayFactor, in ticks.</summary>
         public static int WarmupTicks(Verb verb, Pawn pawn)
         {
-            return (verb.verbProps.warmupTime * pawn.GetStatValue(StatDefOf.AimingDelayFactor)).SecondsToTicks();
+            return (verb.WarmupTime * pawn.GetStatValue(StatDefOf.AimingDelayFactor)).SecondsToTicks();
         }
 
         /// <summary>The pawn's flight: MentalState_PanicFlee, or a Flee or FleeAndCower job.</summary>

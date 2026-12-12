@@ -87,8 +87,7 @@ namespace SmarterCombatAI.Settings
                 Widgets.Label(new Rect(0f, 0f, width, 35f), "Who uses the combat brain?");
             float y = SeatRow(39f, width, "Raiders", "Hostile factions", ref s.SeatRaiders, true);
             y = SeatRow(y, width, "Allies", "Visitors, escorts and allied reinforcements", ref s.SeatAllies, false);
-            y = SeatRow(y, width, "Combat mechanoids", "Always Unshackled. Your mechs need Colonists on, an overseer and opt-in.",
-                ref s.SeatMechanoids, true);
+            y = SeatRow(y, width, "Mechs", "All combat mechs use Unshackled. Draft yours to take control.", ref s.SeatMechanoids, true);
             y = SeatRow(y, width, "Colonists", "Choose each colonist on their Tactics tab. Draft to take control.", ref s.SeatColonists, false);
             y += Gap;
             Widgets.DrawBoxSolid(new Rect(0f, y, width, 1f), Skin.Track);

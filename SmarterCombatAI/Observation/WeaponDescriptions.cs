@@ -60,33 +60,25 @@ namespace SmarterCombatAI.Observation
             }
 
             values.Ranged = true;
-            VerbProperties verb = null;
-            foreach (VerbProperties candidate in def.Verbs)
-            {
-                if (candidate.isPrimary)
-                {
-                    verb = candidate;
-                    break;
-                }
-            }
-
+            Verb verb = weapon.TryGetComp<CompEquippable>()?.PrimaryVerb;
             if (verb == null)
             {
                 return values;
             }
 
-            values.Range = verb.range;
-            ThingDef projectile = verb.defaultProjectile;
-            if (projectile?.projectile == null || projectile.projectile.damageDef == null)
+            // A weapon on the ground has no caster for EffectiveRange. Apply its own modifier.
+            values.Range = verb.verbProps.range * weapon.GetStatValue(StatDefOf.RangedWeapon_RangeMultiplier);
+            ProjectileProperties projectile = (verb.GetProjectile() ?? verb.verbProps.defaultProjectile)?.projectile;
+            if (projectile?.damageDef == null)
             {
                 return values;
             }
 
-            float perShot = projectile.projectile.GetDamageAmount(weapon);
-            values.ArmorPenetration = projectile.projectile.GetArmorPenetration(weapon);
-            int burst = Mathf.Max(verb.burstShotCount, 1);
-            int cycle = verb.warmupTime.SecondsToTicks() + weapon.GetStatValue(StatDefOf.RangedWeapon_Cooldown).SecondsToTicks()
-                + (burst - 1) * verb.ticksBetweenBurstShots;
+            float perShot = projectile.GetDamageAmount(weapon);
+            values.ArmorPenetration = projectile.GetArmorPenetration(weapon);
+            int burst = Mathf.Max(verb.BurstShotCount, 1);
+            int cycle = verb.WarmupTime.SecondsToTicks() + weapon.GetStatValue(StatDefOf.RangedWeapon_Cooldown).SecondsToTicks()
+                + (burst - 1) * verb.TicksBetweenBurstShots;
             values.Dps = cycle > 0 ? perShot * burst * 60f / cycle : 0f;
             return values;
         }

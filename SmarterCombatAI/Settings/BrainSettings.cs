@@ -47,7 +47,7 @@ namespace SmarterCombatAI.Settings
 
         /// <summary>
         /// Let the brain fight beside uncovered allies (untested): an uncovered pawn fighting on a
-        /// side's own team (a mechanitor's mechanoids, attack animals, an ally with uncovered gear)
+        /// side's own team (such as an unsupported race or a mutant)
         /// no longer sends the side to the vanilla AI, and acts only through its effects. Training
         /// never had such allies, so it is off by default. Uncovered enemies always count.
         /// </summary>

@@ -2,7 +2,7 @@
 
 Smarter Combat AI uses **machine learning** to guide pawns in **RimWorld 1.7**. A neural network trained in simulated battles decides when to take cover, switch targets, use psycasts or carry downed allies to safety.
 
-The model runs offline on your CPU. Raiders, allies and enemy combat mechanoids use it by default. You choose which of your colonists and mechs use it.
+The model runs offline on your CPU. Raiders, allies and combat mechs use it by default. You choose which colonists use it.
 
 [Try a fight](#try-a-fight) · [Decisions](#how-a-pawn-decides) · [Architecture](#model-architecture) · [Training](#how-the-models-learned) · [Mod compatibility](#compatibility-with-other-mods)
 
@@ -14,7 +14,10 @@ The model runs offline on your CPU. Raiders, allies and enemy combat mechanoids 
 
 Select a pawn and open **Tactics** to see its current order, other choices and its side’s estimated chance of winning. **Pin** keeps the panel open.
 
-To try it with a colonist, enable **Colonists** in settings and **Combat brain for this pawn** in Tactics. Draft the pawn to take over.
+- **Mechs** applies to all supported combat mechs, including yours. Leave **Combat brain** and **Mechs** on.
+- **Colonists** lets you choose who fights automatically. Turn on **Combat brain for this pawn** in each colonist’s Tactics tab.
+
+Draft a colonist or mech to take over. Undraft to resume automatic control.
 
 ## How a pawn decides
 
@@ -81,8 +84,10 @@ Three v6.0 training stages recorded **13,736,996 pawn decisions** and **19,647 c
 
 ## Compatibility with other mods
 
-The model reads live stats for supported equipment. If a mod changes an existing helmet’s armor rating, the model can use the new value. A new helmet with its own item definition can fall outside the [supported content](SmarterCombatAI/Control/Coverage.cs), even if it uses familiar stats.
+Modded gear works through RimWorld’s live stats. The model can compare two coats made of different materials or judge a new weapon by its range, damage and firing speed. Material and quality matter whenever they change those stats.
 
-Unsupported equipment, races, abilities, genes or health conditions can return a pawn or an entire side to RimWorld’s regular AI. Check **Tactics** for the reason. New combat mechanics may need dedicated support, as [Combat Extended](docs/README.md#combat-extended) does.
+An unfamiliar item, gene, health condition or ability no longer switches off the AI. The model skips abilities it can’t use. New mechanics may need dedicated support, as [Combat Extended](docs/README.md#combat-extended) does.
+
+[Unsupported combatants](SmarterCombatAI/Control/Coverage.cs), such as a new race or a mutant, can still return a pawn or its side to RimWorld’s regular AI. Check **Tactics** for the reason.
 
 [Decision timing](docs/README.md#decision-timing) · [Network internals and evaluation](docs/model.md) · [Build and test](docs/README.md#build-and-test) · [MIT license](LICENSE)

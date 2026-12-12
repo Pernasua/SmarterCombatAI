@@ -175,12 +175,7 @@ namespace SmarterCombatAI.Control
                 return "This pawn is incapable of violence.";
             }
 
-            if (pawn.RaceProps.IsMechanoid && (!settings.SeatMechanoids || !pawn.IsColonyMechPlayerControlled))
-            {
-                return "Combat mechanoids must be enabled and the mech must have an overseer.";
-            }
-
-            return settings.SeatColonists ? null : "The colonist seat is off in the mod settings.";
+            return settings.SeatColonists ? null : "Turn on Colonists in the mod settings.";
         }
     }
 

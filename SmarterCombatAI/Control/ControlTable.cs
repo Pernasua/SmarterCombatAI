@@ -8,13 +8,14 @@ using Verse.AI.Group;
 
 namespace SmarterCombatAI.Control
 {
-    /// <summary>A pawn's side: a raider, an ally or a colonist; None for a prisoner or a pawn without a faction.</summary>
+    /// <summary>The setting that controls a pawn. Combat mechs share one setting across factions.</summary>
     public enum Seat : byte
     {
         None,
         Raider,
         Ally,
         Colonist,
+        Mechanoid,
     }
 
     /// <summary>The control table's answer for a pawn now: whether the brain may drive it, and where it may go.</summary>
@@ -39,7 +40,7 @@ namespace SmarterCombatAI.Control
     ///   - its duty is one the simulator's control table drives (rwsim env/control_table.hpp):
     ///     AssaultColony, HuntEnemiesIndividual and HuntDownColonists anywhere; Defend and
     ///     DefendBase inside duty.radius of duty.focus; Escort inside duty.radius of the escortee.
-    /// A lordless pawn of the player's faction (a drafted colonist) may be driven anywhere (the
+    /// A lordless pawn of the player's faction may be driven anywhere (the
     /// simulator's leash radius 0); a lordless pawn of any other faction stays with the game. So the
     /// brain drives a narrower set than it trained on, never a wider one: staging raiders and the
     /// escorts of a leaving caravan (Escort under LordToil_ExitMapAndEscortCarriers) stay vanilla.
@@ -102,6 +103,11 @@ namespace SmarterCombatAI.Control
                 return Seat.None;
             }
 
+            if (pawn.RaceProps.IsMechanoid)
+            {
+                return Seat.Mechanoid;
+            }
+
             if (faction.IsPlayer)
             {
                 return Seat.Colonist;
@@ -124,6 +130,7 @@ namespace SmarterCombatAI.Control
                 case Seat.Raider: return settings.SeatRaiders;
                 case Seat.Ally: return settings.SeatAllies;
                 case Seat.Colonist: return settings.SeatColonists;
+                case Seat.Mechanoid: return settings.SeatMechanoids;
                 default: return false;
             }
         }

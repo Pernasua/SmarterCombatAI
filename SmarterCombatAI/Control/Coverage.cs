@@ -9,35 +9,15 @@ using Verse;
 namespace SmarterCombatAI.Control
 {
     /// <summary>
-    /// Coverage and fallback (DESIGN.md "Coverage and fallback"), for the pawn and for its fight:
-    ///   - a pawn whose race, gear, abilities, hediffs or genes name a def the simulator's data
-    ///     pack lacks is outside what the brain trained on, and goes to the vanilla AI with the
-    ///     reason logged once. So does a mutant or a pawn that is not an adult, which the simulator
-    ///     never fields. Gear counts the equipment, the worn apparel and the carried weapons, drugs
-    ///     and medicine (what a usable can be). Abilities the simulator knows but does not let the
-    ///     brain cast stay hidden from it, as in training, and keep the pawn covered;
-    ///   - a fight with an uncovered pawn hostile to a side (an animal, a mechanoid, an entity, or
-    ///     a humanlike with uncovered gear) is outside training too, since the observation's enemy
-    ///     rows hold every hostile pawn on the map: that side's squads on the map go to the vanilla
-    ///     AI, logged once per fight, and come back once no such pawn is left;
-    ///   - so is an uncovered pawn fighting on the side's own team (its faction or an allied one):
-    ///     unsupported mechanoids or attack animals are no teammate rows, and their shots, blocked
-    ///     cells and blows are a fight training never had. The setting "Let the brain fight beside
-    ///     uncovered allies (untested)" lets the brain fight on beside them; enemies always count.
+    /// A pawn needs a supported race and life stage. Equipment and passive effects feed the
+    /// observation through live stats. Usables filters actions the model cannot represent.
+    /// An unsupported combatant can still affect the whole fight (see BrainDirector.FindFightGap).
     /// </summary>
     public static class Coverage
     {
-        private static CoverageList list;
         private static readonly Dictionary<ThingDef, string> RaceGapCache = new Dictionary<ThingDef, string>();
-        private static readonly Dictionary<int, AnimalGapEntry> AnimalGapCache = new Dictionary<int, AnimalGapEntry>();
 
-        private struct AnimalGapEntry
-        {
-            public int Tick;
-            public string Gap;
-        }
-
-        public static CoverageList List => list ?? (list = CoverageList.LoadEmbedded(typeof(Coverage).Assembly));
+        public static CoverageList List => CoverageList.Embedded;
 
         private static bool Has(CoverageKind kind, string name) =>
             List.Has(kind, name) || CeDetector.Active && CoverageList.CombatExtended.Has(kind, name);
@@ -51,32 +31,13 @@ namespace SmarterCombatAI.Control
             && def.race.Animal && Has(CoverageKind.ManhunterRace, def.defName);
 
         /// <summary>
-        /// The pawn's gap, kept on the pawn's control state and checked again every
-        /// <paramref name="recheckTicks"/>; a pawn of any other race is outside coverage by its race.
+        /// Cache the result for tracked pawns between coverage checks.
         /// </summary>
         public static string CachedGapOf(Pawn pawn, int tick, int recheckTicks)
         {
             if (!TrackedRace(pawn.def))
             {
-                if (!CoveredAnimalRace(pawn.def))
-                {
-                    return RaceGap(pawn);
-                }
-
-                int id = pawn.thingIDNumber;
-                if (AnimalGapCache.TryGetValue(id, out AnimalGapEntry cached) && tick >= cached.Tick && tick - cached.Tick < recheckTicks)
-                {
-                    return cached.Gap;
-                }
-
-                if (AnimalGapCache.Count > 2048)
-                {
-                    AnimalGapCache.Clear();
-                }
-
-                string gap = GapOf(pawn);
-                AnimalGapCache[id] = new AnimalGapEntry { Tick = tick, Gap = gap };
-                return gap;
+                return GapOf(pawn);
             }
 
             BrainPawnState state = pawn.GetComp<CompBrainPawn>()?.State;
@@ -110,75 +71,6 @@ namespace SmarterCombatAI.Control
             if (pawn.RaceProps.Humanlike && !pawn.DevelopmentalStage.Adult())
             {
                 return "a pawn that is not an adult";
-            }
-
-            if (pawn.equipment != null)
-            {
-                foreach (ThingWithComps equipment in pawn.equipment.AllEquipmentListForReading)
-                {
-                    if (!Has(CoverageKind.Thing, equipment.def.defName))
-                    {
-                        return "equipment " + equipment.def.defName;
-                    }
-                }
-            }
-
-            if (pawn.apparel != null)
-            {
-                foreach (Apparel apparel in pawn.apparel.WornApparel)
-                {
-                    if (!Has(CoverageKind.Thing, apparel.def.defName))
-                    {
-                        return "apparel " + apparel.def.defName;
-                    }
-                }
-            }
-
-            if (pawn.inventory != null)
-            {
-                ThingOwner<Thing> carried = pawn.inventory.innerContainer;
-                for (int i = 0; i < carried.Count; i++)
-                {
-                    ThingDef def = carried[i].def;
-                    if ((def.IsWeapon || def.IsDrug || def.IsMedicine) && !Has(CoverageKind.Thing, def.defName))
-                    {
-                        return "carried " + def.defName;
-                    }
-                }
-            }
-
-            List<Hediff> hediffs = pawn.health?.hediffSet?.hediffs;
-            if (hediffs != null)
-            {
-                for (int i = 0; i < hediffs.Count; i++)
-                {
-                    if (!Has(CoverageKind.Hediff, hediffs[i].def.defName))
-                    {
-                        return "hediff " + hediffs[i].def.defName;
-                    }
-                }
-            }
-
-            if (pawn.abilities != null)
-            {
-                foreach (Ability ability in pawn.abilities.AllAbilitiesForReading)
-                {
-                    if (!Has(CoverageKind.Ability, ability.def.defName))
-                    {
-                        return "ability " + ability.def.defName;
-                    }
-                }
-            }
-
-            if (pawn.genes != null)
-            {
-                foreach (Gene gene in pawn.genes.GenesListForReading)
-                {
-                    if (!Has(CoverageKind.Gene, gene.def.defName))
-                    {
-                        return "gene " + gene.def.defName;
-                    }
-                }
             }
 
             return "";
@@ -225,13 +117,7 @@ namespace SmarterCombatAI.Control
                 n => Has(CoverageKind.Race, n));
             Section(text, "Manhunter / animal races", DefDatabase<ThingDef>.AllDefs.Where(d => d.race?.Animal == true).Select(d => d.defName),
                 n => Has(CoverageKind.ManhunterRace, n));
-            Section(text, "Weapons", DefDatabase<ThingDef>.AllDefs.Where(d => d.IsWeapon).Select(d => d.defName), n => Has(CoverageKind.Thing, n));
-            Section(text, "Apparel", DefDatabase<ThingDef>.AllDefs.Where(d => d.IsApparel).Select(d => d.defName), n => Has(CoverageKind.Thing, n));
-            Section(text, "Drugs and medicine", DefDatabase<ThingDef>.AllDefs.Where(d => d.IsDrug || d.IsMedicine).Select(d => d.defName),
-                n => Has(CoverageKind.Thing, n));
-            Section(text, "Abilities", DefDatabase<AbilityDef>.AllDefs.Select(d => d.defName), n => Has(CoverageKind.Ability, n));
-            Section(text, "Hediffs", DefDatabase<HediffDef>.AllDefs.Select(d => d.defName), n => Has(CoverageKind.Hediff, n));
-            Section(text, "Genes", DefDatabase<GeneDef>.AllDefs.Select(d => d.defName), n => Has(CoverageKind.Gene, n));
+            text.AppendLine("Gear, genes and health effects contribute through live stats. Unknown abilities are skipped.");
 
             Map map = Find.CurrentMap;
             if (map != null)

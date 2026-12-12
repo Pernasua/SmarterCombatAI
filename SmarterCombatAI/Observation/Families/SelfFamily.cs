@@ -150,7 +150,7 @@ namespace SmarterCombatAI.Observation.Families
             w.Ticks(ticksSinceRangedHarm, tick - pawn.mindState.lastRangedHarmTick);
             w.Flag(meleeLocked, pawn.Faction != Faction.OfPlayerSilentFail && pawn.Spawned && pawn.mindState.MeleeThreatStillThreat
                 && pawn.mindState.meleeThreat.Position.AdjacentTo8WayOrInside(pawn.Position));
-            w.Flag(drafted, pawn.Drafted || (ControlTable.SeatOf(pawn) == Seat.Colonist && BrainDirector.DrivesNow(pawn)));
+            w.Flag(drafted, pawn.Drafted || (pawn.Faction?.IsPlayer == true && BrainDirector.DrivesNow(pawn)));
             w.Flag(downed, pawn.Downed);
             w.Log1p(ticksPerMove, pawn.TicksPerMoveCardinal);
             w.Linear(bodySize, RaceObservationRules.BodySize(pawn.BodySize));

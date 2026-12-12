@@ -31,9 +31,8 @@ namespace SmarterCombatAI.Brain.Control
     }
 
     /// <summary>
-    /// The defs the simulator knows: the names in its data pack (built from the game's and the DLCs' XML) and embedded into the mod assembly. A pawn whose race,
-    /// gear, abilities, hediffs or genes name a def outside the list is outside what the brain
-    /// trained on and goes to the vanilla AI.
+    /// The simulator's training data and supported actions. The race and ability lists determine
+    /// which pawns and casts the model supports. Item names are training metadata only.
     /// </summary>
     /// <remarks>
     /// Text format: '#' comment lines, '@key value' metadata lines, '[races]', '[things]',
