@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using RimWorld;
 using SmarterCombatAI.Replay;
 using SmarterCombatAI.Brain.Control;
@@ -61,7 +62,9 @@ namespace SmarterCombatAI.Control
         private readonly BudgetMeter meter = new BudgetMeter();
         private IDecisionSource source;
         private string sourceStatus = "";
-        private int asyncGeneration;
+        // ModelHost and its worker slots survive a game change. Never reuse the last game's generation.
+        private static int lastAsyncGeneration;
+        private int asyncGeneration = Interlocked.Increment(ref lastAsyncGeneration);
 
         public BrainDirector(Game game)
         {
@@ -350,7 +353,7 @@ namespace SmarterCombatAI.Control
         /// <summary>Hands every driven pawn back to the vanilla AI.</summary>
         public void ReleaseAll(string reason)
         {
-            asyncGeneration++;
+            asyncGeneration = Interlocked.Increment(ref lastAsyncGeneration);
             for (int i = controlled.Count - 1; i >= 0; i--)
             {
                 Release(controlled[i], reason);

@@ -27,6 +27,16 @@
     </genSteps>
   </MapGeneratorDef>
 
+  <MapGeneratorDef MayRequire="Ludeon.RimWorld.Odyssey">
+    <defName>SCA_DemoOrbit</defName>
+    <renderWorld>true</renderWorld>
+    <disableMapClippers>true</disableMapClippers>
+    <defaultUnderGridTerrain>Space</defaultUnderGridTerrain>
+    <genSteps>
+      <li>SCA_DemoGround</li>
+    </genSteps>
+  </MapGeneratorDef>
+
   <GenStepDef>
     <defName>SCA_DemoGround</defName>
     <order>200</order>
@@ -122,7 +132,7 @@
     <teams>6 raiders vs 6 defenders | Rifles, shotgun, frag grenades, shield melee, and smokepop</teams>
   </SmarterCombatAI.Demos.DemoScene>
 
-  <!-- Named Base Raids: full bases, the same maps the simulator trains and evaluates on -->
+  <!-- Ground colonies -->
 
   <SmarterCombatAI.Demos.DemoScene>
     <defName>SCA_Base_HarrowRidgeColony</defName>
@@ -224,8 +234,6 @@
     <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
   </SmarterCombatAI.Demos.DemoScene>
 
-  <!-- The two large bases: the arena grows to hold them -->
-
   <SmarterCombatAI.Demos.DemoScene>
     <defName>SCA_Base_AmberfieldFreehold</defName>
     <label>Amberfield Freehold</label>
@@ -244,6 +252,315 @@
     <category>Blueprint</category>
     <blueprint>cinderpeak_works</blueprint>
     <teams>8 raiders vs 6 defenders | Gunners, breachers, and shield-bearers</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Blueprint_sunwheel_gardens</defName>
+    <label>Sunwheel Gardens</label>
+    <description>Four avenues cross a ring of canals. Cut through the open plaza or take cover in the greenhouse and clinic.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>sunwheel_gardens</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Blueprint_lantern_quay</defName>
+    <label>Lantern Quay</label>
+    <description>Three bridges lead to the island market. If a span falls, the southern sandbar still reaches the cargo sheds.</description>
+    <arena>Blueprint</arena>
+    <category>Blueprint</category>
+    <blueprint>lantern_quay</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Fortress_granite_keep_220</defName>
+    <label>Granite Keep</label>
+    <description>Quarry terraces lead past a pit lake to two entrances on a flooded stone court.</description>
+    <arena>Blueprint</arena>
+    <category>Fortress</category>
+    <blueprint>granite_keep_220</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Fortress_siege_camp_240</defName>
+    <label>Siege Camp</label>
+    <description>Three cool paths cross a lava field. A side entrance opens onto the volcanic courtyard.</description>
+    <arena>Blueprint</arena>
+    <category>Fortress</category>
+    <blueprint>siege_camp_240</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Fortress_watchtower_fortress_250</defName>
+    <label>Watchtower Fortress</label>
+    <description>Cross the delta on narrow bridges or ford the channels below the inner water gate.</description>
+    <arena>Blueprint</arena>
+    <category>Fortress</category>
+    <blueprint>watchtower_fortress_250</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Fortress_bastion_mortars_240</defName>
+    <label>Bastion Mortars</label>
+    <description>Ice and slate narrow the approach. Dry lanes skirt the frozen court below the mortar positions.</description>
+    <arena>Blueprint</arena>
+    <category>Fortress</category>
+    <blueprint>bastion_mortars_240</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Fortress_citadel_corner_250</defName>
+    <label>Citadel Corner</label>
+    <description>Forked roads cross an orchard. Two covered walks lead into the limestone citadel.</description>
+    <arena>Blueprint</arena>
+    <category>Fortress</category>
+    <blueprint>citadel_corner_250</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Fortress_outpost_bunker_200</defName>
+    <label>Outpost Bunker</label>
+    <description>Dunes and mesas shelter the approach to a well and a sandstone arcade.</description>
+    <arena>Blueprint</arena>
+    <category>Fortress</category>
+    <blueprint>outpost_bunker_200</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Fortress_redoubt_killbox_220</defName>
+    <label>Redoubt Killbox</label>
+    <description>Three road bridges and a ford lead to a straight gate between angled walls.</description>
+    <arena>Blueprint</arena>
+    <category>Fortress</category>
+    <blueprint>redoubt_killbox_220</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Fortress_siege_battery_220</defName>
+    <label>Siege Battery</label>
+    <description>A field battery looks across a muddy floodplain. Freight platforms break up the approach from the south.</description>
+    <arena>Blueprint</arena>
+    <category>Fortress</category>
+    <blueprint>siege_battery_220</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Armory_armory_keep_250</defName>
+    <label>Armory Keep</label>
+    <description>Tidal creeks run between salt pans. Three gates protect a storehouse with stocked outfit stands.</description>
+    <arena>Blueprint</arena>
+    <category>Armory</category>
+    <blueprint>armory_keep_250</blueprint>
+    <teams>8 raiders vs 6 defenders | Armor and weapons on site</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Armory_armory_keep_ce_250</defName>
+    <label>Armory Keep (CE)</label>
+    <description>Cross the salt flats to reach a three-gate storehouse stocked for Combat Extended.</description>
+    <arena>Blueprint</arena>
+    <category>Armory</category>
+    <blueprint>armory_keep_ce_250</blueprint>
+    <teams>8 raiders vs 6 defenders | Combat Extended</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+    <requiresCE>true</requiresCE>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Armory_citadel_armory_250</defName>
+    <label>Citadel Armory</label>
+    <description>Follow the orchard roads to a fortified courtyard with stocked outfit stands.</description>
+    <arena>Blueprint</arena>
+    <category>Armory</category>
+    <blueprint>citadel_armory_250</blueprint>
+    <teams>8 raiders vs 6 defenders | Armor and weapons on site</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Armory_citadel_armory_ce_250</defName>
+    <label>Citadel Armory (CE)</label>
+    <description>The orchard citadel holds equipment and armor for Combat Extended.</description>
+    <arena>Blueprint</arena>
+    <category>Armory</category>
+    <blueprint>citadel_armory_ce_250</blueprint>
+    <teams>8 raiders vs 6 defenders | Combat Extended</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+    <requiresCE>true</requiresCE>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Orbital_halcyon_ring</defName>
+    <label>Halcyon Ring</label>
+    <description>Board the station at its rim. Circle the wheel or cross its spokes to reach the hub.</description>
+    <arena>Blueprint</arena>
+    <category>Orbital</category>
+    <blueprint>halcyon_ring</blueprint>
+    <teams>8 raiders vs 6 defenders | Vacsuits on both sides</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Orbital_kepler_drydock</defName>
+    <label>Kepler Drydock</label>
+    <description>Exposed gantries link a half-plated hull, a bare keel and the shipyard's gun platform.</description>
+    <arena>Blueprint</arena>
+    <category>Orbital</category>
+    <blueprint>kepler_drydock</blueprint>
+    <teams>8 raiders vs 6 defenders | Vacsuits on both sides</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Orbital_vesper_hangar</defName>
+    <label>Vesper Hangar</label>
+    <description>Boarders enter an open hangar. Vac barriers line the bay, with hatches at the mouth and far corner.</description>
+    <arena>Blueprint</arena>
+    <category>Orbital</category>
+    <blueprint>vesper_hangar</blueprint>
+    <teams>8 raiders vs 6 defenders | Vacsuits on both sides</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Orbital_meridian_port</defName>
+    <label>Meridian Port</label>
+    <description>Leave the docked raider ship through customs or take a gangway to the cargo pier.</description>
+    <arena>Blueprint</arena>
+    <category>Orbital</category>
+    <blueprint>meridian_port</blueprint>
+    <teams>8 raiders vs 6 defenders | Vacsuits on both sides</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Orbital_tessaly_drift</defName>
+    <label>Tessaly Drift</label>
+    <description>A narrow tube links the freighter to a habitat block. Reach the hold by the barrier or the stern door.</description>
+    <arena>Blueprint</arena>
+    <category>Orbital</category>
+    <blueprint>tessaly_drift</blueprint>
+    <teams>8 raiders vs 6 defenders | Vacsuits on both sides</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Orbital_ninefold_lattice</defName>
+    <label>Ninefold Lattice</label>
+    <description>Nine pods hang in a grid. Loop through the north or south tubes, or cut through the reactor wing.</description>
+    <arena>Blueprint</arena>
+    <category>Orbital</category>
+    <blueprint>ninefold_lattice</blueprint>
+    <teams>8 raiders vs 6 defenders | Vacsuits on both sides</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Orbital_waystation_1107</defName>
+    <label>Waystation 1107</label>
+    <description>Approach from the east across exposed decking and push into the pressurized station.</description>
+    <arena>Blueprint</arena>
+    <category>Orbital</category>
+    <blueprint>waystation_1107</blueprint>
+    <teams>8 raiders vs 6 defenders | Vacsuits on both sides</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Orbital_waystation_2311</defName>
+    <label>Waystation 2311</label>
+    <description>A second waystation with a different docking route, power grid and interior.</description>
+    <arena>Blueprint</arena>
+    <category>Orbital</category>
+    <blueprint>waystation_2311</blueprint>
+    <teams>8 raiders vs 6 defenders | Vacsuits on both sides</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Orbital_orbital_breach</defName>
+    <label>Orbital Breach</label>
+    <description>Board a compact life-support station across an exposed deck.</description>
+    <arena>Blueprint</arena>
+    <category>Orbital</category>
+    <blueprint>orbital_breach</blueprint>
+    <teams>8 raiders vs 6 defenders | Vacsuits on both sides</teams>
+    <requiresOdyssey>true</requiresOdyssey>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Outpost_mortar_battery_outpost</defName>
+    <label>Mortar Battery Outpost</label>
+    <description>Close on a defended mortar battery from the east.</description>
+    <arena>Blueprint</arena>
+    <category>Outpost</category>
+    <blueprint>mortar_battery_outpost</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Outpost_ce_manned_battery</defName>
+    <label>Manned Battery (CE)</label>
+    <description>A small emplacement with an embrasure, a crewed gun and a mortar.</description>
+    <arena>Blueprint</arena>
+    <category>Outpost</category>
+    <blueprint>ce_manned_battery</blueprint>
+    <teams>8 raiders vs 6 defenders | Combat Extended</teams>
+    <requiresCE>true</requiresCE>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Outpost_sample_base</defName>
+    <label>Sample Base</label>
+    <description>A short assault on a compact base from the west or north.</description>
+    <arena>Blueprint</arena>
+    <category>Outpost</category>
+    <blueprint>sample_base</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_Outpost_imported_prefab_base</defName>
+    <label>Prefab Outpost</label>
+    <description>A compact prefab outpost. The raiders arrive from the west.</description>
+    <arena>Blueprint</arena>
+    <category>Outpost</category>
+    <blueprint>imported_prefab_base</blueprint>
+    <teams>8 raiders vs 6 defenders</teams>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_CEExposedPowerGrid</defName>
+    <label>Power Grid (CE, Exposed)</label>
+    <description>Exposed wiring supplies the two killbox turrets in this Combat Extended drill.</description>
+    <arena>PowerGrid</arena>
+    <category>PowerGrid</category>
+    <blueprint>ce_raid_power_grid_killbox</blueprint>
+    <teams>6 raiders vs 6 defenders | Combat Extended</teams>
+    <requiresCE>true</requiresCE>
+  </SmarterCombatAI.Demos.DemoScene>
+
+  <SmarterCombatAI.Demos.DemoScene>
+    <defName>SCA_CEHiddenPowerGrid</defName>
+    <label>Power Grid (CE, Hidden)</label>
+    <description>Buried conduits supply the killbox turrets in this Combat Extended drill.</description>
+    <arena>PowerGrid</arena>
+    <category>PowerGrid</category>
+    <blueprint>ce_raid_power_grid_killbox_hidden</blueprint>
+    <teams>6 raiders vs 6 defenders | Combat Extended</teams>
+    <requiresCE>true</requiresCE>
   </SmarterCombatAI.Demos.DemoScene>
 
   <!-- Official Odyssey Prefab Demo Scenes (spawned directly from RimWorld's active PrefabDefs) -->

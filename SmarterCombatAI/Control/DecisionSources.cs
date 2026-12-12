@@ -322,6 +322,9 @@ namespace SmarterCombatAI.Control
 
                 try
                 {
+                    if (slot.Generation != generation)
+                        continue;
+
                     if (error != null)
                     {
                         Failure = "The brain stopped after a model decision failed: " + error.Message;
@@ -332,7 +335,7 @@ namespace SmarterCombatAI.Control
                             BrainTrace.Simple(TraceKind.Error, state.Pawn, "decide", note: error.Message);
                         }
                     }
-                    else if (Failure == null && state != null && slot.Generation == generation && canDecide(state))
+                    else if (Failure == null && state != null && canDecide(state))
                     {
                         Rand.PushState(Gen.HashCombineInt(slot.SubmittedTick, state.Pawn.thingIDNumber));
                         PolicyAction noisy;

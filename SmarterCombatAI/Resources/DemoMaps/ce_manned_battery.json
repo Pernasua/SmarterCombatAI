@@ -1,0 +1,42 @@
+{
+  "format": "rwsim-map-1",
+  "name": "ce_manned_battery",
+  "source": "Authored rwsim emplacement defense",
+  "width": 72,
+  "height": 42,
+  "default_terrain": "Soil",
+  "things": [
+    {"def": "Turret_Mortar", "stuff": "Steel", "x": 14, "z": 20, "faction": "defender", "ammo_ratio": 1},
+    {"def": "Shell_HighExplosive", "x": 12, "z": 19, "faction": "neutral"},
+    {"def": "Shell_HighExplosive", "x": 12, "z": 20, "faction": "neutral"},
+    {"def": "Shell_HighExplosive", "x": 12, "z": 21, "faction": "neutral"},
+    {"def": "Turret_M240B", "x": 27, "z": 22, "faction": "defender", "ammo_ratio": 0.20},
+    {"def": "Ammo_762x51mmNATO_FMJ", "x": 25, "z": 22, "faction": "neutral"},
+    {"def": "CE_Embrasure", "stuff": "BlocksGranite", "x": 29, "z": 22, "faction": "defender"},
+    {"def": "CE_Embrasure", "stuff": "BlocksGranite", "x": 29, "z": 23, "faction": "defender"},
+    {"def": "Sandbags", "stuff": "Cloth", "x": 30, "z": 14, "faction": "defender"},
+    {"def": "Sandbags", "stuff": "Cloth", "x": 30, "z": 15, "faction": "defender"},
+    {"def": "Sandbags", "stuff": "Cloth", "x": 31, "z": 30, "faction": "defender"},
+    {"def": "Sandbags", "stuff": "Cloth", "x": 31, "z": 31, "faction": "defender"},
+    {"def": "ChunkGranite", "x": 42, "z": 17, "faction": "neutral"},
+    {"def": "ChunkGranite", "x": 42, "z": 19, "faction": "neutral"},
+    {"def": "ChunkGranite", "x": 44, "z": 29, "faction": "neutral"},
+    {"def": "ChunkGranite", "x": 52, "z": 12, "faction": "neutral"},
+    {"def": "ChunkGranite", "x": 53, "z": 27, "faction": "neutral"},
+    {"def": "ChunkGranite", "x": 57, "z": 24, "faction": "neutral"}
+  ],
+  "zones": {
+    "defender_cells": [
+      {"x": 28, "z": 14},
+      {"x": 28, "z": 20},
+      {"x": 29, "z": 30},
+      {"x": 25, "z": 21},
+      {"x": 15, "z": 19},
+      {"x": 16, "z": 18},
+      {"x": 26, "z": 27},
+      {"x": 27, "z": 28}
+    ],
+    "attacker_edges": ["east"],
+    "colony_center": {"x": 23, "z": 21}
+  }
+}

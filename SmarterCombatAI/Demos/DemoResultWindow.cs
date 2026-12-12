@@ -148,7 +148,7 @@ namespace SmarterCombatAI.Demos
             {
                 BrainSettings settings = SmarterCombatAIMod.Settings;
                 DemoPreferences saved = settings.Demo;
-                saved.Remember(saved.Options with { Seed = options.Seed }, report.Scene.defName, saved.CategoryFilter);
+                saved.Remember(saved.Options with { Seed = options.Seed }, report.Scene.defName);
                 settings.Write();
                 Close();
             }

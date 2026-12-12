@@ -1,0 +1,2873 @@
+{
+  "format": "rwsim-map-1",
+  "name": "mortar_battery_outpost",
+  "source": "Authored rwsim mortar-battery raid outpost",
+  "width": 72,
+  "height": 42,
+  "default_terrain": "Soil",
+  "terrain": [
+    {
+      "x": 8,
+      "z": 12,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 12,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 12,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 12,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 12,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 12,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 12,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 12,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 12,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 12,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 12,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 12,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 12,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 12,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 12,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 12,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 12,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 12,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 12,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 13,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 13,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 13,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 13,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 13,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 13,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 13,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 13,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 13,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 13,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 13,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 13,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 13,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 13,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 13,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 13,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 13,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 13,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 13,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 14,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 14,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 14,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 14,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 14,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 14,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 14,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 14,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 14,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 14,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 14,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 14,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 14,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 14,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 14,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 14,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 14,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 14,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 14,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 15,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 15,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 15,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 15,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 15,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 15,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 15,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 15,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 15,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 15,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 15,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 15,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 15,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 15,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 15,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 15,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 15,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 15,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 15,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 16,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 16,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 16,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 16,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 16,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 16,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 16,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 16,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 16,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 16,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 16,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 16,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 16,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 16,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 16,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 16,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 16,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 16,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 16,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 17,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 17,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 17,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 17,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 17,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 17,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 17,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 17,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 17,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 17,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 17,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 17,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 17,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 17,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 17,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 17,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 17,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 17,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 17,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 18,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 18,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 18,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 18,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 18,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 18,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 18,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 18,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 18,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 18,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 18,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 18,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 18,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 18,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 18,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 18,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 18,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 18,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 18,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 19,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 19,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 19,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 19,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 19,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 19,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 19,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 19,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 19,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 19,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 19,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 19,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 19,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 19,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 19,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 19,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 19,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 19,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 19,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 20,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 20,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 20,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 20,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 20,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 20,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 20,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 20,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 20,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 20,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 20,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 20,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 20,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 20,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 20,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 20,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 20,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 20,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 20,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 21,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 21,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 21,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 21,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 21,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 21,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 21,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 21,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 21,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 21,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 21,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 21,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 21,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 21,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 21,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 21,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 21,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 21,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 21,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 22,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 22,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 22,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 22,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 22,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 22,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 22,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 22,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 22,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 22,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 22,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 22,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 22,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 22,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 22,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 22,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 22,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 22,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 22,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 23,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 23,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 23,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 23,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 23,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 23,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 23,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 23,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 23,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 23,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 23,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 23,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 23,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 23,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 23,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 23,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 23,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 23,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 23,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 24,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 24,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 24,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 24,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 24,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 24,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 24,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 24,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 24,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 24,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 24,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 24,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 24,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 24,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 24,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 24,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 24,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 24,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 24,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 25,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 25,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 25,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 25,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 25,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 25,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 25,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 25,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 25,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 25,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 25,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 25,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 25,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 25,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 25,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 25,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 25,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 25,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 25,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 26,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 26,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 26,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 26,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 26,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 26,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 26,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 26,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 26,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 26,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 26,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 26,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 26,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 26,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 26,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 26,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 26,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 26,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 26,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 27,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 27,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 27,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 27,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 27,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 27,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 27,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 27,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 27,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 27,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 27,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 27,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 27,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 27,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 27,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 27,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 27,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 27,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 27,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 28,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 28,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 28,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 28,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 28,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 28,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 28,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 28,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 28,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 28,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 28,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 28,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 28,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 28,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 28,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 28,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 28,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 28,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 28,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 8,
+      "z": 29,
+      "def": "Concrete"
+    },
+    {
+      "x": 9,
+      "z": 29,
+      "def": "Concrete"
+    },
+    {
+      "x": 10,
+      "z": 29,
+      "def": "Concrete"
+    },
+    {
+      "x": 11,
+      "z": 29,
+      "def": "Concrete"
+    },
+    {
+      "x": 12,
+      "z": 29,
+      "def": "Concrete"
+    },
+    {
+      "x": 13,
+      "z": 29,
+      "def": "Concrete"
+    },
+    {
+      "x": 14,
+      "z": 29,
+      "def": "Concrete"
+    },
+    {
+      "x": 15,
+      "z": 29,
+      "def": "Concrete"
+    },
+    {
+      "x": 16,
+      "z": 29,
+      "def": "Concrete"
+    },
+    {
+      "x": 18,
+      "z": 29,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 19,
+      "z": 29,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 20,
+      "z": 29,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 21,
+      "z": 29,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 22,
+      "z": 29,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 23,
+      "z": 29,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 24,
+      "z": 29,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 25,
+      "z": 29,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 26,
+      "z": 29,
+      "def": "WoodPlankFloor"
+    },
+    {
+      "x": 27,
+      "z": 29,
+      "def": "WoodPlankFloor"
+    }
+  ],
+  "roofs": [
+    {
+      "x": 18,
+      "z": 12,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 19,
+      "z": 12,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 20,
+      "z": 12,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 21,
+      "z": 12,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 18,
+      "z": 13,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 19,
+      "z": 13,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 20,
+      "z": 13,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 21,
+      "z": 13,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 18,
+      "z": 14,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 19,
+      "z": 14,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 20,
+      "z": 14,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 21,
+      "z": 14,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 18,
+      "z": 15,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 19,
+      "z": 15,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 20,
+      "z": 15,
+      "def": "RoofConstructed"
+    },
+    {
+      "x": 21,
+      "z": 15,
+      "def": "RoofConstructed"
+    }
+  ],
+  "things": [
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 12,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 13,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 14,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 15,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 16,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 17,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 18,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 19,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 20,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 21,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 22,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 23,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 24,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 25,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 26,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 27,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 28,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 29,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 7,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 8,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 9,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 10,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 11,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 12,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 13,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 14,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 15,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 16,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 18,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 19,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 20,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 21,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Door",
+      "x": 22,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "Steel"
+    },
+    {
+      "def": "Wall",
+      "x": 23,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 24,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 25,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 26,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 27,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 11,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 8,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 9,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 10,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 11,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 12,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 13,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 14,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 15,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 16,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 18,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 19,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 20,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 21,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Door",
+      "x": 22,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "Steel"
+    },
+    {
+      "def": "Wall",
+      "x": 23,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 24,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 25,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 26,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 27,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 30,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 12,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 13,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 14,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 15,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 16,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 17,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 24,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 25,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 26,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 27,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 28,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 28,
+      "z": 29,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 12,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 13,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 14,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 15,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 16,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Door",
+      "x": 17,
+      "z": 17,
+      "faction": "defender",
+      "stuff": "Steel"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 18,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 19,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 20,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 21,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 22,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 23,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Door",
+      "x": 17,
+      "z": 24,
+      "faction": "defender",
+      "stuff": "Steel"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 25,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 26,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 27,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 28,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 17,
+      "z": 29,
+      "faction": "defender",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Sandbags",
+      "x": 25,
+      "z": 16,
+      "faction": "defender",
+      "stuff": "Cloth"
+    },
+    {
+      "def": "Sandbags",
+      "x": 25,
+      "z": 17,
+      "faction": "defender",
+      "stuff": "Cloth"
+    },
+    {
+      "def": "Sandbags",
+      "x": 25,
+      "z": 18,
+      "faction": "defender",
+      "stuff": "Cloth"
+    },
+    {
+      "def": "Sandbags",
+      "x": 25,
+      "z": 19,
+      "faction": "defender",
+      "stuff": "Cloth"
+    },
+    {
+      "def": "Sandbags",
+      "x": 25,
+      "z": 21,
+      "faction": "defender",
+      "stuff": "Cloth"
+    },
+    {
+      "def": "Sandbags",
+      "x": 25,
+      "z": 22,
+      "faction": "defender",
+      "stuff": "Cloth"
+    },
+    {
+      "def": "Sandbags",
+      "x": 25,
+      "z": 23,
+      "faction": "defender",
+      "stuff": "Cloth"
+    },
+    {
+      "def": "Sandbags",
+      "x": 25,
+      "z": 24,
+      "faction": "defender",
+      "stuff": "Cloth"
+    },
+    {
+      "def": "Sandbags",
+      "x": 25,
+      "z": 25,
+      "faction": "defender",
+      "stuff": "Cloth"
+    },
+    {
+      "def": "Turret_Mortar",
+      "x": 12,
+      "z": 17,
+      "faction": "defender",
+      "stuff": "Steel",
+      "fuel_ratio": 1,
+      "value_tag": "high_value"
+    },
+    {
+      "def": "Turret_Mortar",
+      "x": 12,
+      "z": 24,
+      "faction": "defender",
+      "stuff": "Steel",
+      "fuel_ratio": 1,
+      "value_tag": "high_value"
+    },
+    {
+      "def": "Shell_HighExplosive",
+      "x": 10,
+      "z": 15,
+      "faction": "neutral"
+    },
+    {
+      "def": "Shell_HighExplosive",
+      "x": 10,
+      "z": 18,
+      "faction": "neutral"
+    },
+    {
+      "def": "Shell_HighExplosive",
+      "x": 14,
+      "z": 15,
+      "faction": "neutral"
+    },
+    {
+      "def": "Shell_HighExplosive",
+      "x": 15,
+      "z": 18,
+      "faction": "neutral"
+    },
+    {
+      "def": "Shell_HighExplosive",
+      "x": 10,
+      "z": 22,
+      "faction": "neutral"
+    },
+    {
+      "def": "Shell_HighExplosive",
+      "x": 10,
+      "z": 26,
+      "faction": "neutral"
+    },
+    {
+      "def": "Shell_HighExplosive",
+      "x": 14,
+      "z": 22,
+      "faction": "neutral"
+    },
+    {
+      "def": "Shell_HighExplosive",
+      "x": 15,
+      "z": 26,
+      "faction": "neutral"
+    },
+    {
+      "def": "WoodFiredGenerator",
+      "x": 19,
+      "z": 13,
+      "faction": "defender",
+      "power_on": true,
+      "fuel_ratio": 1,
+      "value_tag": "high_value"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 21,
+      "z": 13,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 22,
+      "z": 13,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 23,
+      "z": 13,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 24,
+      "z": 13,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 25,
+      "z": 13,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 26,
+      "z": 13,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 26,
+      "z": 14,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 26,
+      "z": 15,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 26,
+      "z": 16,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 26,
+      "z": 17,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 26,
+      "z": 18,
+      "faction": "defender"
+    },
+    {
+      "def": "PowerConduit",
+      "x": 26,
+      "z": 19,
+      "faction": "defender"
+    },
+    {
+      "def": "Turret_MiniTurret",
+      "x": 26,
+      "z": 20,
+      "faction": "defender",
+      "stuff": "Steel",
+      "power_on": true,
+      "fuel_ratio": 1
+    },
+    {
+      "def": "Wall",
+      "x": 36,
+      "z": 15,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 36,
+      "z": 16,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 36,
+      "z": 25,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 36,
+      "z": 26,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 44,
+      "z": 19,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 44,
+      "z": 20,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 44,
+      "z": 21,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 52,
+      "z": 13,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 52,
+      "z": 14,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 52,
+      "z": 27,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "Wall",
+      "x": 52,
+      "z": 28,
+      "faction": "neutral",
+      "stuff": "BlocksGranite"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 33,
+      "z": 12,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 34,
+      "z": 21,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 33,
+      "z": 29,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 40,
+      "z": 11,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 41,
+      "z": 23,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 40,
+      "z": 31,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 48,
+      "z": 16,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 48,
+      "z": 25,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 50,
+      "z": 20,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 56,
+      "z": 18,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 56,
+      "z": 23,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 60,
+      "z": 15,
+      "faction": "neutral"
+    },
+    {
+      "def": "ChunkGranite",
+      "x": 60,
+      "z": 26,
+      "faction": "neutral"
+    }
+  ],
+  "zones": {
+    "defender_cells": [
+      {
+        "x": 23,
+        "z": 17
+      },
+      {
+        "x": 23,
+        "z": 19
+      },
+      {
+        "x": 23,
+        "z": 21
+      },
+      {
+        "x": 23,
+        "z": 23
+      },
+      {
+        "x": 14,
+        "z": 17
+      },
+      {
+        "x": 14,
+        "z": 24
+      },
+      {
+        "x": 21,
+        "z": 18
+      },
+      {
+        "x": 21,
+        "z": 22
+      },
+      {
+        "x": 19,
+        "z": 20
+      },
+      {
+        "x": 15,
+        "z": 20
+      }
+    ],
+    "attacker_edges": [
+      "east"
+    ],
+    "colony_center": {
+      "x": 19,
+      "z": 20
+    }
+  }
+}

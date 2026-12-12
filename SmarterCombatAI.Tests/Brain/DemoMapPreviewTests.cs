@@ -63,9 +63,18 @@ namespace SmarterCombatAI.Tests.Brain
                 DemoMapBlueprint blueprint = DemoMapBlueprint.LoadEmbedded(name);
                 PreviewCell[] cells = DemoMapPreview.Cells(blueprint);
                 Assert.Equal(blueprint.Width * blueprint.Height, cells.Length);
-                Assert.Contains(PreviewCell.Wall, cells);
+                if (name == "ce_manned_battery")
+                    Assert.Contains(PreviewCell.Turret, cells);
+                else
+                    Assert.Contains(PreviewCell.Wall, cells);
 
-                Assert.NotEmpty(blueprint.AttackerEdges);
+                if (name == "imported_prefab_base")
+                {
+                    Assert.Empty(blueprint.AttackerEdges);
+                    Assert.Equal(-2, blueprint.AttackerStart("west", 0, 8).X);
+                }
+                else
+                    Assert.NotEmpty(blueprint.AttackerEdges);
                 foreach (string edge in blueprint.AttackerEdges)
                 {
                     for (int i = 0; i < 8; i++)

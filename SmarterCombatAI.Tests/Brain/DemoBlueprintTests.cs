@@ -13,19 +13,48 @@ namespace SmarterCombatAI.Tests.Brain
         private static readonly string[] ExpectedBlueprints =
         {
             "amberfield_freehold",
+            "armory_keep_250",
+            "armory_keep_ce_250",
+            "bastion_mortars_240",
             "blackreach_depot",
+            "ce_manned_battery",
+            "ce_raid_power_grid_killbox",
+            "ce_raid_power_grid_killbox_hidden",
             "cinderpeak_works",
+            "citadel_armory_250",
+            "citadel_armory_ce_250",
+            "citadel_corner_250",
             "firebase_kestrel",
+            "granite_keep_220",
             "greywatch_prison",
+            "halcyon_ring",
             "harrow_ridge_colony",
             "heronmere_citadel",
+            "imported_prefab_base",
             "ironvein_hold",
+            "kepler_drydock",
             "kingsrest_abbey",
+            "lantern_quay",
+            "meridian_port",
+            "mortar_battery_outpost",
+            "ninefold_lattice",
+            "orbital_breach",
+            "outpost_bunker_200",
             "raid_power_grid_killbox",
             "raid_power_grid_killbox_hidden",
+            "redoubt_killbox_220",
             "saltmarsh_crossing",
+            "sample_base",
+            "siege_battery_220",
+            "siege_camp_240",
             "stonefall_quarry",
             "sunspire_caravanserai",
+            "sunwheel_gardens",
+            "tessaly_drift",
+            "vesper_hangar",
+            "watchtower_fortress_250",
+            "waystation_1107",
+            "waystation_2311",
         };
 
         private static readonly string[] Bases =
@@ -55,7 +84,7 @@ namespace SmarterCombatAI.Tests.Brain
         };
 
         [Fact]
-        public void EmbeddedBlueprintsIncludeAllPowerGridAndNamedBases()
+        public void EmbeddedBlueprintsIncludeEveryCollectionAndIndependentScenario()
         {
             IReadOnlyList<string> embedded = DemoMapBlueprint.ListEmbeddedNames();
 
@@ -77,8 +106,8 @@ namespace SmarterCombatAI.Tests.Brain
                 DemoMapBlueprint bp = DemoMapBlueprint.LoadEmbedded(name);
 
                 Assert.False(string.IsNullOrWhiteSpace(bp.Name));
-                Assert.InRange(bp.Width, 10, 120);
-                Assert.InRange(bp.Height, 10, 120);
+                Assert.InRange(bp.Width, 10, 250);
+                Assert.InRange(bp.Height, 10, 250);
                 Assert.True(bp.ArenaSize >= Math.Max(bp.Width, bp.Height) + 2 * DemoMapBlueprint.ArenaMargin);
                 Assert.False(string.IsNullOrWhiteSpace(bp.DefaultTerrain));
                 Assert.NotEmpty(bp.Things);
@@ -210,6 +239,7 @@ namespace SmarterCombatAI.Tests.Brain
             Assert.Equal(128, DemoMapBlueprint.LoadEmbedded("harrow_ridge_colony").ArenaSize);
             Assert.Equal(128, DemoMapBlueprint.LoadEmbedded("amberfield_freehold").ArenaSize);
             Assert.Equal(124, DemoMapBlueprint.LoadEmbedded("cinderpeak_works").ArenaSize);
+            Assert.Equal(258, DemoMapBlueprint.LoadEmbedded("watchtower_fortress_250").ArenaSize);
         }
 
         [Fact]
@@ -219,7 +249,7 @@ namespace SmarterCombatAI.Tests.Brain
             XDocument doc = XDocument.Load(xmlPath);
             List<XElement> scenes = doc.Root!.Elements("SmarterCombatAI.Demos.DemoScene").ToList();
 
-            Assert.Equal(27, scenes.Count);
+            Assert.Equal(ExpectedBlueprints.Length + 13, scenes.Count);
 
             var defNames = new HashSet<string>(StringComparer.Ordinal);
             var labels = new HashSet<string>(StringComparer.Ordinal);
@@ -228,7 +258,7 @@ namespace SmarterCombatAI.Tests.Brain
             int coreCount = 0;
             int manhunterCount = 0;
             int powerCount = 0;
-            int blueprintCount = 0;
+            var categories = new Dictionary<string, int>();
             int odysseyCount = 0;
 
             foreach (XElement scene in scenes)
@@ -250,6 +280,12 @@ namespace SmarterCombatAI.Tests.Brain
                 Assert.True(defNames.Add(defName!), "Duplicate demo defName: " + defName);
                 Assert.True(labels.Add(label!), "Duplicate demo label: " + label);
 
+                if (blueprint != null)
+                {
+                    bool ceOnly = blueprint.StartsWith("ce_", StringComparison.Ordinal)
+                        || blueprint.Contains("_ce_", StringComparison.Ordinal);
+                    Assert.Equal(ceOnly, (bool?)scene.Element("requiresCE") ?? false);
+                }
                 switch (category)
                 {
                     case "Core":
@@ -272,7 +308,13 @@ namespace SmarterCombatAI.Tests.Brain
                         Assert.True(referencedBlueprints.Add(blueprint!), "Duplicate blueprint scene: " + blueprint);
                         break;
                     case "Blueprint":
-                        blueprintCount++;
+                    case "Fortress":
+                    case "Armory":
+                    case "Orbital":
+                    case "Outpost":
+                        categories[category] = categories.GetValueOrDefault(category) + 1;
+                        if (category is "Orbital" or "Armory" || blueprint == "siege_camp_240")
+                            Assert.Equal("true", requiresOdyssey);
                         Assert.Equal("Blueprint", arena);
                         Assert.Null(prefab);
                         Assert.True(DemoMapBlueprint.HasEmbedded(blueprint), "Missing Blueprint scene map: " + blueprint);
@@ -294,8 +336,12 @@ namespace SmarterCombatAI.Tests.Brain
 
             Assert.Equal(7, coreCount);
             Assert.Equal(3, manhunterCount);
-            Assert.Equal(2, powerCount);
-            Assert.Equal(12, blueprintCount);
+            Assert.Equal(4, powerCount);
+            Assert.Equal(14, categories["Blueprint"]);
+            Assert.Equal(8, categories["Fortress"]);
+            Assert.Equal(4, categories["Armory"]);
+            Assert.Equal(9, categories["Orbital"]);
+            Assert.Equal(4, categories["Outpost"]);
             Assert.Equal(3, odysseyCount);
             Assert.Equal(DemoMapBlueprint.ListEmbeddedNames(), referencedBlueprints.OrderBy(x => x, StringComparer.Ordinal).ToList());
         }

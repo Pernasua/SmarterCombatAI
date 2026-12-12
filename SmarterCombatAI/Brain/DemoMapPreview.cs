@@ -1,27 +1,30 @@
+using System;
+
 namespace SmarterCombatAI.Brain
 {
-    /// <summary>
-    /// What a cell is in the launcher's map preview. Ground kinds come first; the built and grown kinds follow in the
-    /// order they win a cell, so a wall over a conduit reads as a wall.
-    /// </summary>
+    /// <summary>Ground comes first. The later kinds win a shared cell, so a wall hides its conduit.</summary>
     internal enum PreviewCell : byte
     {
         Soil, Sand, RichSoil, Gravel, Floor, WoodFloor, LightFloor, ShallowWater, DeepWater,
+        Grass, Marsh, Dirt, Ice, Basalt, Lava, Space, Deck, Bridge, Gold, Slate,
         Conduit, Crop, Tree, Cover, Trap, Turret, Door, Rock, Wall,
     }
 
-    /// <summary>Reduces a blueprint to one kind per cell, for a picture small enough to sit beside the scene's description.</summary>
     internal static class DemoMapPreview
     {
-        /// <summary>One kind per cell, row by row from the south-west corner: the cell (x, z) is at z * Width + x.</summary>
+        /// <summary>One kind per cell, row by row from the south-west corner.</summary>
         internal static PreviewCell[] Cells(DemoMapBlueprint blueprint)
         {
             var cells = new PreviewCell[blueprint.Width * blueprint.Height];
-            PreviewCell ground = Ground(blueprint.DefaultTerrain);
-            for (int i = 0; i < cells.Length; i++)
-                cells[i] = ground;
+            Array.Fill(cells, Ground(blueprint.DefaultTerrain));
+            foreach (BlueprintCellDef foundation in blueprint.Foundations)
+                if (foundation.DefName == "Substructure")
+                    cells[foundation.Z * blueprint.Width + foundation.X] = PreviewCell.Deck;
             foreach (BlueprintCellDef terrain in blueprint.Terrain)
                 cells[terrain.Z * blueprint.Width + terrain.X] = Ground(terrain.DefName);
+            foreach (BlueprintCellDef foundation in blueprint.Foundations)
+                if (foundation.DefName == "Bridge")
+                    cells[foundation.Z * blueprint.Width + foundation.X] = PreviewCell.Bridge;
             foreach (BlueprintThing thing in blueprint.Things)
             {
                 PreviewCell? kind = Built(thing.DefName);
@@ -32,51 +35,43 @@ namespace SmarterCombatAI.Brain
             return cells;
         }
 
-        internal static PreviewCell Ground(string terrain)
+        internal static PreviewCell Ground(string terrain) => terrain switch
         {
-            switch (terrain)
-            {
-                case "Soil": return PreviewCell.Soil;
-                case "Sand": return PreviewCell.Sand;
-                case "SoilRich": return PreviewCell.RichSoil;
-                case "Gravel": return PreviewCell.Gravel;
-                case "WaterShallow": return PreviewCell.ShallowWater;
-                case "WaterDeep": return PreviewCell.DeepWater;
-                case "WoodPlankFloor": return PreviewCell.WoodFloor;
-                case "SterileTile":
-                case "MetalTile": return PreviewCell.LightFloor;
-                default: return PreviewCell.Floor;
-            }
-        }
+            "Soil" => PreviewCell.Soil,
+            "Sand" or "SoftSand" or "DryLakeBed" => PreviewCell.Sand,
+            "SoilRich" => PreviewCell.RichSoil,
+            "Gravel" => PreviewCell.Gravel,
+            "WaterShallow" => PreviewCell.ShallowWater,
+            "WaterDeep" => PreviewCell.DeepWater,
+            "WoodPlankFloor" => PreviewCell.WoodFloor,
+            "SterileTile" or "MetalTile" or "SilverTile" or "FineTileMarble" or "TileMarble" => PreviewCell.LightFloor,
+            "GrasslandSoil" or "MossyTerrain" => PreviewCell.Grass,
+            "MarshyTerrain" or "Mud" => PreviewCell.Marsh,
+            "PackedDirt" or "Riverbank" => PreviewCell.Dirt,
+            "Ice" => PreviewCell.Ice,
+            "VolcanicRock" or "VolcanicRock_Smooth" => PreviewCell.Basalt,
+            "LavaDeep" => PreviewCell.Lava,
+            "Space" => PreviewCell.Space,
+            "Substructure" => PreviewCell.Deck,
+            "Bridge" => PreviewCell.Bridge,
+            "GoldTile" => PreviewCell.Gold,
+            "TileSlate" or "FlagstoneSlate" or "FineTileSlate" => PreviewCell.Slate,
+            _ => PreviewCell.Floor,
+        };
 
-        /// <summary>The kind a thing gives its cell, or null for furniture, items and wiring inside the walls.</summary>
-        internal static PreviewCell? Built(string thing)
+        internal static PreviewCell? Built(string thing) => thing switch
         {
-            switch (thing)
-            {
-                case "Wall": return PreviewCell.Wall;
-                case "Door":
-                case "Autodoor": return PreviewCell.Door;
-                case "Granite":
-                case "Slate":
-                case "Sandstone":
-                case "Limestone":
-                case "Marble": return PreviewCell.Rock;
-                case "Sandbags":
-                case "Barricade": return PreviewCell.Cover;
-                case "TrapSpike": return PreviewCell.Trap;
-                case "PowerConduit": return PreviewCell.Conduit;
-            }
-
-            if (thing.StartsWith("Turret_", System.StringComparison.Ordinal))
-                return PreviewCell.Turret;
-            if (thing.StartsWith("Chunk", System.StringComparison.Ordinal))
-                return PreviewCell.Cover;
-            if (thing.StartsWith("Plant_Tree", System.StringComparison.Ordinal))
-                return PreviewCell.Tree;
-            if (thing.StartsWith("Plant_", System.StringComparison.Ordinal))
-                return PreviewCell.Crop;
-            return null;
-        }
+            "Wall" or "GravshipHull" => PreviewCell.Wall,
+            "Door" or "Autodoor" or "SecurityDoor" or "VacBarrier" => PreviewCell.Door,
+            "Granite" or "Slate" or "Sandstone" or "Limestone" or "Marble" => PreviewCell.Rock,
+            "Sandbags" or "Barricade" or "CE_Embrasure" or "AncientConcreteBarrier" => PreviewCell.Cover,
+            "TrapSpike" => PreviewCell.Trap,
+            "PowerConduit" => PreviewCell.Conduit,
+            _ when thing.StartsWith("Turret_", StringComparison.Ordinal) || thing.EndsWith("Turret", StringComparison.Ordinal) => PreviewCell.Turret,
+            _ when thing.StartsWith("Chunk", StringComparison.Ordinal) => PreviewCell.Cover,
+            _ when thing.StartsWith("Plant_Tree", StringComparison.Ordinal) => PreviewCell.Tree,
+            _ when thing.StartsWith("Plant_", StringComparison.Ordinal) => PreviewCell.Crop,
+            _ => null,
+        };
     }
 }

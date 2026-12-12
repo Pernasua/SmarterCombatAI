@@ -12,7 +12,6 @@ namespace SmarterCombatAI.Demos
         private int seed = DemoOptions.Default.Seed;
         private int squadSize = DemoOptions.Default.SquadSize;
         private string sceneName;
-        private int categoryFilter;
 
         public DemoPreferences()
         {
@@ -20,9 +19,8 @@ namespace SmarterCombatAI.Demos
 
         internal DemoOptions Options => new(matchup, side, tier, seed, squadSize);
         internal string SceneName => sceneName;
-        internal int CategoryFilter => categoryFilter;
 
-        internal void Remember(DemoOptions options, string scene, int category)
+        internal void Remember(DemoOptions options, string scene)
         {
             matchup = options.Matchup;
             side = options.Side;
@@ -30,7 +28,6 @@ namespace SmarterCombatAI.Demos
             seed = options.Seed;
             squadSize = options.SquadSize;
             sceneName = scene;
-            categoryFilter = category;
         }
 
         public void ExposeData()
@@ -42,7 +39,6 @@ namespace SmarterCombatAI.Demos
             Scribe_Values.Look(ref seed, "seed", defaults.Seed);
             Scribe_Values.Look(ref squadSize, "squadSize", defaults.SquadSize);
             Scribe_Values.Look(ref sceneName, "scene");
-            Scribe_Values.Look(ref categoryFilter, "categoryFilter");
         }
     }
 }

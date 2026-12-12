@@ -9,6 +9,7 @@ namespace SmarterCombatAI.Settings
         {
             Instance = this;
             Settings = GetSettings<BrainSettings>();
+            Demos.DemoScene.PrepareLocalMaps();
         }
 
         public static SmarterCombatAIMod Instance { get; private set; }

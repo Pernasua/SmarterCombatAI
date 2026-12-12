@@ -7,6 +7,13 @@ namespace SmarterCombatAI.CombatExtended
 {
     internal sealed partial class CombatExtendedAdapter
     {
+        public void PrepareDemoLoadout(Pawn pawn)
+        {
+            // Demo kits bypass PawnWeaponGenerator, where CE normally supplies the pawn's inventory.
+            if (Ammo(pawn)?.HasMagazine == true)
+                pawn.kindDef.GetModExtension<LoadoutPropertiesExtension>()?.GenerateLoadoutFor(pawn, biocodeWeaponChance: 0f);
+        }
+
         public bool PickupReady(Pawn pawn) => OrderTaker(pawn) && pawn.TryGetComp<CompInventory>() != null;
 
         public bool CanPickup(Pawn pawn, Thing weapon)

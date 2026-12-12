@@ -7,10 +7,10 @@ namespace SmarterCombatAI.Demos
     /// <summary>Records the arena's layout without generating a map or spawning things.</summary>
     internal sealed class DemoPreviewLayout
     {
-        internal DemoPreviewLayout(CellRect bounds)
+        internal DemoPreviewLayout(CellRect bounds, PreviewCell[] cells = null)
         {
             Bounds = bounds;
-            Cells = new PreviewCell[bounds.Width * bounds.Height];
+            Cells = cells ?? new PreviewCell[bounds.Width * bounds.Height];
         }
 
         internal CellRect Bounds { get; }
@@ -24,6 +24,8 @@ namespace SmarterCombatAI.Demos
 
         internal void AddThing(IntVec3 position, ThingDef def, Rot4 rotation)
         {
+            if (def.defName == "HiddenConduit")
+                return;
             PreviewCell? kind = DemoMapPreview.Built(def.defName);
             if (kind == null && def.category == ThingCategory.Building)
             {

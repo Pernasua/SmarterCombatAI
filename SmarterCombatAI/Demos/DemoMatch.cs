@@ -77,14 +77,14 @@ namespace SmarterCombatAI.Demos
                 error = "Wait for RimWorld to finish loading.";
                 return false;
             }
-            if (scene.requiresBiotech && !ModsConfig.BiotechActive)
+            if (scene.MissingRequirement is string missing)
             {
-                error = "This demo requires Biotech.";
+                error = "This demo requires " + missing + ".";
                 return false;
             }
-            if (scene.requiresOdyssey && !ModsConfig.OdysseyActive)
+            if (!DemoTeams.CanFieldTeams(scene))
             {
-                error = "This demo requires Odyssey.";
+                error = "This map has too few open starting cells for both teams.";
                 return false;
             }
 
@@ -123,14 +123,15 @@ namespace SmarterCombatAI.Demos
 
         private static void PrepareGame(DemoScene scene, DemoOptions options)
         {
-            DemoMapBlueprint blueprint = scene.UsesBlueprint ? DemoMapBlueprint.LoadEmbedded(scene.blueprint) : null;
+            DemoMapBlueprint blueprint = scene.Layout;
+            bool orbital = blueprint?.InVacuum == true;
             Game.ClearCaches();
             Current.Game = new Game
             {
                 Scenario = DefDatabase<ScenarioDef>.GetNamed("SCA_DemoScenario").scenario,
                 InitData = new GameInitData
                 {
-                    mapGeneratorDef = DefDatabase<MapGeneratorDef>.GetNamed("SCA_DemoArena"),
+                    mapGeneratorDef = DefDatabase<MapGeneratorDef>.GetNamed(orbital ? "SCA_DemoOrbit" : "SCA_DemoArena"),
                     mapSize = blueprint?.ArenaSize ?? DemoMapBlueprint.MinArenaSize,
                     startingSeason = Season.Summer,
                     startingPawnCount = 0,
@@ -152,7 +153,11 @@ namespace SmarterCombatAI.Demos
                 factions.Add(FactionDefOf.Mechanoid);
             Current.Game.World = WorldGenerator.GenerateWorld(0.05f, seed, OverallRainfall.Normal, OverallTemperature.Normal,
                 OverallPopulation.Normal, LandmarkDensity.Normal, factions);
-            Find.GameInitData.ChooseRandomStartingTile();
+            // Landmarks and biome generation can lay ruins or floors over the empty demo arena.
+            Find.GameInitData.startingTile = TileFinder.RandomSettlementTileFor(
+                orbital ? Find.WorldGrid.Orbit : Find.WorldGrid.Surface, Faction.OfPlayer,
+                mustBeAutoChoosable: !orbital,
+                extraValidator: tile => tile.Tile.Mutators.Count == 0 && tile.Tile.PrimaryBiome.extraGenSteps.Count == 0);
             Find.Scenario.PostIdeoChosen();
             PageUtility.InitGameStart();
         }
@@ -190,7 +195,7 @@ namespace SmarterCombatAI.Demos
                 }
                 else
                 {
-                    blueprint = DemoTerrain.Build(map, scene, defenderFaction, out bpOrigin);
+                    blueprint = DemoTerrain.Build(map, scene, attackerFaction, defenderFaction, out bpOrigin);
                     arenaFocus = blueprint != null
                         ? bpOrigin + new IntVec3(blueprint.EffectiveCenter.X, 0, blueprint.EffectiveCenter.Z)
                         : map.Center;
@@ -394,8 +399,9 @@ namespace SmarterCombatAI.Demos
         public override void Generate(Map map, GenStepParams parms)
         {
             Find.TickManager.gameStartAbsTick += (12 - GenLocalDate.HourOfDay(map)) * GenDate.TicksPerHour;
+            TerrainDef ground = map.Biome.inVacuum ? TerrainDefOf.Space : TerrainDefOf.Soil;
             foreach (IntVec3 cell in map.AllCells)
-                map.terrainGrid.SetTerrain(cell, TerrainDefOf.Soil);
+                map.terrainGrid.SetTerrain(cell, ground);
 
             MapGenerator.PlayerStartSpot = map.Center;
         }
@@ -469,6 +475,14 @@ namespace SmarterCombatAI.Demos
 
     [HarmonyPatch(typeof(GameEnder), nameof(GameEnder.GameEndTick))]
     internal static class DemoGameEndPatch
+    {
+        private static bool Prefix() => DemoMatch.Active == null;
+    }
+
+    // Cerebrex layouts keep their assemblers as cover. Demo arenas have no campaign site
+    // to supply threat points or reinforcements.
+    [HarmonyPatch(typeof(CompMechhiveAssembler), nameof(CompMechhiveAssembler.PostSpawnSetup))]
+    internal static class DemoAssemblerPatch
     {
         private static bool Prefix() => DemoMatch.Active == null;
     }

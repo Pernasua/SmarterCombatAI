@@ -78,7 +78,7 @@ namespace SmarterCombatAI.Demos
                 GenPlace.TryPlaceThing(item, origin, map, ThingPlaceMode.Near);
         }
 
-        private static bool TryEquipStand(Building_OutfitStand stand, Thing item)
+        internal static bool TryEquipStand(Building_OutfitStand stand, Thing item)
         {
             if (!stand.CanEverStoreThing(item) || !stand.GetStoreSettings().AllowedToAccept(item))
                 return false;

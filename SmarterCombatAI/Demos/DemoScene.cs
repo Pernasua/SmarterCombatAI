@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using RimWorld;
 using SmarterCombatAI.Brain;
+using SmarterCombatAI.Control;
 using UnityEngine;
 using Verse;
 
@@ -9,7 +13,7 @@ namespace SmarterCombatAI.Demos
 {
     public enum DemoArena { Duel, Crossfire, Crucible, Compound, MechAssault, Mechanitors, Interior, PowerGrid, Blueprint, Prefab, Manhunter }
 
-    public enum DemoCategory { Core, Manhunter, PowerGrid, Blueprint, Odyssey }
+    public enum DemoCategory { Core, Manhunter, PowerGrid, Blueprint, Odyssey, Fortress, Armory, Orbital, Outpost, Gravship, Imported }
 
     public sealed class DemoScene : Def
     {
@@ -25,18 +29,71 @@ namespace SmarterCombatAI.Demos
         public string teams;
         public bool requiresBiotech;
         public bool requiresOdyssey;
+        public bool requiresCE;
+
+        private static IReadOnlyList<DemoScene> scenes;
+        private static Task<IReadOnlyList<DemoMapLibrary.Entry>> localMaps;
+        private DemoMapBlueprint layout;
+
+        internal string MissingRequirement => requiresBiotech && !ModsConfig.BiotechActive ? "Biotech"
+            : requiresOdyssey && !ModsConfig.OdysseyActive ? "Odyssey"
+            : requiresCE && !CeDetector.CodeLoaded ? "Combat Extended" : null;
+
+        internal bool IsMap => arena is DemoArena.PowerGrid or DemoArena.Blueprint;
+        internal DemoMapBlueprint Layout => UsesBlueprint ? layout ??= DemoMapBlueprint.LoadEmbedded(blueprint) : null;
 
         internal string Title => LabelCap.ToString();
-        internal bool UsesBlueprint => arena == DemoArena.PowerGrid || arena == DemoArena.Blueprint
-                                       || (arena == DemoArena.Manhunter && !string.IsNullOrEmpty(blueprint));
+        internal bool UsesBlueprint => IsMap || (IsManhunter && !string.IsNullOrEmpty(blueprint));
         internal bool UsesPrefab => arena == DemoArena.Prefab;
         internal bool IsManhunter => arena == DemoArena.Manhunter;
-        internal bool IsRaid => arena == DemoArena.Compound || arena == DemoArena.MechAssault ||
-                                arena == DemoArena.Interior || arena == DemoArena.PowerGrid ||
-                                arena == DemoArena.Blueprint || arena == DemoArena.Prefab ||
-                                arena == DemoArena.Manhunter;
+        internal bool IsRaid => IsMap || UsesPrefab || IsManhunter ||
+            arena is DemoArena.Compound or DemoArena.MechAssault or DemoArena.Interior;
 
-        internal static IReadOnlyList<DemoScene> Scenes => DefDatabase<DemoScene>.AllDefsListForReading;
+        internal static IReadOnlyList<DemoScene> Scenes => scenes ??= LoadScenes();
+
+        internal static void PrepareLocalMaps()
+        {
+            string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "SmarterCombatAI", "DemoMaps");
+            // Large local collections can take seconds to parse. Only game-free data is built off thread.
+            if (Directory.Exists(directory))
+                localMaps = Task.Run(() => DemoMapLibrary.Read(directory, error => Log.Warning("[SCA] " + error)));
+        }
+
+        private static List<DemoScene> LoadScenes()
+        {
+            var result = new List<DemoScene>(DefDatabase<DemoScene>.AllDefsListForReading);
+            if (localMaps == null)
+                return result;
+            foreach (DemoMapLibrary.Entry entry in localMaps.GetAwaiter().GetResult())
+            {
+                DemoMapBlueprint map = entry.Blueprint;
+                bool ship = map.Foundations.Any(f => f.DefName == "Substructure");
+                bool prefab = entry.Key.StartsWith("odyssey_", StringComparison.OrdinalIgnoreCase);
+                var scene = new DemoScene
+                {
+                    defName = "SCA_Local_" + entry.Key,
+                    label = entry.Title,
+                    arena = DemoArena.Blueprint,
+                    category = map.InVacuum ? DemoCategory.Orbital : prefab ? DemoCategory.Odyssey
+                        : ship ? DemoCategory.Gravship : DemoCategory.Imported,
+                    blueprint = entry.Key,
+                    layout = map,
+                    description = map.InVacuum ? "Board the ship from its docking platform."
+                        : ship ? "Raid a landed gravship. The defenders start inside the hull."
+                        : prefab ? "A ground raid on a local Odyssey layout."
+                        : "Raid a colony built from an imported plan.",
+                    teams = "8 raiders vs 6 defenders" + (map.InVacuum ? " | Vacsuits on both sides" : ""),
+                    requiresOdyssey = prefab || ship || map.InVacuum,
+                    requiresCE = entry.Key.StartsWith("ce_", StringComparison.OrdinalIgnoreCase)
+                        || entry.Key.Contains("_ce_", StringComparison.OrdinalIgnoreCase),
+                };
+                // Local entries are never registered as game defs. Verse compares defs by name hash.
+                scene.ResolveDefNameHash();
+                result.Add(scene);
+            }
+            return result;
+        }
 
         public override IEnumerable<string> ConfigErrors()
         {

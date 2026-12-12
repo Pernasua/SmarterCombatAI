@@ -25,6 +25,7 @@ namespace SmarterCombatAI.CombatExtended
         bool CanHit(Verb verb, CeAimMode mode, IntVec3 origin, LocalTargetInfo target);
         bool ApplyMode(Verb verb, CeAimMode mode);
 
+        void PrepareDemoLoadout(Pawn pawn);
         void AppendAmmoOrders(Pawn pawn, List<BrainUsable> output);
         bool AmmoReady(Pawn pawn, BrainUsable usable);
         AbilityRowValues AmmoRow(Pawn pawn, BrainUsable usable);

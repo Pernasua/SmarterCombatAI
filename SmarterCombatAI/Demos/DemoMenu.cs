@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using LudeonTK;
+using RimWorld;
 using SmarterCombatAI.Brain;
 using SmarterCombatAI.Brain.Control;
 using SmarterCombatAI.Control;
@@ -15,11 +16,17 @@ namespace SmarterCombatAI.Demos
     /// <summary>The launcher: the scenes on the left, the chosen scene and its match setup on the right.</summary>
     internal sealed class DemoMenu : Window
     {
-        private const float MaxListWidth = 280f;
-        private const float SceneRow = 41f;
+        private const float MaxListWidth = 304f;
+        private const float SceneRow = 48f;
         private const float FieldLabel = 128f;
         private const float LaunchHeight = 66f;
-        private static readonly string[] CategoryLabels = { "All", "Core", "Swarm", "Power", "Bases", "Odyssey" };
+        private const int MapsFilter = 1;
+        private const int FirstCategory = 2;
+        private static readonly string[] CategoryLabels =
+        {
+            "All scenes", "All maps", "Core", "Manhunter", "Power grid", "Ground colonies", "Odyssey",
+            "Fortresses", "Armories", "Orbital", "Outposts", "Gravships", "Imported plans",
+        };
 
         private static readonly string[] ModeLabels = { "Play", "Watch" };
         private static readonly string[] OpponentLabels = { "Combat brain", "RimWorld AI" };
@@ -28,6 +35,7 @@ namespace SmarterCombatAI.Demos
         private static readonly TierChoice[] Tiers = { TierChoice.Low, TierChoice.Medium, TierChoice.High, TierChoice.Unshackled };
         private static readonly string[] SizeLabels = { "4 vs 4", "6 vs 6", "8 vs 8" };
 
+        private readonly QuickSearchWidget search = new QuickSearchWidget { maxSearchTextLength = 90 };
         private readonly List<DemoScene> visibleScenes = new List<DemoScene>();
         private readonly Dictionary<string, string> truncated = new Dictionary<string, string>();
         private readonly int[] categoryCounts = new int[CategoryLabels.Length];
@@ -49,17 +57,20 @@ namespace SmarterCombatAI.Demos
             doCloseX = true;
             absorbInputAroundWindow = true;
             forcePause = true;
+            DemoPreferences saved = SmarterCombatAIMod.Settings.Demo;
+            DemoScene selection = DemoScene.Scenes[0];
             foreach (DemoScene item in DemoScene.Scenes)
             {
+                if (item.defName == saved.SceneName)
+                    selection = item;
                 categoryCounts[0]++;
-                categoryCounts[(int)item.category + 1]++;
+                if (item.IsMap)
+                    categoryCounts[MapsFilter]++;
+                categoryCounts[(int)item.category + FirstCategory]++;
             }
-            DemoPreferences saved = SmarterCombatAIMod.Settings.Demo;
             options = saved.Options;
             seedText = saved.SceneName == null ? RandomSeed() : options.Seed.ToString(CultureInfo.InvariantCulture);
-            categoryFilter = Math.Clamp(saved.CategoryFilter, 0, CategoryLabels.Length - 1);
-            DemoScene selection = saved.SceneName == null ? null : DefDatabase<DemoScene>.GetNamedSilentFail(saved.SceneName);
-            Select(selection ?? DemoScene.Scenes[0]);
+            Select(selection);
             RefreshVisibleScenes();
         }
 
@@ -84,11 +95,18 @@ namespace SmarterCombatAI.Demos
             visibleScenes.Clear();
             foreach (DemoScene item in DemoScene.Scenes)
             {
-                if (categoryFilter != 0 && (int)item.category != categoryFilter - 1)
+                int category = (int)item.category + FirstCategory;
+                if ((categoryFilter == MapsFilter && !item.IsMap) || (categoryFilter >= FirstCategory && categoryFilter != category))
+                    continue;
+                if (search.filter.Active && !search.filter.Matches(item.Title) && !(item.UsesBlueprint && search.filter.Matches(item.blueprint + ".json"))
+                    && !search.filter.Matches(CategoryLabels[category]))
                     continue;
                 visibleScenes.Add(item);
             }
 
+            scrollToScene = true;
+            launchError = null;
+            search.noResultsMatched = visibleScenes.Count == 0;
             if (visibleScenes.Count > 0 && !visibleScenes.Contains(scene))
                 Select(visibleScenes[0]);
         }
@@ -111,15 +129,22 @@ namespace SmarterCombatAI.Demos
                         items.Add(new FloatMenuOption(CategoryName(i), () =>
                         {
                             categoryFilter = filter;
-                            scrollToScene = true;
-                            launchError = null;
                             RefreshVisibleScenes();
                         }));
                 }
                 Find.WindowStack.Add(new FloatMenu(items));
             }
 
-            var list = new Rect(0f, 106f, listWidth, area.height - 106f);
+            var searchRect = new Rect(0f, 102f, listWidth, QuickSearchWidget.WidgetHeight);
+            search.OnGUI(searchRect, RefreshVisibleScenes);
+            TooltipHandler.TipRegion(searchRect, "Search by name, category or map filename.");
+            var list = new Rect(0f, 138f, listWidth, area.height - 138f);
+            if (visibleScenes.Count == 0)
+            {
+                using (new TextBlock(GameFont.Small, TextAnchor.MiddleCenter, false, Skin.Soft))
+                    Widgets.Label(area, "No matches in " + CategoryLabels[categoryFilter] + ". Clear the search or choose another category.");
+                return;
+            }
             float height = visibleScenes.Count * SceneRow;
             if (scrollToScene)
             {
@@ -129,7 +154,9 @@ namespace SmarterCombatAI.Demos
             }
             float rowWidth = listWidth - (height > list.height ? 16f : 0f);
             Widgets.BeginScrollView(list, ref scroll, new Rect(0f, 0f, rowWidth, height));
-            for (int i = 0; i < visibleScenes.Count; i++)
+            int first = Mathf.Max(0, Mathf.FloorToInt(scroll.y / SceneRow));
+            int end = Mathf.Min(visibleScenes.Count, Mathf.CeilToInt((scroll.y + list.height) / SceneRow));
+            for (int i = first; i < end; i++)
             {
                 DemoScene candidate = visibleScenes[i];
                 var row = new Rect(0f, i * SceneRow, rowWidth, SceneRow - 4f);
@@ -142,16 +169,19 @@ namespace SmarterCombatAI.Demos
                 else if (i % 2 == 1)
                     Widgets.DrawLightHighlight(row);
                 Widgets.DrawHighlightIfMouseover(row);
-                string required = MissingDlc(candidate);
-                var text = new Rect(14f, row.y, rowWidth - (required == null ? 20f : 74f), row.height);
+                string required = candidate.MissingRequirement;
+                var text = new Rect(12f, row.y + 1f, rowWidth - 18f, 24f);
                 using (new TextBlock(GameFont.Small, TextAnchor.MiddleLeft, false, selected ? Skin.Teal : Color.white))
                     Widgets.Label(text, candidate.Title.Truncate(text.width, truncated));
+                string group = CategoryLabels[(int)candidate.category + FirstCategory];
+                Skin.Caption(new Rect(text.x, row.y + 23f, text.width, 20f), group);
                 if (required != null)
                 {
                     using (new TextBlock(GameFont.Tiny, TextAnchor.MiddleRight, false, Skin.Amber))
-                        Widgets.Label(new Rect(rowWidth - 58f, row.y, 54f, row.height), required);
+                        Widgets.Label(new Rect(0f, row.y + 23f, rowWidth - 9f, 20f), required == "Combat Extended" ? "CE" : required);
                 }
-                TooltipHandler.TipRegion(row, required == null ? candidate.Title : candidate.Title + " requires " + required);
+                string tip = candidate.Title + (candidate.UsesBlueprint ? "\n" + candidate.blueprint + ".json" : "");
+                TooltipHandler.TipRegion(row, required == null ? tip : tip + "\nRequires " + required);
                 if (Widgets.ButtonInvisible(row))
                     Select(candidate);
             }
@@ -160,7 +190,7 @@ namespace SmarterCombatAI.Demos
             // The scene and its setup scroll if they must; the launch button stays put under them.
             Widgets.DrawBoxSolid(new Rect(listWidth + 14f, 60f, 1f, area.height - 60f), Skin.Track);
             float x = listWidth + 30f;
-            string missing = MissingDlc(scene);
+            string missing = scene.MissingRequirement;
             float buttonTop = area.height - LaunchHeight;
             var details = new Rect(x, 54f, area.width - x, buttonTop - 60f);
             Widgets.BeginScrollView(details, ref detailScroll, new Rect(0f, 0f, details.width - 18f, contentHeight));
@@ -194,9 +224,6 @@ namespace SmarterCombatAI.Demos
             if (truncated.Count > 128)
                 truncated.Clear();
         }
-
-        private static string MissingDlc(DemoScene item) => item.requiresBiotech && !ModsConfig.BiotechActive ? "Biotech"
-            : item.requiresOdyssey && !ModsConfig.OdysseyActive ? "Odyssey" : null;
 
         private string CategoryName(int index) => CategoryLabels[index] + "  (" + categoryCounts[index] + ")";
 
@@ -266,13 +293,12 @@ namespace SmarterCombatAI.Demos
         private void Launch(DemoOptions options)
         {
             DemoScene chosen = scene;
-            int category = categoryFilter;
             void OpenMatch()
             {
                 if (DemoMatch.TryLaunch(chosen, options, out launchError))
                 {
                     BrainSettings settings = SmarterCombatAIMod.Settings;
-                    settings.Demo.Remember(options, chosen.defName, category);
+                    settings.Demo.Remember(options, chosen.defName);
                     settings.Write();
                     Close();
                 }

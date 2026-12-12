@@ -4,7 +4,7 @@ Smarter Combat AI uses **machine learning** to guide pawns in **RimWorld 1.7**. 
 
 The model runs offline on your CPU. Raiders, allies and combat mechs use it by default. You choose which colonists use it.
 
-[Try a fight](#try-a-fight) · [Difficulty](#choosing-a-difficulty) · [Benchmarks](#raid-benchmarks) · [Decisions](#how-a-pawn-decides) · [Architecture](#model-architecture) · [Training](#how-the-models-learned) · [Mod compatibility](#compatibility-with-other-mods)
+[Try a fight](#try-a-fight) · [Maps](#explore-the-maps) · [Difficulty](#choosing-a-difficulty) · [Benchmarks](#raid-benchmarks) · [Decisions](#how-a-pawn-decides) · [Architecture](#model-architecture) · [Training](#how-the-models-learned) · [Mod compatibility](#compatibility-with-other-mods)
 
 ## Try a fight
 
@@ -18,6 +18,16 @@ Select a pawn and open **Tactics** to see its current order, other choices and i
 - **Colonists** lets you choose who fights automatically. Turn on **Combat brain for this pawn** in each colonist’s Tactics tab. Turn off **Colonist auto equip** in mod settings if you don’t want them swapping weapons or armor.
 
 Draft a colonist or mech to take over. Undraft to resume automatic control.
+
+### Explore the maps
+
+Open **Demo Scenes** and choose **All maps** to browse 43 bundled [simulator maps](https://github.com/Pernasua/rimworld-combat-ml/tree/main/data/maps) alongside your local layouts. **All scenes** also includes skirmishes, manhunter packs and other special encounters. Search by title, category or filename. Click **Enlarge** to see the defenders and possible entry points before choosing a side.
+
+Try **Sunwheel Gardens** for a canal crossing, **Lantern Quay** for a raid across a sandbar or **Halcyon Ring** for an orbital boarding action. Maps that need Odyssey or Combat Extended stay in the list with the requirement shown.
+
+To add a local map on Windows, copy its [`rwsim-map-1` JSON file](https://github.com/Pernasua/rimworld-combat-ml/blob/main/docs/scenario.md#rwsim-map-1) into `%LOCALAPPDATA%\SmarterCombatAI\DemoMaps` and restart RimWorld. The browser scans subfolders too. Give each map a unique filename. A bundled map takes priority if the names match.
+
+You can copy whole collections from the simulator, including [Beeteedubs plans](https://github.com/Pernasua/rimworld-combat-ml/tree/main/data/maps#beeteedubs-corpus) and [prefabs exported from your copy of Odyssey](https://github.com/Pernasua/rimworld-combat-ml/tree/main/data/maps#locally-owned-official-prefabs). Keep the source credits with the files.
 
 ## Choosing a difficulty
 

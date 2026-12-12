@@ -7,7 +7,7 @@ using Verse;
 
 namespace SmarterCombatAI.Demos
 {
-    /// <summary>Builds fixed demo arenas and embedded rwsim-map-1 colony blueprints on a fresh map.</summary>
+    /// <summary>Builds fixed demo arenas and rwsim-map-1 colony blueprints on a fresh map.</summary>
     internal sealed class DemoTerrain
     {
         private readonly Map map;
@@ -23,12 +23,12 @@ namespace SmarterCombatAI.Demos
             center = map?.Center ?? preview.Bounds.CenterCell;
         }
 
-        internal static DemoMapBlueprint Build(Map map, DemoScene scene, Faction defender, out IntVec3 origin)
+        internal static DemoMapBlueprint Build(Map map, DemoScene scene, Faction attacker, Faction defender, out IntVec3 origin)
         {
             if (scene.UsesBlueprint)
             {
-                DemoMapBlueprint blueprint = DemoMapBlueprint.LoadEmbedded(scene.blueprint);
-                origin = BuildBlueprint(map, blueprint, defender);
+                DemoMapBlueprint blueprint = scene.Layout;
+                origin = BuildBlueprint(map, blueprint, attacker, defender);
                 return blueprint;
             }
 
@@ -103,39 +103,43 @@ namespace SmarterCombatAI.Demos
                 if (thing?.Spawned == true && DemoStock.IsStock(thing.def))
                     stock.Add((thing, thing.Position));
             }
-            DemoStock.Place(map, defender, stock);
+            LongEventHandler.ExecuteWhenFinished(() => DemoStock.Place(map, defender, stock));
             map.avoidGrid.Regenerate();
             map.regionAndRoomUpdater.TryRebuildDirtyRegionsAndRooms();
             return GenAdj.OccupiedRect(map.Center, Rot4.North, prefabDef.size);
         }
 
-        private static IntVec3 BuildBlueprint(Map map, DemoMapBlueprint blueprint, Faction defender)
+        private static IntVec3 BuildBlueprint(Map map, DemoMapBlueprint blueprint, Faction attacker, Faction defender)
         {
             int originX = Math.Max(DemoMapBlueprint.ArenaMargin, (map.Size.x - blueprint.Width) / 2);
             int originZ = Math.Max(DemoMapBlueprint.ArenaMargin, (map.Size.z - blueprint.Height) / 2);
             var origin = new IntVec3(originX, 0, originZ);
 
-            TerrainDef defaultTerrain = DefDatabase<TerrainDef>.GetNamedSilentFail(blueprint.DefaultTerrain)
-                ?? TerrainDefOf.Soil;
-            for (int z = 0; z < blueprint.Height; z++)
+            TerrainDef ground = ResolveTerrain(blueprint.DefaultTerrain) ?? TerrainDefOf.Soil;
+            if (ground != TerrainDefOf.Soil && !blueprint.InVacuum)
             {
-                for (int x = 0; x < blueprint.Width; x++)
-                {
-                    var cell = new IntVec3(originX + x, 0, originZ + z);
-                    if (cell.InBounds(map))
-                    {
-                        map.terrainGrid.SetTerrain(cell, defaultTerrain);
-                        map.roofGrid.SetRoof(cell, null);
-                    }
-                }
+                foreach (IntVec3 cell in new CellRect(originX, originZ, blueprint.Width, blueprint.Height))
+                    map.terrainGrid.SetTerrain(cell, ground);
             }
 
+            // RimWorld needs the channel before a bridge, and substructure before a finished floor.
             foreach (BlueprintCellDef tile in blueprint.Terrain)
             {
-                TerrainDef td = DefDatabase<TerrainDef>.GetNamedSilentFail(tile.DefName);
-                var cell = new IntVec3(originX + tile.X, 0, originZ + tile.Z);
-                if (td != null && cell.InBounds(map))
-                    map.terrainGrid.SetTerrain(cell, td);
+                TerrainDef terrain = ResolveTerrain(tile.DefName);
+                if (terrain != null && !terrain.layerable)
+                    map.terrainGrid.SetTerrain(new IntVec3(originX + tile.X, 0, originZ + tile.Z), terrain);
+            }
+            foreach (BlueprintCellDef tile in blueprint.Foundations)
+            {
+                TerrainDef foundation = DefDatabase<TerrainDef>.GetNamedSilentFail(tile.DefName);
+                if (foundation?.isFoundation == true)
+                    map.terrainGrid.SetFoundation(new IntVec3(originX + tile.X, 0, originZ + tile.Z), foundation);
+            }
+            foreach (BlueprintCellDef tile in blueprint.Terrain)
+            {
+                TerrainDef terrain = ResolveTerrain(tile.DefName);
+                if (terrain?.layerable == true)
+                    map.terrainGrid.SetTerrain(new IntVec3(originX + tile.X, 0, originZ + tile.Z), terrain);
             }
 
             foreach (BlueprintCellDef roof in blueprint.Roofs)
@@ -148,18 +152,45 @@ namespace SmarterCombatAI.Demos
 
             var spawnedBuildings = new List<(Building Building, BlueprintThing Spec)>();
             var stock = new List<(Thing Item, IntVec3 Cell)>();
-            SpawnBlueprintPass(map, blueprint, origin, defender, conduitsOnly: true, spawnedBuildings, stock);
-            SpawnBlueprintPass(map, blueprint, origin, defender, conduitsOnly: false, spawnedBuildings, stock);
+            SpawnBlueprintPass(map, blueprint, origin, attacker, defender, conduitsOnly: true, spawnedBuildings, stock);
+            SpawnBlueprintPass(map, blueprint, origin, attacker, defender, conduitsOnly: false, spawnedBuildings, stock);
 
+            spawnedBuildings.RemoveAll(pair => !pair.Building.Spawned);
             var defenderStarts = new HashSet<IntVec3>();
             foreach (BlueprintCell cell in blueprint.DefenderCells)
                 defenderStarts.Add(new IntVec3(origin.x + cell.X, 0, origin.z + cell.Z));
-            DemoStock.Place(map, defender, stock, defenderStarts);
+            // Adding apparel to an outfit stand refreshes its graphics, which requires the main thread.
+            LongEventHandler.ExecuteWhenFinished(() =>
+            {
+                foreach (var (building, spec) in spawnedBuildings)
+                {
+                    if (building is Building_OutfitStand stand && stand.Spawned)
+                    {
+                        foreach (string name in spec.StorageAllow)
+                        {
+                            ThingCategoryDef category = DefDatabase<ThingCategoryDef>.GetNamedSilentFail(name);
+                            if (category != null)
+                                stand.GetStoreSettings().filter.SetAllow(category, true);
+                        }
+                        foreach (BlueprintItem entry in spec.Contents)
+                        {
+                            ThingDef itemDef = ResolveThingDef(entry.DefName);
+                            if (itemDef?.category != ThingCategory.Item)
+                                continue;
+                            Thing item = MakeThing(itemDef, entry.Stuff);
+                            if (!DemoStock.TryEquipStand(stand, item))
+                                stock.Add((item, stand.Position));
+                        }
+                    }
+                }
+                DemoStock.Place(map, defender, stock, defenderStarts);
+            });
 
             var fuelField = AccessTools.Field(typeof(CompRefuelable), "fuel");
             HashSet<Building> explicitOff = null;
             foreach (var (building, spec) in spawnedBuildings)
             {
+                building.TryGetComp<CompCanBeDormant>()?.WakeUp();
                 if (building.TryGetComp<CompRefuelable>() is { } refuel)
                 {
                     float ratio = spec.FuelRatio ?? (building.TryGetComp<CompPowerPlant>() != null ? 1f : -1f);
@@ -279,7 +310,7 @@ namespace SmarterCombatAI.Demos
         }
 
         private static void SpawnBlueprintPass(Map map, DemoMapBlueprint blueprint, IntVec3 origin,
-            Faction defender, bool conduitsOnly, List<(Building Building, BlueprintThing Spec)> spawnedBuildings,
+            Faction attacker, Faction defender, bool conduitsOnly, List<(Building Building, BlueprintThing Spec)> spawnedBuildings,
             List<(Thing Item, IntVec3 Cell)> stock)
         {
             var holdOpenField = AccessTools.Field(typeof(Building_Door), "holdOpenInt");
@@ -297,17 +328,10 @@ namespace SmarterCombatAI.Demos
                 if (!cell.InBounds(map))
                     continue;
 
-                ThingDef stuff = null;
-                if (!string.IsNullOrEmpty(spec.Stuff))
-                    stuff = DefDatabase<ThingDef>.GetNamedSilentFail(spec.Stuff);
-                if (def.MadeFromStuff && stuff == null)
-                    stuff = GenStuff.DefaultStuffFor(def);
-                else if (!def.MadeFromStuff)
-                    stuff = null;
-
-                Thing thing = ThingMaker.MakeThing(def, stuff);
-                if (string.Equals(spec.Faction, "defender", StringComparison.Ordinal) && defender != null && def.CanHaveFaction)
-                    thing.SetFactionDirect(defender);
+                Thing thing = MakeThing(def, spec.Stuff);
+                Faction faction = spec.Faction switch { "defender" => defender, "attacker" => attacker, _ => null };
+                if (faction != null && def.CanHaveFaction)
+                    thing.SetFactionDirect(faction);
 
                 if (spec.HpRatio.HasValue && def.useHitPoints)
                 {
@@ -327,7 +351,7 @@ namespace SmarterCombatAI.Demos
                 var rot = new Rot4(spec.Rot & 3);
                 GenSpawn.Spawn(thing, cell, map, rot, WipeMode.Vanish);
 
-                if (thing is Building building)
+                if (thing is Building building && building.Spawned)
                 {
                     if (building is Building_Door door && spec.Open && holdOpenField != null)
                         holdOpenField.SetValue(door, true);
@@ -336,7 +360,25 @@ namespace SmarterCombatAI.Demos
             }
         }
 
-        private static ThingDef ResolveThingDef(string defName)
+        private static Thing MakeThing(ThingDef def, string material)
+        {
+            ThingDef stuff = def.MadeFromStuff && !string.IsNullOrEmpty(material)
+                ? DefDatabase<ThingDef>.GetNamedSilentFail(material) : null;
+            return ThingMaker.MakeThing(def, stuff ?? GenStuff.DefaultStuffFor(def));
+        }
+
+        private static TerrainDef ResolveTerrain(string name) =>
+            DefDatabase<TerrainDef>.GetNamedSilentFail(name) ?? name switch
+            {
+                "GrasslandSoil" => TerrainDefOf.Soil,
+                "DryLakeBed" => TerrainDefOf.Sand,
+                "VolcanicRock" or "VolcanicRock_Smooth" => TerrainDefOf.Gravel,
+                "FineTileMarble" => DefDatabase<TerrainDef>.GetNamedSilentFail("TileMarble"),
+                "FineTileSlate" => DefDatabase<TerrainDef>.GetNamedSilentFail("TileSlate"),
+                _ => null,
+            };
+
+        internal static ThingDef ResolveThingDef(string defName)
         {
             ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
             if (def != null)
@@ -346,6 +388,8 @@ namespace SmarterCombatAI.Demos
             {
                 "AncientConcreteBarrier" => DefDatabase<ThingDef>.GetNamedSilentFail("Barricade"),
                 "Gloomlight" => DefDatabase<ThingDef>.GetNamedSilentFail("StandingLamp"),
+                "Plant_TreeGrayPine" => DefDatabase<ThingDef>.GetNamedSilentFail("Plant_TreePine"),
+                "SecurityDoor" => DefDatabase<ThingDef>.GetNamedSilentFail("Door"),
                 _ => null,
             };
         }

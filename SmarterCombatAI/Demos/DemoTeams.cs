@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using RimWorld;
 using SmarterCombatAI.Brain;
+using SmarterCombatAI.Control;
 using UnityEngine;
 using Verse;
 
@@ -9,6 +10,7 @@ namespace SmarterCombatAI.Demos
 {
     internal static class DemoTeams
     {
+        private const int MaxManhunters = 24;
         private static readonly Kit[] Duel = { new Kit("Rifleman", "Gun_BoltActionRifle") };
         private static readonly Kit[] Crossfire =
         {
@@ -125,7 +127,7 @@ namespace SmarterCombatAI.Demos
                 kind = DefDatabase<PawnKindDef>.GetNamed("Warg");
             }
 
-            int count = Math.Clamp(AggressiveAnimalIncidentUtility.GetAnimalsCount(kind, points), 2, 24);
+            int count = Math.Clamp(AggressiveAnimalIncidentUtility.GetAnimalsCount(kind, points), 2, MaxManhunters);
             List<Pawn> animals = AggressiveAnimalIncidentUtility.GenerateAnimals(kind, map.Tile, points, count);
             List<IntVec3> cells = blueprint != null
                 ? BlueprintSpawnCells(map, blueprint, blueprintOrigin, attacks: true, animals.Count)
@@ -212,76 +214,87 @@ namespace SmarterCombatAI.Demos
             }
         }
 
+        internal static bool CanFieldTeams(DemoScene scene)
+        {
+            DemoMapBlueprint map = scene.Layout;
+            return map == null || map.CanFieldTeams(scene.IsManhunter ? MaxManhunters : TeamSize(scene.arena, true),
+                TeamSize(scene.arena, false), BlockedCells(map), CanStand);
+        }
+
+        internal static bool[] SpawnableCells(DemoMapBlueprint map) => map.SpawnableCells(BlockedCells(map), CanStand);
+
+        private static bool CanStand(string name)
+        {
+            TerrainDef terrain = DefDatabase<TerrainDef>.GetNamedSilentFail(name);
+            return terrain == null || !terrain.IsWater && terrain.passability != Traversability.Impassable;
+        }
+
+        private static IEnumerable<BlueprintCell> BlockedCells(DemoMapBlueprint blueprint)
+        {
+            foreach (BlueprintThing thing in blueprint.Things)
+            {
+                ThingDef def = DemoTerrain.ResolveThingDef(thing.DefName);
+                if (def == null || def.passability == Traversability.Standable || DemoStock.IsStock(def))
+                    continue;
+
+                Rot4 rotation = def.rotatable ? new Rot4(thing.Rot) : def.defaultPlacingRot;
+                foreach (IntVec3 cell in GenAdj.OccupiedRect(new IntVec3(thing.X, 0, thing.Z), rotation, def.size))
+                    yield return new BlueprintCell(cell.x, cell.z);
+            }
+        }
+
         private static List<IntVec3> BlueprintSpawnCells(Map map, DemoMapBlueprint blueprint, IntVec3 origin,
             bool attacks, int count)
         {
-            var chosen = new List<IntVec3>(count);
-            var used = new HashSet<IntVec3>();
-            BlueprintCell center = blueprint.EffectiveCenter;
-            var centerCell = new IntVec3(origin.x + center.X, 0, origin.z + center.Z);
+            string edge = attacks && blueprint.AttackerEdges.Count > 0
+                ? blueprint.AttackerEdges[Rand.Range(0, blueprint.AttackerEdges.Count)] : "west";
+            List<IntVec3> cells = BlueprintStarts(blueprint, origin, attacks, count, edge, cell => IsValidSpawnCell(map, cell));
+            if (cells.Count != count)
+                throw new InvalidOperationException($"Only {cells.Count} of {count} starting cells available on {blueprint.Name}.");
+            return cells;
+        }
 
-            void TryAdd(IntVec3 candidate)
+        internal static List<IntVec3> BlueprintStarts(DemoMapBlueprint blueprint, IntVec3 origin, bool attacks,
+            int count, string edge, Predicate<IntVec3> valid)
+        {
+            var chosen = new List<IntVec3>(count);
+            bool TryAdd(IntVec3 cell)
             {
-                if (chosen.Count >= count)
-                    return;
-                if (IsValidSpawnCell(map, candidate) && used.Add(candidate))
-                    chosen.Add(candidate);
+                if (chosen.Contains(cell) || !valid(cell))
+                    return false;
+                chosen.Add(cell);
+                return true;
             }
 
-            if (!attacks)
+            IntVec3 At(BlueprintCell cell) => origin + new IntVec3(cell.X, 0, cell.Z);
+            if (attacks)
             {
-                foreach (BlueprintCell cell in blueprint.DefenderCells)
-                    TryAdd(new IntVec3(origin.x + cell.X, 0, origin.z + cell.Z));
-
-                foreach (IntVec3 radial in GenRadial.RadialCellsAround(centerCell, 24f, true))
+                for (int i = 0; i < count; i++)
                 {
-                    TryAdd(radial);
-                    if (chosen.Count >= count)
-                        break;
+                    IntVec3 start = At(blueprint.AttackerStart(edge, i, count));
+                    foreach (IntVec3 candidate in GenRadial.RadialCellsAround(start, 12f, true))
+                        if (TryAdd(candidate))
+                            break;
                 }
             }
             else
             {
-                string edge = blueprint.AttackerEdges.Count > 0
-                    ? blueprint.AttackerEdges[Rand.Range(0, blueprint.AttackerEdges.Count)]
-                    : "west";
-                for (int i = 0; i < count; i++)
-                {
-                    BlueprintCell start = blueprint.AttackerStart(edge, i, count);
-                    IntVec3 clamped = ClampInside(map, new IntVec3(origin.x + start.X, 0, origin.z + start.Z));
-                    if (IsValidSpawnCell(map, clamped) && used.Add(clamped))
-                    {
-                        chosen.Add(clamped);
-                        continue;
-                    }
-
-                    foreach (IntVec3 radial in GenRadial.RadialCellsAround(clamped, 12f, true))
-                    {
-                        if (IsValidSpawnCell(map, radial) && used.Add(radial))
-                        {
-                            chosen.Add(radial);
-                            break;
-                        }
-                    }
-                }
+                foreach (BlueprintCell post in blueprint.DefenderCells)
+                    if (TryAdd(At(post)) && chosen.Count == count)
+                        return chosen;
             }
 
-            while (chosen.Count < count)
+            if (chosen.Count < count)
             {
-                bool added = false;
-                foreach (IntVec3 radial in GenRadial.RadialCellsAround(map.Center, 34f, true))
-                {
-                    if (IsValidSpawnCell(map, radial) && used.Add(radial))
-                    {
-                        chosen.Add(radial);
-                        added = true;
-                        break;
-                    }
-                }
-                if (!added)
-                    chosen.Add(map.Center);
-            }
+                foreach (IntVec3 candidate in GenRadial.RadialCellsAround(At(blueprint.EffectiveCenter), 34f, true))
+                    if (TryAdd(candidate) && chosen.Count == count)
+                        return chosen;
 
+                // Imported plans can have their entire walkable area far from the declared center.
+                foreach (IntVec3 candidate in new CellRect(origin.x, origin.z, blueprint.Width, blueprint.Height))
+                    if (TryAdd(candidate) && chosen.Count == count)
+                        break;
+            }
             return chosen;
         }
 
@@ -367,6 +380,8 @@ namespace SmarterCombatAI.Demos
             TerrainDef terrain = cell.GetTerrain(map);
             if (terrain != null && terrain.IsWater)
                 return false;
+            if (map.Biome.inVacuum && map.terrainGrid.FoundationAt(cell)?.IsSubstructure != true)
+                return false;
             Building building = cell.GetFirstBuilding(map);
             if (building != null && building.def.passability == Traversability.Impassable)
                 return false;
@@ -392,8 +407,15 @@ namespace SmarterCombatAI.Demos
             pawn.equipment.AddEquipment((ThingWithComps)ThingMaker.MakeThing(weapon, GenStuff.DefaultStuffFor(weapon)));
             Wear(pawn, "Apparel_BasicShirt", color, ThingDefOf.Cloth);
             Wear(pawn, "Apparel_Pants", color, ThingDefOf.Cloth);
-            Wear(pawn, kit.Armor ?? "Apparel_Jacket", color);
+            if (map.Biome.inVacuum)
+            {
+                Wear(pawn, "Apparel_Vacsuit", color);
+                Wear(pawn, "Apparel_VacsuitHelmet", color);
+            }
+            else
+                Wear(pawn, kit.Armor ?? "Apparel_Jacket", color);
             Wear(pawn, kit.Utility, color);
+            CeDetector.Api?.PrepareDemoLoadout(pawn);
 
             if (kit.Psycast != null)
             {
