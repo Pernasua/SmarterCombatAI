@@ -68,6 +68,8 @@ namespace SmarterCombatAI.Demos
                     Interior();
                     break;
             }
+            if (map != null)
+                EnergizeConnectedPowerNets(map);
         }
 
         internal static CellRect BuildPrefab(Map map, DemoScene scene, Faction defender)
@@ -88,16 +90,11 @@ namespace SmarterCombatAI.Demos
                     battery.SetStoredEnergyPct(1f);
             }
 
-            map.powerNetManager.UpdatePowerNetsAndConnections_First();
+            EnergizeConnectedPowerNets(map);
             foreach (Thing thing in spawned)
             {
-                if (thing == null || thing.Destroyed)
-                    continue;
-                if (thing.TryGetComp<CompPowerPlant>() is { } plant)
-                    plant.UpdateDesiredPowerOutput();
-                if (thing.TryGetComp<CompPowerTrader>() is { } trader && trader.PowerNet != null)
-                    trader.PowerOn = true;
-                thing.TryGetComp<CompGlower>()?.UpdateLit(map);
+                if (thing != null && !thing.Destroyed)
+                    thing.TryGetComp<CompGlower>()?.UpdateLit(map);
             }
 
             var stock = new List<(Thing Item, IntVec3 Cell)>();
@@ -160,31 +157,125 @@ namespace SmarterCombatAI.Demos
             DemoStock.Place(map, defender, stock, defenderStarts);
 
             var fuelField = AccessTools.Field(typeof(CompRefuelable), "fuel");
+            HashSet<Building> explicitOff = null;
             foreach (var (building, spec) in spawnedBuildings)
             {
                 if (building.TryGetComp<CompRefuelable>() is { } refuel)
                 {
-                    float ratio = spec.FuelRatio ?? (spec.DefName == "WoodFiredGenerator" ? 1f : -1f);
+                    float ratio = spec.FuelRatio ?? (building.TryGetComp<CompPowerPlant>() != null ? 1f : -1f);
                     if (ratio >= 0f && fuelField != null)
                         fuelField.SetValue(refuel, Math.Clamp(ratio, 0f, 1f) * refuel.Props.fuelCapacity);
                 }
                 if (building.TryGetComp<CompPowerBattery>() is { } battery)
                     battery.SetStoredEnergyPct(1f);
+                if (spec.PowerOn == false)
+                {
+                    explicitOff ??= new HashSet<Building>();
+                    explicitOff.Add(building);
+                }
             }
 
-            map.powerNetManager.UpdatePowerNetsAndConnections_First();
-            foreach (var (building, spec) in spawnedBuildings)
+            EnergizeConnectedPowerNets(map, explicitOff);
+            foreach (var (building, _) in spawnedBuildings)
             {
-                if (building.TryGetComp<CompPowerPlant>() is { } plant)
-                    plant.UpdateDesiredPowerOutput();
-                if (spec.PowerOn.HasValue && building.TryGetComp<CompPowerTrader>() is { } trader)
-                    trader.PowerOn = spec.PowerOn.Value;
-                building.TryGetComp<CompGlower>()?.UpdateLit(map);
+                if (building != null && !building.Destroyed)
+                    building.TryGetComp<CompGlower>()?.UpdateLit(map);
             }
 
             map.avoidGrid.Regenerate();
             map.regionAndRoomUpdater.TryRebuildDirtyRegionsAndRooms();
             return origin;
+        }
+
+        /// <summary>
+        /// Rebuilds power nets and immediately powers on validly connected items on nets that can
+        /// sustain them (skipping buildings in <paramref name="explicitOff"/>).
+        /// </summary>
+        internal static void EnergizeConnectedPowerNets(Map map, HashSet<Building> explicitOff = null)
+        {
+            if (map == null)
+                return;
+
+            map.powerNetManager.UpdatePowerNetsAndConnections_First();
+            bool electricityDisabled = map.gameConditionManager.ElectricityDisabled(map);
+
+            if (explicitOff != null)
+            {
+                foreach (Building building in explicitOff)
+                {
+                    if (building != null && !building.Destroyed && building.TryGetComp<CompPowerTrader>() is { } offTrader)
+                        offTrader.PowerOn = false;
+                }
+            }
+
+            List<PowerNet> nets = map.powerNetManager.AllNetsListForReading;
+            for (int n = 0; n < nets.Count; n++)
+            {
+                PowerNet net = nets[n];
+                List<CompPowerTrader> comps = net.powerComps;
+
+                // Pass 1: bring connected producers online and refresh their output before consumers.
+                for (int i = 0; i < comps.Count; i++)
+                {
+                    CompPowerTrader trader = comps[i];
+                    CompPowerPlant plant = trader as CompPowerPlant;
+                    if (plant == null && trader.Props.PowerConsumption >= 0f)
+                        continue;
+                    ThingWithComps parent = trader.parent;
+                    if (parent == null || !parent.Spawned || parent.Destroyed)
+                        continue;
+                    if (explicitOff != null && parent is Building b && explicitOff.Contains(b))
+                    {
+                        trader.PowerOn = false;
+                    }
+                    else if (FlickUtility.WantsToBeOn(parent) && !parent.IsBrokenDown() && !StunnedByEmp(parent))
+                    {
+                        trader.PowerOn = true;
+                    }
+
+                    plant?.UpdateDesiredPowerOutput();
+                }
+
+                if (electricityDisabled)
+                    continue;
+
+                float gain = net.CurrentEnergyGainRate();
+                float stored = net.CurrentStoredEnergy();
+                float reserve = net.batteryComps.Count > 0 && stored >= 0.1f ? 5f : 0f;
+                if (stored + gain < -1e-7f || stored - reserve + gain < 0f)
+                    continue;
+
+                // Pass 2: bring validly connected consumers online while the net can supply them.
+                for (int i = 0; i < comps.Count; i++)
+                {
+                    CompPowerTrader trader = comps[i];
+                    if (trader is CompPowerPlant || trader.Props.PowerConsumption < 0f || trader.PowerOn)
+                        continue;
+                    ThingWithComps parent = trader.parent;
+                    if (parent == null || !parent.Spawned || parent.Destroyed)
+                        continue;
+                    if (explicitOff != null && parent is Building b && explicitOff.Contains(b))
+                        continue;
+                    if (!FlickUtility.WantsToBeOn(parent) || parent.IsBrokenDown() || StunnedByEmp(parent))
+                        continue;
+
+                    float drawPerTick = Math.Max(
+                        -trader.EnergyOutputPerTick,
+                        Math.Max(0f, trader.Props.PowerConsumption) * CompPower.WattsToWattDaysPerTick);
+                    if (gain + stored >= drawPerTick - 1e-7f && stored - reserve + gain >= 0f)
+                    {
+                        trader.PowerOn = true;
+                        gain -= drawPerTick;
+                        parent.TryGetComp<CompGlower>()?.UpdateLit(map);
+                    }
+                }
+            }
+        }
+
+        private static bool StunnedByEmp(ThingWithComps parent)
+        {
+            CompStunnable stunnable = parent.GetComp<CompStunnable>();
+            return stunnable != null && stunnable.StunHandler.Stunned && stunnable.StunHandler.StunFromEMP;
         }
 
         private static void SpawnBlueprintPass(Map map, DemoMapBlueprint blueprint, IntVec3 origin,
