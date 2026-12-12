@@ -186,7 +186,7 @@ namespace SmarterCombatAI.Observation
                 }
 
                 Thing aim = PawnReader.AimTarget(mate);
-                if (aim == null)
+                if (aim == null && Context.Tier.SeeIntents && BrainControl.IsControlled(mate))
                 {
                     BrainIntent intent = BrainControl.Intent(mate);
                     if (intent.Kind == IntentKind.Attack)

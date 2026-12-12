@@ -1285,10 +1285,13 @@ namespace SmarterCombatAI.Observation
                     v.NearestTeammateDistance = distance;
                 }
 
-                BrainIntent intent = BrainControl.Intent(ally);
-                if (intent.Kind == IntentKind.Move && intent.Target.IsValid && intent.Target.Cell == cell)
+                if (ctx.Tier.SeeIntents && BrainControl.IsControlled(ally))
                 {
-                    v.Reserved = true;
+                    BrainIntent intent = BrainControl.Intent(ally);
+                    if (intent.Kind == IntentKind.Move && intent.Target.IsValid && intent.Target.Cell == cell)
+                    {
+                        v.Reserved = true;
+                    }
                 }
             }
 
