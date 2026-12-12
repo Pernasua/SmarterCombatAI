@@ -243,6 +243,18 @@ namespace SmarterCombatAI.Tests.Brain
         }
 
         [Fact]
+        public void DemoScenarioHasAStartingPartWithoutExpansions()
+        {
+            var defs = XDocument.Load(FindRepoFile(Path.Combine("Defs", "DemoDefs", "SCA_Demos.xml")));
+            var scenario = defs.Root!.Elements("ScenarioDef").Single(d => (string)d.Element("defName") == "SCA_DemoScenario");
+
+            // ScenarioBase supplies only the Odyssey orbit layer. Core rejects an empty parts list.
+            var parts = scenario.Elements("scenario").Elements("parts").Elements("li");
+            Assert.Contains(parts, part => part.Element("def") != null &&
+                !part.AncestorsAndSelf().Any(e => e.Attribute("MayRequire") != null));
+        }
+
+        [Fact]
         public void DemoDefsXmlCoversEveryEmbeddedBlueprintWithUniqueNames()
         {
             string xmlPath = FindRepoFile(Path.Combine("Defs", "DemoDefs", "SCA_Demos.xml"));

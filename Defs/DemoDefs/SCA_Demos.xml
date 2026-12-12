@@ -7,6 +7,11 @@
     <scenario>
       <summary>Watch a live fight between two squads.</summary>
       <showInUI>false</showInUI>
+      <parts>
+        <li Class="ScenPart_NoPossessions">
+          <def>NoPossessions</def>
+        </li>
+      </parts>
     </scenario>
   </ScenarioDef>
 
