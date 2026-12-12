@@ -261,9 +261,15 @@ namespace SmarterCombatAI.Observation.Families
         public void Write(ObservationBuilder builder)
         {
             FamilySlots<Pawn> rows = builder.Frame.Enemies;
+            CePenetration myPenetration = default;
+            if (builder.UsesCombatExtended && rows.Count > 0)
+            {
+                myPenetration = CeDetector.Api.Penetration(builder.Context.Primary.Verb ?? builder.Context.Melee.Verb);
+            }
+
             for (int row = 0; row < rows.Count; row++)
             {
-                WriteRow(builder, rows.Writer(row), row, rows[row]);
+                WriteRow(builder, rows.Writer(row), row, rows[row], myPenetration);
             }
         }
 
@@ -292,7 +298,7 @@ namespace SmarterCombatAI.Observation.Families
             return weapon.MeleeDps * PawnReader.ArmorDamageFactor(victim.Sharp, weapon.MeleeArmorPenetration);
         }
 
-        private void WriteRow(ObservationBuilder builder, RowWriter w, int row, Pawn enemy)
+        private void WriteRow(ObservationBuilder builder, RowWriter w, int row, Pawn enemy, CePenetration myPenetration)
         {
             DecisionContext context = builder.Context;
             Pawn pawn = context.Pawn;
@@ -365,12 +371,13 @@ namespace SmarterCombatAI.Observation.Families
             w.Flag(allyInLineOfFire, lineOfFire.HasStandingTeammate(context, enemy));
             if (builder.UsesCombatExtended)
             {
-                CePenetration minePen = CeDetector.Api.Penetration(builder.Context.Primary.Verb ?? builder.Context.Melee.Verb);
-                CePenetration theirPen = CeDetector.Api.Penetration(theirVerb ?? DecisionContext.FirstMeleeVerb(enemy));
-                w.Linear(penetrateThemSharp, CeDetector.Api.Armor(enemy, StatDefOf.ArmorRating_Sharp, minePen.Sharp));
-                w.Linear(penetrateThemBlunt, CeDetector.Api.Armor(enemy, StatDefOf.ArmorRating_Blunt, minePen.Blunt));
-                w.Linear(penetrateMeSharp, CeDetector.Api.Armor(context.Pawn, StatDefOf.ArmorRating_Sharp, theirPen.Sharp));
-                w.Linear(penetrateMeBlunt, CeDetector.Api.Armor(context.Pawn, StatDefOf.ArmorRating_Blunt, theirPen.Blunt));
+                CePenetration theirPenetration = CeDetector.Api.Penetration(theirVerb ?? DecisionContext.FirstMeleeVerb(enemy));
+                var againstThem = snap.CeArmor.DamageShares(myPenetration);
+                var againstMe = builder.MyCeArmor.DamageShares(theirPenetration);
+                w.Linear(penetrateThemSharp, againstThem.Sharp);
+                w.Linear(penetrateThemBlunt, againstThem.Blunt);
+                w.Linear(penetrateMeSharp, againstMe.Sharp);
+                w.Linear(penetrateMeBlunt, againstMe.Blunt);
             }
 
             w.Flag(canShootNow, AttackMask.AllowsPrimary(builder.Frame, "enemy", row));

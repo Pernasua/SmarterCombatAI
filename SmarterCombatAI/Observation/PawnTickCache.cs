@@ -12,10 +12,8 @@ namespace SmarterCombatAI.Observation
     /// <summary>
     /// Reusable per-pawn observation snapshot shared within one <see cref="ObservationBuilder.Build"/>
     /// call and across decisions in the same tick batch (when no orders are applied between reads).
-    /// Also maintains a state-fingerprinted cross-tick cache of expensive slow-changing stats (weapon,
-    /// armor, psychic sensitivity/psylink, pain-shock threshold) during normal live play (disabled in
-    /// tests and live replay), invalidated immediately on any equipment, apparel, hediff, health, or
-    /// capacity change and capped by a 30-tick safety TTL.
+    /// During live play, slow stats can be reused for up to 30 ticks while the gear and health
+    /// fingerprint matches. CE ammunition, firing mode and suppression are read each tick.
     /// </summary>
     internal sealed class PawnTickCache
     {
@@ -140,9 +138,9 @@ namespace SmarterCombatAI.Observation
             {
                 if (isSelf && builder.UsesCombatExtended && !slots[idx].HasCeSelf)
                 {
-                    slots[idx].CeState = CeDetector.Api.PawnState(pawn, slots[idx].PrimarySlot.Verb, true);
-                    slots[idx].Armor = CeDetector.Api.ArmorRatingsOf(pawn, slots[idx].CeState);
-                    slots[idx].HasCeSelf = true;
+                    ref PawnSnapshot existing = ref slots[idx];
+                    existing.CeState = CeDetector.Api.PawnState(pawn, existing.PrimarySlot.Verb, true, existing.Armor);
+                    existing.HasCeSelf = true;
                 }
 
                 return ref slots[idx];
@@ -175,58 +173,75 @@ namespace SmarterCombatAI.Observation
             s.OnFire = pawn.GetAttachment(ThingDefOf.Fire) != null;
             s.AimTarget = PawnReader.AimTarget(pawn);
 
-            bool useStatCache = batchActive && !LiveCombatReplay.Enabled && !builder.UsesCombatExtended;
-            if (useStatCache)
-            {
-                StatFingerprint fp = ComputeFingerprint(pawn, in s.Health);
-                if (statCache.TryGetValue(id, out CachedPawnStats cached)
-                    && tick >= cached.Tick && tick - cached.Tick < StatCacheMaxAgeTicks
-                    && cached.Fingerprint.Equals(fp))
-                {
-                    s.Weapon = cached.Weapon;
-                    s.Armor = cached.Armor;
-                    s.Psychic = ReadDynamicPsychic(pawn, cached.PsychicSensitivity, cached.PsylinkLevel);
-                    s.DownStats = BuildDownStats(pawn, s.Shield, in s.Health, cached.CanPainShock,
-                        cached.HealthScale, cached.PainFactorProduct, cached.PainShockThreshold);
-                    return ref s;
-                }
-
-                s.Weapon = PawnReader.Weapon(pawn);
-                s.Armor = PawnReader.Armor(pawn);
-                s.Psychic = PawnReader.Psychic(pawn);
-                s.DownStats = PawnReader.ReadDownStats(pawn, s.Shield);
-                statCache[id] = new CachedPawnStats
-                {
-                    Tick = tick,
-                    Fingerprint = fp,
-                    Weapon = s.Weapon,
-                    Armor = s.Armor,
-                    PsychicSensitivity = s.Psychic.Sensitivity,
-                    PsylinkLevel = s.Psychic.PsylinkLevel,
-                    CanPainShock = s.DownStats.CanPainShock,
-                    HealthScale = s.DownStats.HealthScale,
-                    PainFactorProduct = s.DownStats.PainFactorProduct,
-                    PainShockThreshold = s.DownStats.PainShockThreshold,
-                };
-                return ref s;
-            }
-
-            s.Weapon = PawnReader.Weapon(pawn);
+            ReadStats(pawn, builder.UsesCombatExtended, ref s);
             if (builder.UsesCombatExtended)
             {
                 s.Weapon = CeDetector.Api.Weapon(s.PrimarySlot.Verb, s.Weapon);
-                s.CeState = CeDetector.Api.PawnState(pawn, s.PrimarySlot.Verb, isSelf);
+                s.CeState = CeDetector.Api.PawnState(pawn, s.PrimarySlot.Verb, isSelf, s.Armor);
                 s.HasCeSelf = isSelf;
-                s.Armor = CeDetector.Api.ArmorRatingsOf(pawn, s.CeState);
+            }
+
+            return ref s;
+        }
+
+        private void ReadStats(Pawn pawn, bool combatExtended, ref PawnSnapshot snapshot)
+        {
+            bool cache = batchActive && !LiveCombatReplay.Enabled;
+            int id = pawn.thingIDNumber;
+            StatFingerprint fingerprint = default;
+            CachedPawnStats cached = default;
+            if (cache)
+            {
+                fingerprint = ComputeFingerprint(pawn, snapshot.Health);
+                if (statCache.TryGetValue(id, out cached)
+                    && tick >= cached.Tick && tick - cached.Tick < StatCacheMaxAgeTicks
+                    && cached.Fingerprint.Equals(fingerprint))
+                {
+                    // A different CE round or fire mode can change a ranged attack without a gear swap.
+                    snapshot.Weapon = combatExtended
+                        ? PawnReader.Weapon(pawn, cached.Weapon.MeleeDps, cached.Weapon.MeleeArmorPenetration)
+                        : cached.Weapon;
+                    snapshot.Armor = cached.Armor;
+                    snapshot.CeArmor = cached.CeArmor;
+                    snapshot.Psychic = ReadDynamicPsychic(pawn, cached.PsychicSensitivity, cached.PsylinkLevel);
+                    snapshot.DownStats = BuildDownStats(pawn, snapshot.Shield, cached.CanPainShock,
+                        cached.HealthScale, cached.PainFactorProduct, cached.PainShockThreshold);
+                    return;
+                }
+            }
+
+            snapshot.Weapon = PawnReader.Weapon(pawn);
+            if (combatExtended)
+            {
+                snapshot.CeArmor = cached.CeArmor ?? new CeArmorProfile();
+                snapshot.Armor = CeDetector.Api.ReadArmor(pawn, pawn.apparel?.WornApparel, snapshot.CeArmor);
             }
             else
             {
-                s.Armor = PawnReader.Armor(pawn);
+                snapshot.Armor = PawnReader.Armor(pawn);
             }
 
-            s.Psychic = PawnReader.Psychic(pawn);
-            s.DownStats = PawnReader.ReadDownStats(pawn, s.Shield);
-            return ref s;
+            snapshot.Psychic = PawnReader.Psychic(pawn);
+            snapshot.DownStats = PawnReader.ReadDownStats(pawn, snapshot.Shield);
+            if (!cache)
+            {
+                return;
+            }
+
+            statCache[id] = new CachedPawnStats
+            {
+                Tick = tick,
+                Fingerprint = fingerprint,
+                Weapon = snapshot.Weapon,
+                Armor = snapshot.Armor,
+                CeArmor = snapshot.CeArmor,
+                PsychicSensitivity = snapshot.Psychic.Sensitivity,
+                PsylinkLevel = snapshot.Psychic.PsylinkLevel,
+                CanPainShock = snapshot.DownStats.CanPainShock,
+                HealthScale = snapshot.DownStats.HealthScale,
+                PainFactorProduct = snapshot.DownStats.PainFactorProduct,
+                PainShockThreshold = snapshot.DownStats.PainShockThreshold,
+            };
         }
 
         public int GetReadyAbilities(ref PawnSnapshot s, Pawn pawn, ObservationBuilder builder)
@@ -261,7 +276,7 @@ namespace SmarterCombatAI.Observation
             return state;
         }
 
-        private static PawnReader.DownStats BuildDownStats(Pawn victim, CompShield shield, in HealthSummary health,
+        private static PawnReader.DownStats BuildDownStats(Pawn victim, CompShield shield,
             bool canPainShock, float healthScale, float painFactorProduct, float painShockThreshold)
         {
             var stats = new PawnReader.DownStats
@@ -305,6 +320,7 @@ namespace SmarterCombatAI.Observation
                     unchecked
                     {
                         apparelHash = (apparelHash * 31) ^ worn[i].thingIDNumber;
+                        apparelHash = (apparelHash * 31) ^ worn[i].HitPoints;
                     }
                 }
             }
@@ -371,6 +387,7 @@ namespace SmarterCombatAI.Observation
             public StatFingerprint Fingerprint;
             public WeaponSummary Weapon;
             public ArmorRatings Armor;
+            public CeArmorProfile CeArmor;
             public float PsychicSensitivity;
             public int PsylinkLevel;
             public bool CanPainShock;
@@ -386,6 +403,7 @@ namespace SmarterCombatAI.Observation
         public VerbSlot PrimarySlot;
         public WeaponSummary Weapon;
         public ArmorRatings Armor;
+        public CeArmorProfile CeArmor;
         public CePawnValues CeState;
         public bool HasCeSelf;
         public StanceState Stance;

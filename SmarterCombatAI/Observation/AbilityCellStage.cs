@@ -104,7 +104,7 @@ namespace SmarterCombatAI.Observation
             combatExtended = builder.UsesCombatExtended;
             if (supportsGear)
             {
-                gearBefore = combatExtended ? GearOrders.ArmorNow(me, true) : builder.MyArmor;
+                gearBefore = builder.MyArmor;
             }
             sight.Sync(map, context.Tick);
             lists.Clear();

@@ -10,10 +10,8 @@ namespace SmarterCombatAI.CombatExtended
     // The optional assembly implements these operations. No CE types cross into the vanilla assembly.
     internal interface ICombatExtended
     {
-        CePawnValues PawnState(Pawn pawn, Verb primary, bool self);
-        ArmorRatings ArmorRatingsOf(Pawn pawn, in CePawnValues state);
-        float Armor(Pawn pawn, StatDef stat, float? penetration);
-        float Armor(Pawn pawn, StatDef stat, float? penetration, IReadOnlyList<Apparel> worn);
+        CePawnValues PawnState(Pawn pawn, Verb primary, bool self, in ArmorRatings armor);
+        ArmorRatings ReadArmor(Pawn pawn, IReadOnlyList<Apparel> worn, CeArmorProfile profile);
         CePenetration Penetration(Verb verb);
         CeVerbValues VerbState(Pawn pawn, Verb verb);
         WeaponSummary Weapon(Verb verb, WeaponSummary values);

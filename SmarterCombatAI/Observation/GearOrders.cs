@@ -34,6 +34,7 @@ namespace SmarterCombatAI.Observation
             AccessTools.MethodDelegate<Action<Building_OutfitStand, bool>>(AccessTools.Method(typeof(Building_OutfitStand), "SetAllowHauling"));
 
         private static readonly List<Apparel> NoApparel = new List<Apparel>();
+        private static readonly CeArmorProfile PreviewArmor = new CeArmorProfile();
         private static readonly List<Apparel> After = new List<Apparel>(16);
         private static readonly List<Apparel> ToStand = new List<Apparel>(8);
 
@@ -287,9 +288,6 @@ namespace SmarterCombatAI.Observation
             return new SelfGearValues { SuitingUp = true, SuitUpTicksLeft = left };
         }
 
-        /// <summary>The pawn's overall armor now, on the ruleset's measure (the self family's).</summary>
-        public static ArmorRatings ArmorNow(Pawn pawn, bool combatExtended) => ArmorOf(pawn, Worn(pawn), combatExtended);
-
         // The pawn's worn apparel; none for a pawn without an apparel tracker (a mechanoid or an animal).
         private static List<Apparel> Worn(Pawn pawn) => pawn.apparel?.WornApparel ?? NoApparel;
 
@@ -298,7 +296,7 @@ namespace SmarterCombatAI.Observation
         /// <summary>
         /// What the order at the cell would change (rwsim describe_gear): the apparel lying there worn
         /// (replacing what it cannot be worn with), else the swap at a stocked stand there. Absent
-        /// otherwise. <paramref name="before"/> is <see cref="ArmorNow"/>.
+        /// otherwise. <paramref name="before"/> holds the pawn's current armor.
         /// </summary>
         public static GearValues Describe(Pawn pawn, IntVec3 cell, bool combatExtended, in ArmorRatings before)
         {
@@ -357,7 +355,9 @@ namespace SmarterCombatAI.Observation
                 }
             }
 
-            ArmorRatings then = ArmorOf(pawn, After, combatExtended);
+            ArmorRatings then = combatExtended
+                ? CeDetector.Api.ReadArmor(pawn, After, PreviewArmor)
+                : PawnReader.Armor(pawn, After);
             values.SetArmorDeltas(then.Sharp - before.Sharp, then.Blunt - before.Blunt, then.Heat - before.Heat, combatExtended);
             values.GivesShieldBelt = GivesShield(After) && !GivesShield(worn);
             values.GivesUtilityPack = GivesPack(After) && !GivesPack(worn);
@@ -446,21 +446,6 @@ namespace SmarterCombatAI.Observation
             && (!CompBiocodable.IsBiocoded(apparel) || CompBiocodable.IsBiocodedFor(apparel, pawn));
 
         private static int EquipDelayTicks(Thing apparel) => (int)(apparel.GetStatValue(StatDefOf.EquipDelay) * 60f);
-
-        private static ArmorRatings ArmorOf(Pawn pawn, IReadOnlyList<Apparel> worn, bool combatExtended)
-        {
-            if (combatExtended)
-            {
-                return new ArmorRatings
-                {
-                    Sharp = CeDetector.Api.Armor(pawn, StatDefOf.ArmorRating_Sharp, null, worn),
-                    Blunt = CeDetector.Api.Armor(pawn, StatDefOf.ArmorRating_Blunt, null, worn),
-                    Heat = CeDetector.Api.Armor(pawn, StatDefOf.ArmorRating_Heat, null, worn),
-                };
-            }
-
-            return PawnReader.Armor(pawn, worn);
-        }
 
         private static bool GivesShield(List<Apparel> worn)
         {

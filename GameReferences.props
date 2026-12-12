@@ -1,12 +1,21 @@
 <Project>
-  <PropertyGroup>
-    <RimWorldManagedPath Condition="'$(RimWorldManagedPath)' == ''">$(ProgramFiles(x86))\Steam\steamapps\common\RimWorld</RimWorldManagedPath>
-    <HarmonyAssembliesPath Condition="'$(HarmonyAssembliesPath)' == ''">$(ProgramFiles(x86))\Steam\steamapps\workshop\content\294100\2009463077\1.7\Assemblies</HarmonyAssembliesPath>
-  </PropertyGroup>
-  <ItemGroup>
-    <Reference Include="Assembly-CSharp" HintPath="$(RimWorldManagedPath)\Assembly-CSharp.dll" Private="false" />
-    <Reference Include="UnityStubs" HintPath="$(RimWorldManagedPath)\UnityStubs.dll" Private="false" />
-    <Reference Include="Waylith.UnityCompat" HintPath="$(RimWorldManagedPath)\Waylith.UnityCompat.dll" Private="false" />
-    <Reference Include="0Harmony" HintPath="$(HarmonyAssembliesPath)\0Harmony.dll" Private="false" />
+  <ItemGroup Condition="'$(RimWorldManagedPath)' == ''">
+    <PackageReference Include="Krafs.Rimworld.Ref" Version="1.7.5028" ExcludeAssets="runtime" />
   </ItemGroup>
+  <ItemGroup Condition="'$(RimWorldManagedPath)' != ''">
+    <Reference Include="Assembly-CSharp" HintPath="$(RimWorldManagedPath)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="UnityStubs" HintPath="$(RimWorldManagedPath)/UnityStubs.dll" Private="false" />
+    <Reference Include="Waylith.UnityCompat" HintPath="$(RimWorldManagedPath)/Waylith.UnityCompat.dll" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HarmonyAssembliesPath)' == ''">
+    <PackageReference Include="Lib.Harmony" Version="3.0.0-rc.7" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HarmonyAssembliesPath)' != ''">
+    <Reference Include="0Harmony" HintPath="$(HarmonyAssembliesPath)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CopyModAssembly" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModAssemblyDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

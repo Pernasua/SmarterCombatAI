@@ -96,13 +96,13 @@ Use the .NET 10 SDK. The [test project](../SmarterCombatAI.Tests/) compiles the 
 dotnet test SmarterCombatAI.Tests/SmarterCombatAI.Tests.csproj
 ```
 
-The [core](../SmarterCombatAI/SmarterCombatAI.csproj) needs RimWorld 1.7 and Harmony. Build it alone for vanilla development.
+The [core project](../SmarterCombatAI/SmarterCombatAI.csproj) builds without a game installation. [GameReferences.props](../GameReferences.props) restores RimWorld 1.7.5028 and Harmony 3.0.0-rc.7 from NuGet for compilation.
 
 ```sh
-dotnet build SmarterCombatAI/SmarterCombatAI.csproj -c Release \
-  -p:RimWorldManagedPath="/path/to/RimWorld" \
-  -p:HarmonyAssembliesPath="/path/to/Harmony/1.7/Assemblies"
+dotnet build SmarterCombatAI/SmarterCombatAI.csproj -c Release
 ```
+
+To compile against an installed game, pass `-p:RimWorldManagedPath="/path/to/RimWorld"` and `-p:HarmonyAssembliesPath="/path/to/Harmony/1.7/Assemblies"`. Each path overrides its own NuGet reference.
 
 ### Combat Extended
 
@@ -114,12 +114,10 @@ When upgrading CE, check the reload guard in [Ammo.cs](../SmarterCombatAI.CE/Amm
 
 ```sh
 dotnet build SmarterCombatAI.sln -c Release \
-  -p:RimWorldManagedPath="/path/to/RimWorld" \
-  -p:HarmonyAssembliesPath="/path/to/Harmony/1.7/Assemblies" \
   -p:CombatExtendedReference="/path/to/CombatExtended.dll"
 ```
 
-Keep `LoadFolders.xml` at the mod root. Copy each Release DLL from its project’s `bin/Release/net10.0/` folder to the matching path.
+The full build also accepts `.rimworld-harness/references/CombatExtended.dll` at the repository root. Each project copies its DLL to the mod folder automatically. Build both projects together after changing the CE interface. Keep `LoadFolders.xml` at the mod root.
 
 | Mod file | Loaded for |
 |---|---|

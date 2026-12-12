@@ -11,7 +11,7 @@ namespace SmarterCombatAI.CombatExtended
 {
     internal sealed partial class CombatExtendedAdapter : ICombatExtended
     {
-        public CePawnValues PawnState(Pawn pawn, Verb primary, bool self)
+        public CePawnValues PawnState(Pawn pawn, Verb primary, bool self, in ArmorRatings armor)
         {
             var suppressable = pawn.TryGetComp<CompSuppressable>();
             float suppression = suppressable?.CurrentSuppression ?? 0f;
@@ -26,8 +26,8 @@ namespace SmarterCombatAI.CombatExtended
                 Hunkered = suppressable?.IsHunkering ?? false,
                 Magazine = size > 0 ? (float)ammo.CurMagCount / size : 0f,
                 Reloading = reloading,
-                Sharp = Armor(pawn, StatDefOf.ArmorRating_Sharp),
-                Blunt = Armor(pawn, StatDefOf.ArmorRating_Blunt),
+                Sharp = armor.Sharp,
+                Blunt = armor.Blunt,
             };
             if (self)
             {
@@ -43,21 +43,9 @@ namespace SmarterCombatAI.CombatExtended
             return values;
         }
 
-        public ArmorRatings ArmorRatingsOf(Pawn pawn, in CePawnValues state) => new ArmorRatings
+        public ArmorRatings ReadArmor(Pawn pawn, IReadOnlyList<Apparel> worn, CeArmorProfile profile)
         {
-            Sharp = state.Sharp,
-            Blunt = state.Blunt,
-            Heat = Armor(pawn, StatDefOf.ArmorRating_Heat),
-        };
-
-        public float Armor(Pawn pawn, StatDef stat, float? penetration = null) =>
-            Armor(pawn, stat, penetration, pawn.apparel?.WornApparel);
-
-        // Armor with the given worn apparel in place of the pawn's (rwsim part_armor over a worn list).
-        public float Armor(Pawn pawn, StatDef stat, float? penetration, IReadOnlyList<Apparel> worn)
-        {
-            float total = 0f;
-            float coverage = 0f;
+            profile.Clear();
             foreach (BodyPartRecord part in pawn.RaceProps.body.AllParts)
             {
                 if (part.depth != BodyPartDepth.Outside || (part.coverage < 0.1f
@@ -67,21 +55,24 @@ namespace SmarterCombatAI.CombatExtended
                     continue;
                 }
 
-                float rating = ArmorUtilityCE.PartialStat(pawn, stat, part);
+                float sharp = ArmorUtilityCE.PartialStat(pawn, StatDefOf.ArmorRating_Sharp, part);
+                float blunt = ArmorUtilityCE.PartialStat(pawn, StatDefOf.ArmorRating_Blunt, part);
+                float heat = ArmorUtilityCE.PartialStat(pawn, StatDefOf.ArmorRating_Heat, part);
                 if (worn != null)
                 {
                     for (int i = 0; i < worn.Count; i++)
                     {
-                        rating += ArmorUtilityCE.PartialStat(worn[i], stat, part);
+                        Apparel item = worn[i];
+                        sharp += ArmorUtilityCE.PartialStat(item, StatDefOf.ArmorRating_Sharp, part);
+                        blunt += ArmorUtilityCE.PartialStat(item, StatDefOf.ArmorRating_Blunt, part);
+                        heat += ArmorUtilityCE.PartialStat(item, StatDefOf.ArmorRating_Heat, part);
                     }
                 }
 
-                total += part.coverage * (penetration.HasValue
-                    ? CePenetration.DamageShare(rating, penetration.Value, stat == StatDefOf.ArmorRating_Sharp) : rating);
-                coverage += part.coverage;
+                profile.Add(part.coverage, sharp, blunt, heat);
             }
 
-            return coverage > 0f ? total / coverage : penetration.HasValue ? 1f : 0f;
+            return new ArmorRatings { Sharp = profile.Sharp, Blunt = profile.Blunt, Heat = profile.Heat };
         }
 
         private static ThingDef Projectile(Verb verb) =>
@@ -179,9 +170,10 @@ namespace SmarterCombatAI.CombatExtended
         public WeaponSummary Weapon(Verb verb, WeaponSummary values)
         {
             if (verb is not Verb_LaunchProjectileCE) return values;
-            ProjectileProperties props = Projectile(verb)?.projectile;
+            ThingDef projectile = Projectile(verb);
+            ProjectileProperties props = projectile?.projectile;
             Thing gun = verb.EquipmentSource;
-            CePenetration penetration = RoundPenetration(Projectile(verb), gun);
+            CePenetration penetration = RoundPenetration(projectile, gun);
             values.BurstShots = Shots(verb);
             if (props != null)
             {

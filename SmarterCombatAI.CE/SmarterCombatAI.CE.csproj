@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <ModAssemblyDir>../Compat/CE/Assemblies</ModAssemblyDir>
     <Deterministic>true</Deterministic>
     <PathMap>$(MSBuildProjectDirectory)=/_/SmarterCombatAI.CE</PathMap>
     <CombatExtendedReference Condition="'$(CombatExtendedReference)' == ''">$(MSBuildThisFileDirectory)../.rimworld-harness/references/CombatExtended.dll</CombatExtendedReference>

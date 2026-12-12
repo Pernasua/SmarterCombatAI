@@ -136,6 +136,17 @@ Lower is faster. The 95th percentile shows how long the slower ticks took. For e
 
 Each run timed 600 simulation ticks after 120 warmup ticks. These timings exclude raid setup and rendering. Large bases, other mods and faster game speeds can change how smoothly your colony runs.
 
+### Combat Extended
+
+With CE Gear v6.0, two simultaneous 9,000-point raids spawned 214 raiders. Reusing armor measurements brought the average tick time down from **23.91 ms to 10.67 ms**. Both runs processed 1,200 decisions over 600 measured ticks.
+
+| Combat Extended build | Average | Median | 95th percentile |
+| --- | ---: | ---: | ---: |
+| [Before the change](https://github.com/Pernasua/SmarterCombatAI/commit/1aeb916eb8ecd0ee0b6daddadc610176fc9a0a6a) | 23.91 ms | 23.15 ms | 37.24 ms |
+| With [cached armor and pawn stats](docs/observation.md#combat-extended-armor) | 10.67 ms | 9.96 ms | 16.92 ms |
+
+Both runs used [Combat Extended for RimWorld 1.7](https://github.com/CombatExtended-Continued/CombatExtended/tree/6903f44584c671de0e7c82fe2e06ea434471c9cf) on the same PC and flat map setup described above. Each run used the same raid seed and 120 warmup ticks. These raids spawned melee attackers. Raids with ranged attackers can have different costs.
+
 ## Compatibility with other mods
 
 Modded gear works through RimWorld’s live stats. The model can compare two coats made of different materials or judge a new weapon by its range, damage and firing speed. Material and quality matter whenever they change those stats.

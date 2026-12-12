@@ -71,6 +71,12 @@ The nearest standing enemies come first, followed by downed enemies. Thing ID br
 
 A movement candidate, a ground shot and an ability target can point to the same map cell. Each has its own row because travel cost, blast radius and spell targeting answer different questions.
 
+## Combat Extended armor
+
+The [CE adapter](../SmarterCombatAI.CE/Observations.cs) reads each covered body part once for sharp, blunt and heat protection. The [armor profile](../SmarterCombatAI/Brain/Observation/CeArmorProfile.cs) keeps the individual sharp and blunt ratings. Each matchup uses those ratings before averaging by coverage, so a heavily protected torso cannot hide a gap elsewhere.
+
+During play, [PawnTickCache](../SmarterCombatAI/Observation/PawnTickCache.cs) reuses slow stats for up to 30 ticks. It checks equipment, apparel condition and health on each new snapshot. Ammo, firing mode and suppression stay current. Previewing an outfit uses a separate profile. Replay recording bypasses the cross-tick cache.
+
 ## How a live fight maps to training
 
 The model expects the same inputs in a colony that it saw in simulated fights. Some come from the map, others from settings.

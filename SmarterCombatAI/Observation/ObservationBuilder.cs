@@ -100,6 +100,7 @@ namespace SmarterCombatAI.Observation
         /// <summary>The last build's deciding pawn's overall armor (rwsim my_armor).</summary>
         public ArmorRatings MyArmor { get; private set; }
 
+        internal CeArmorProfile MyCeArmor { get; private set; }
         internal CePawnValues MyCeState { get; private set; }
 
         /// <summary>A usable list the families reuse (ready_abilities_count).</summary>
@@ -133,6 +134,7 @@ namespace SmarterCombatAI.Observation
             ref PawnSnapshot selfSnap = ref PawnCache.Get(pawn, this, isSelf: true);
             MyWeapon = selfSnap.Weapon;
             MyArmor = selfSnap.Armor;
+            MyCeArmor = selfSnap.CeArmor;
             MyCeState = selfSnap.CeState;
             MyDownStats = selfSnap.DownStats;
             ComputeTeammateAims();

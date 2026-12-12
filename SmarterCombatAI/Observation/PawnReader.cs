@@ -452,6 +452,11 @@ namespace SmarterCombatAI.Observation
         public static WeaponSummary Weapon(Pawn pawn)
         {
             ReadMeleeStats(pawn, out float meleeDps, out float meleeAp);
+            return Weapon(pawn, meleeDps, meleeAp);
+        }
+
+        internal static WeaponSummary Weapon(Pawn pawn, float meleeDps, float meleeAp)
+        {
             var row = new WeaponSummary
             {
                 MeleeDps = meleeDps,
