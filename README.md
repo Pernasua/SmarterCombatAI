@@ -4,7 +4,7 @@ Smarter Combat AI uses **machine learning** to guide pawns in **RimWorld 1.7**. 
 
 The model runs offline on your CPU. Raiders, allies and combat mechs use it by default. You choose which colonists use it.
 
-[Try a fight](#try-a-fight) · [Decisions](#how-a-pawn-decides) · [Architecture](#model-architecture) · [Training](#how-the-models-learned) · [Mod compatibility](#compatibility-with-other-mods)
+[Try a fight](#try-a-fight) · [Difficulty](#choosing-a-difficulty) · [Benchmarks](#raid-benchmarks) · [Decisions](#how-a-pawn-decides) · [Architecture](#model-architecture) · [Training](#how-the-models-learned) · [Mod compatibility](#compatibility-with-other-mods)
 
 ## Try a fight
 
@@ -18,6 +18,22 @@ Select a pawn and open **Tactics** to see its current order, other choices and i
 - **Colonists** lets you choose who fights automatically. Turn on **Combat brain for this pawn** in each colonist’s Tactics tab.
 
 Draft a colonist or mech to take over. Undraft to resume automatic control.
+
+## Choosing a difficulty
+
+Start with **Medium** for smarter raids that give you time to respond. In **Mod settings → Smarter Combat AI → General → Tactical tier**, set **Enemies** separately from **Colonists and allies**. Enemies default to **Auto**. Colonists and allies default to **High**.
+
+The same trained model runs at every tier. The settings change what a pawn considers, how quickly it reacts and how often it makes mistakes. Imagine one of your colonists steps out of cover.
+
+| Tier | What to expect |
+| --- | --- |
+| **Auto** | Follows the storyteller’s threat scale. Peaceful and Community builder use Low, Adventure story uses Medium, and Strive to survive or higher uses High. Auto never picks Unshackled. |
+| **Low** | Enemies may miss the opening. They react slowly, focus on a few targets and positions, and can’t see their teammates’ intended actions. |
+| **Medium** | Enemies can coordinate and look for a better angle. They still hesitate and make mistakes, giving you time to get back behind cover. |
+| **High** | Enemies notice openings faster and consider more targets and positions. They make fewer mistakes and tend to stick with an order once chosen. |
+| **Unshackled** | Enemies can switch orders at their next decision without an extra delay. They choose the model’s preferred action without added randomness. They can still misjudge the fight. |
+
+By default, Shooting, Melee and traits affect how quickly and reliably humanlike pawns act. A veteran can react faster than a rookie at the same tier. **Combat mechs always use Unshackled** while the brain controls them. See the [exact tier settings](docs/README.md#tier-presets) for the numbers.
 
 ## How a pawn decides
 
@@ -81,6 +97,23 @@ The v6.0 actors started with **behavior cloning**. They learned from earlier Rim
 The C++ trainer uses MLX and [Ordered Policy Optimization (OPO)](https://arxiv.org/abs/2611.08936), a variant of Proximal Policy Optimization (PPO). During training, a **critic** estimates future reward across 51 bins to guide policy updates. A separate training step fits the win predictor to simulated battle outcomes.
 
 Three v6.0 training stages recorded **13,736,996 pawn decisions** and **19,647 completed battles**. The two vanilla stages contributed 7,181,502 decisions and the final Combat Extended stage contributed 6,555,494. These figures exclude earlier training runs.
+
+## Raid benchmarks
+
+The AI runs on the **CPU**. In the seven-raider test, the game averaged **0.76 ms per simulation tick** with the combat brain on. With two large raids at once, it averaged **7.67 ms**. At normal speed, RimWorld aims for 60 ticks per second, which leaves about **16.67 ms** for each tick.
+
+| Raid size | Combat brain | Raiders | Average | Median | 95th percentile |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Small, 600 points | Off | 7 | 0.33 ms | 0.19 ms | 0.62 ms |
+| Small, 600 points | On | 7 | 0.76 ms | 0.28 ms | 2.21 ms |
+| Large, 2 × 9,000 points | Off | 214 | 3.03 ms | 2.52 ms | 5.55 ms |
+| Large, 2 × 9,000 points | On | 210 | 7.67 ms | 7.01 ms | 12.39 ms |
+
+Lower is faster. The 95th percentile shows how long the slower ticks took. For example, 95% of ticks in the large raid with the brain on finished in 12.39 ms or less. Individual ticks can take longer.
+
+**Test setup.** [Release build 1aeb916](https://github.com/Pernasua/SmarterCombatAI/commit/1aeb916eb8ecd0ee0b6daddadc610176fc9a0a6a), RimWorld 1.7, Vanilla Gear v6.0, Intel Core i7-11700K, 32 GB RAM. Each row is one run on a fresh, flat 250 × 250 test map with three colonists. The mod stayed loaded in both modes. The two large runs used the same raid points and spawned slightly different groups.
+
+Each run timed 600 simulation ticks after 120 warmup ticks. These timings exclude raid setup and rendering. Large bases, other mods and faster game speeds can change how smoothly your colony runs.
 
 ## Compatibility with other mods
 

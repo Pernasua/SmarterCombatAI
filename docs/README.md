@@ -48,13 +48,13 @@ sequenceDiagram
 
 On High, the pawn can react to a hit after 6 ticks. The current move is protected for 20 ticks from its start. Tick 120 lifts the restriction without scheduling a decision.
 
-The [scheduler](../SmarterCombatAI/Brain/Control/DecisionRounds.cs) lets up to two pawns decide per game tick (scaling up to four in raids with 32 or more controlled pawns while forward passes run asynchronously on background worker threads). Teams take turns. Within a team the longest wait wins, with a shuffle to break ties. If two opponents decide in the same round, both see the same game state. Teammates act in separate rounds so the second can see the first pawn’s orders.
+The [scheduler](../SmarterCombatAI/Brain/Control/DecisionRounds.cs) lets up to two pawns start a decision each game tick, even in large raids. The mod normally runs the model on [background CPU threads](../SmarterCombatAI/Control/DecisionSources.cs). Teams take turns. Within a team the longest wait wins, with a shuffle to break ties. If two opponents decide in the same round, both see the same game state. Teammates act in separate rounds so the second can see the first pawn’s orders.
 
 The limit spreads CPU work across ticks. A waiting pawn keeps its current intent and pending events. The director checks for player orders and live targets again before applying an order.
 
 ### Tier presets
 
-Every tier uses the same actor. These [presets](../SmarterCombatAI/Brain/Control/TierSettings.cs) give the limits before skill adjustments. The cell count includes the pawn’s current position.
+See [Choosing a difficulty](../README.md#choosing-a-difficulty) for play examples. Every tier uses the same actor. These [presets](../SmarterCombatAI/Brain/Control/TierSettings.cs) give the limits before skill adjustments. The cell count includes the pawn’s current position.
 
 | Tier | Enemies | Cells | Reaction (ticks) | Switch (ticks) | Execution noise | Temperature |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
