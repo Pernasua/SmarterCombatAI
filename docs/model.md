@@ -26,7 +26,7 @@ flowchart TD
 
 ## Default models
 
-| | Vanilla Gear v6.0 | Combat Extended Gear v6.0 |
+| | Vanilla Gear v6.2 | Combat Extended Gear v6.2 |
 | --- | ---: | ---: |
 | Input schema | [`v4_gear`, version 12](../Models/brain_vanilla_v4/schema.json) | [`v4_ce_gear`, version 13](../Models/brain_ce_v4/schema.json) |
 | Actor parameters | 2,155,917 | 2,164,557 |
@@ -47,9 +47,9 @@ At startup and on **Reload model**, [ModelHost](../SmarterCombatAI/Control/Model
 
 ## How the actors learned
 
-Both policies started with **behavior cloning**. They learned to imitate combat decisions, including examples of changing gear in Vanilla and crewing turrets in CE. That gave them a way to practice orders that require several steps before they pay off.
+Earlier policies used **behavior cloning** to learn from examples of changing gear in Vanilla and crewing turrets in CE. That gave them a way to practice orders that require several steps before they pay off.
 
-**Reinforcement learning** then refined the policies in simulated fights. The reward included the outcome, allied casualties and role-specific costs such as damage to a defended base. In Vanilla Gear a win contributes 2 and a loss or timeout contributes 0. Discounting favors an earlier win without making a delayed loss more attractive.
+Both v6.2 models continued training through **reinforcement learning** in simulated fights. Vanilla Gear uses the weights from update 350. CE Gear averages the weights from updates 140 and 160 equally. The reward included the outcome, allied casualties and role-specific costs such as damage to a defended base. In Vanilla Gear a win contributes 2 and a loss or timeout contributes 0. Discounting favors an earlier win without making a delayed loss more attractive.
 
 During training a **critic** estimated future reward across 51 bins from −1 to 3, using the scenario type, team and opponent category as extra context. The game leaves the critic out of the decision loop. The game runs a single C# actor forward pass per decision.
 

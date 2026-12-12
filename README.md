@@ -103,7 +103,7 @@ Each decision model pairs two networks. The [actor](SmarterCombatAI/Brain/ActorI
 
 The actor uses **cross-attention** to relate each destination to the battlefield and **self-attention** to compare movement options with one another. It combines four vectors representing the battlefield, current cell, movement options and ability targets into a single 160-dimensional vector. From this it scores the action type and the choices that go with it, such as a target and attack mode.
 
-### Bundled v6.0 models
+### Bundled v6.2 models
 
 | Model specification | [Vanilla Gear](Models/brain_vanilla_v4/model.json) | [Combat Extended Gear](Models/brain_ce_v4/model.json) |
 | --- | ---: | ---: |
@@ -123,11 +123,11 @@ The combat AI was built from scratch for RimWorld and trained in this standalone
 
 ### How the models learned
 
-The v6.0 actors started with **behavior cloning**. They learned from earlier RimWorld models and examples of multi-step tasks such as changing equipment. **Reinforcement learning** then let them improve through simulated battles against a mix of opponents, including earlier versions of themselves. Rewards accounted for the outcome, allied casualties and role-specific goals such as protecting a base.
+Earlier models learned multi-step tasks such as changing equipment through **behavior cloning**. The v6.2 models continued training through **reinforcement learning** in simulated battles against a mix of opponents, including earlier versions of themselves. Rewards accounted for the outcome, allied casualties and role-specific goals such as protecting a base.
 
 The C++ trainer uses MLX and [Ordered Policy Optimization (OPO)](https://arxiv.org/abs/2611.08936), a variant of Proximal Policy Optimization (PPO). During training, a **critic** estimates future reward across 51 bins to guide policy updates. A separate training step fits the win predictor to simulated battle outcomes.
 
-Three v6.0 training stages recorded **13,736,996 pawn decisions** and **19,647 completed battles**. The two vanilla stages contributed 7,181,502 decisions and the final Combat Extended stage contributed 6,555,494. These figures exclude earlier training runs.
+The 350 training updates that produced [Vanilla Gear v6.2](Models/brain_vanilla_v4/model.json) recorded **11,477,635 pawn decisions** and **13,008 completed battles**. These figures exclude earlier training runs and the separate Combat Extended model.
 
 ## Raid benchmarks
 
