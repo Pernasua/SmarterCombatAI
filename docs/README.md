@@ -65,7 +65,28 @@ See [Choosing a difficulty](../README.md#choosing-a-difficulty) for play example
 
 By default enemies follow the storyteller’s threat scale. They start at Low, reach Medium at 0.45 and High at 0.8. Allies and colonists start at High. Low hides teammate intents.
 
-[Human proficiency](../SmarterCombatAI/Control/BrainControl.cs) uses the higher of Shooting and Melee, adjusted for traits. It changes reaction time, decision frequency, noise and [sampling temperature](actions.md#why-tactics-can-rank-a-different-action-first). Turning skill scaling off sets temperature to zero and retains the tier’s execution noise. Combat mechanoids always use Unshackled.
+### Combat skill and traits
+
+[BrainControl](../SmarterCombatAI/Control/BrainControl.cs) takes the higher of Shooting and Melee. It adds the effects of active traits and clamps the result to the equivalent of 0 to 20 skill points. This score only affects tactical decisions. It does not change the pawn’s actual skill levels.
+
+| Trait | Adjustment in equivalent skill points |
+| --- | --- |
+| Careful shooter / Trigger-happy | +0.4 / −0.4 when Shooting is at least as high as Melee, otherwise 0 |
+| Brawler | +0.6 when Melee is at least as high as Shooting, otherwise −0.6 |
+| Nimble, Tough | +0.6 each |
+| Wimp | −1.2 |
+
+[TierSettings.ForPawn](../SmarterCombatAI/Brain/Control/TierSettings.cs) applies that score to the selected tier. Adjust the routine interval under **Tuning → Decision interval**. The default is 30 ticks, or half a second at normal speed. Changes within each band are linear. Timing rounds to the nearest tick.
+
+- **Below 5**, the penalty grows as the score falls. At 0, add 18 reaction ticks, 24 ticks to the routine interval, 10 percentage points to execution noise and 0.15 to sampling temperature.
+- **From 5 through 11**, use the tier’s values and the configured decision interval.
+- **Above 11**, reaction delay, execution noise and temperature decrease to zero at 20. If the configured interval exceeds 30 ticks, it falls toward 30. Intervals of 30 ticks or less stay as configured.
+
+At the default 30-tick interval, a level 16 fighter on Medium has an 11-tick reaction delay, 4.44% execution noise and a temperature of about 0.067. A level 2 fighter has a 44-tick routine interval, a 35-tick reaction delay, 16% execution noise and a temperature of 0.24. Both retain Medium’s attention, coordination and order-switch limits.
+
+[The decision clock](../SmarterCombatAI/Brain/Control/DecisionClock.cs) makes a pawn eligible when either the interval expires or an event reaches it. The scheduler can delay the turn. [Sampling](actions.md#why-tactics-can-rank-a-different-action-first) affects the model’s choice. [Execution noise](../SmarterCombatAI/Brain/Control/ExecutionNoise.cs) can then draw a legal Continue, Idle, Move or Attack order. This draw can repeat the original order or replace an ability. It never selects a random ability.
+
+Turning **Scale humanlike tactics with combat skill** off keeps the tier’s reaction delay, execution noise and configured interval but sets temperature to zero. **Unshackled** and brain-controlled combat mechs bypass the entire adjustment, including the custom interval. They use a 30-tick routine interval with no added event delay, sampling randomness, random order draw or switch delay.
 
 ## Build and test
 

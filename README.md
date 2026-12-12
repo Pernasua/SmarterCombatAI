@@ -33,7 +33,28 @@ The same trained model runs at every tier. The settings change what a pawn consi
 | **High** | Enemies notice openings faster and consider more targets and positions. They make fewer mistakes and tend to stick with an order once chosen. |
 | **Unshackled** | Enemies can switch orders at their next decision without an extra delay. They choose the model’s preferred action without added randomness. They can still misjudge the fight. |
 
-By default, Shooting, Melee and traits affect how quickly and reliably humanlike pawns act. A veteran can react faster than a rookie at the same tier. **Combat mechs always use Unshackled** while the brain controls them. See the [exact tier settings](docs/README.md#tier-presets) for the numbers.
+### Why two raiders on Medium fight differently
+
+**Scale humanlike tactics with combat skill** is on by default under **General**. It applies to humanlike enemies, colonists and allies. The brain starts with the higher of **Shooting** and **Melee**, regardless of the equipment a pawn is carrying. A pawn with Melee 16 and Shooting 3 can recognize an opening quickly even if their aim is poor.
+
+Imagine four raiders take a hit just after choosing an order. Here’s how they respond on **Medium** with the default decision interval and no relevant traits. Times are in game seconds at normal speed.
+
+| Best combat skill | How soon the hit can prompt a decision | Routine check interval | Chance to draw a random legal order |
+| --- | ---: | ---: | ---: |
+| 2 | 0.58 s | 0.73 s | 16% |
+| 8 | 0.40 s | 0.50 s | 10% |
+| 16 | 0.18 s | 0.50 s | 4.4% |
+| 20 | No added delay | 0.50 s | 0% |
+
+A hit or a target going down can prompt an early decision. A routine check can also come first. A pawn may have to wait for its turn in a large raid. A quicker decision doesn’t guarantee a new order.
+
+Skill affects **which order wins** in two ways. When two moves score about the same, a rookie is more likely to pick the runner-up. After the model chooses, the game can also draw a random legal order. The last column shows the chance of that draw. It can pick the same order again.
+
+**Traits can move a pawn up or down.** Tough and Nimble each help, and Wimp lowers the score. When Shooting matches or beats Melee, Careful shooter helps and Trigger-happy hurts. Brawler helps when Melee matches or beats Shooting and hurts otherwise. Suppressed traits have no effect.
+
+**The tier still sets the limits.** A level 20 fighter on Medium can react without extra delay, but still considers at most six enemies and twelve positions and usually has to keep a new order for 12 ticks. **Unshackled** allows 16 enemies and 32 positions, removes the switch delay and ignores skill scaling. Combat mechs always use Unshackled while the brain controls them.
+
+Turn skill scaling off to give humanlike pawns on the same tier identical decision rules. They’ll pick the highest-scoring option, though the tier can still give them a random order. See the [skill and trait calculations](docs/README.md#combat-skill-and-traits) and [tier settings](docs/README.md#tier-presets).
 
 ## How a pawn decides
 
@@ -119,7 +140,7 @@ Each run timed 600 simulation ticks after 120 warmup ticks. These timings exclud
 
 Modded gear works through RimWorld’s live stats. The model can compare two coats made of different materials or judge a new weapon by its range, damage and firing speed. Material and quality matter whenever they change those stats.
 
-An unfamiliar item, gene, health condition or ability no longer switches off the AI. The model skips abilities it can’t use. New mechanics may need dedicated support, as [Combat Extended](docs/README.md#combat-extended) does.
+The model skips abilities it can’t use. New mechanics may need dedicated support, as [Combat Extended](docs/README.md#combat-extended) does.
 
 [Unsupported combatants](SmarterCombatAI/Control/Coverage.cs), such as a new race or a mutant, can still return a pawn or its side to RimWorld’s regular AI. Check **Tactics** for the reason.
 
