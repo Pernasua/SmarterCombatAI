@@ -204,6 +204,14 @@ namespace SmarterCombatAI.Tests.Brain.Control
         }
 
         [Fact]
+        public void SwitchDisciplineNeverBlocksRecovery()
+        {
+            Assert.True(Discipline.ShouldRefuseSwitch(20, 100, 115, needsRecovery: false));
+            Assert.False(Discipline.ShouldRefuseSwitch(20, 100, 115, needsRecovery: true));
+            Assert.False(Discipline.ShouldRefuseSwitch(20, 100, 120, needsRecovery: false));
+        }
+
+        [Fact]
         public void TheBudgetMeterReportsMeansRatesAndTheWorstTick()
         {
             var meter = new BudgetMeter();
@@ -230,6 +238,85 @@ namespace SmarterCombatAI.Tests.Brain.Control
             Assert.Equal(10.0, report.WorstTickMs, 3);
             Assert.Equal(30, report.AllTimeWorstTick);
             Assert.Equal(6, report.Decisions);
+        }
+
+        [Fact]
+        public void FastReleaseCapsMemoryOnlyWhenEnabledAndNoThreatsRemain()
+        {
+            Assert.Equal(120, InCombatRule.EffectiveMemoryWhenNoThreats(600, true));
+            Assert.Equal(60, InCombatRule.EffectiveMemoryWhenNoThreats(60, true));
+            Assert.Equal(600, InCombatRule.EffectiveMemoryWhenNoThreats(600, false));
+
+            int noThreatMemory = InCombatRule.EffectiveMemoryWhenNoThreats(600, true);
+            var signals = new CombatSignals
+            {
+                SeatGate = true,
+                NearestThreatDistance = float.PositiveInfinity,
+                TicksSinceHarmed = 100,
+                TicksSinceAttacked = 99999,
+            };
+            Assert.Equal(CombatReason.RecentlyHarmed, InCombatRule.Evaluate(signals, noThreatMemory));
+
+            signals.TicksSinceHarmed = 121;
+            Assert.Equal(CombatReason.None, InCombatRule.Evaluate(signals, noThreatMemory));
+        }
+
+        [Fact]
+        public void SidearmSwapPolicyDrawsOnMeleeAndRestoresAfterDelay()
+        {
+            Assert.Equal(SidearmSwapAction.DrawMelee, SidearmSwapPolicy.Evaluate(
+                autoSwapped: false, primaryIsMelee: false, primaryIsRanged: true,
+                sidearmIsMelee: true, sidearmIsRanged: false,
+                closeMeleeThreat: true, hysteresisMeleeThreat: true,
+                tick: 100, lastThreatTick: -1, swapBackDelayTicks: 120));
+
+            Assert.Equal(SidearmSwapAction.None, SidearmSwapPolicy.Evaluate(
+                autoSwapped: false, primaryIsMelee: true, primaryIsRanged: false,
+                sidearmIsMelee: true, sidearmIsRanged: false,
+                closeMeleeThreat: true, hysteresisMeleeThreat: true,
+                tick: 100, lastThreatTick: -1, swapBackDelayTicks: 120));
+
+            Assert.Equal(SidearmSwapAction.None, SidearmSwapPolicy.Evaluate(
+                autoSwapped: false, primaryIsMelee: false, primaryIsRanged: true,
+                sidearmIsMelee: false, sidearmIsRanged: false,
+                closeMeleeThreat: true, hysteresisMeleeThreat: true,
+                tick: 100, lastThreatTick: -1, swapBackDelayTicks: 120));
+
+            Assert.Equal(SidearmSwapAction.None, SidearmSwapPolicy.Evaluate(
+                autoSwapped: true, primaryIsMelee: true, primaryIsRanged: false,
+                sidearmIsMelee: false, sidearmIsRanged: true,
+                closeMeleeThreat: false, hysteresisMeleeThreat: true,
+                tick: 500, lastThreatTick: 100, swapBackDelayTicks: 120));
+
+            Assert.Equal(SidearmSwapAction.None, SidearmSwapPolicy.Evaluate(
+                autoSwapped: true, primaryIsMelee: true, primaryIsRanged: false,
+                sidearmIsMelee: false, sidearmIsRanged: true,
+                closeMeleeThreat: false, hysteresisMeleeThreat: false,
+                tick: 219, lastThreatTick: 100, swapBackDelayTicks: 120));
+
+            Assert.Equal(SidearmSwapAction.RestoreRanged, SidearmSwapPolicy.Evaluate(
+                autoSwapped: true, primaryIsMelee: true, primaryIsRanged: false,
+                sidearmIsMelee: false, sidearmIsRanged: true,
+                closeMeleeThreat: false, hysteresisMeleeThreat: false,
+                tick: 220, lastThreatTick: 100, swapBackDelayTicks: 120));
+
+            Assert.Equal(SidearmSwapAction.None, SidearmSwapPolicy.Evaluate(
+                autoSwapped: true, primaryIsMelee: true, primaryIsRanged: false,
+                sidearmIsMelee: false, sidearmIsRanged: true,
+                closeMeleeThreat: false, hysteresisMeleeThreat: false,
+                tick: 159, lastThreatTick: 100, swapBackDelayTicks: 0));
+
+            Assert.Equal(SidearmSwapAction.RestoreRanged, SidearmSwapPolicy.Evaluate(
+                autoSwapped: true, primaryIsMelee: true, primaryIsRanged: false,
+                sidearmIsMelee: false, sidearmIsRanged: true,
+                closeMeleeThreat: false, hysteresisMeleeThreat: false,
+                tick: 160, lastThreatTick: 100, swapBackDelayTicks: 0));
+
+            Assert.Equal(SidearmSwapAction.None, SidearmSwapPolicy.Evaluate(
+                autoSwapped: true, primaryIsMelee: true, primaryIsRanged: false,
+                sidearmIsMelee: false, sidearmIsRanged: false,
+                closeMeleeThreat: false, hysteresisMeleeThreat: false,
+                tick: 500, lastThreatTick: 100, swapBackDelayTicks: 120));
         }
 
         private static void AssertTier(TierSettings tier, int reaction, int enemies, int candidates, bool intents,
