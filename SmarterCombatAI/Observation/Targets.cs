@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using RimWorld;
 using SmarterCombatAI.Brain.Observation;
+using SmarterCombatAI.Control;
 using SmarterCombatAI.Replay;
 using Verse;
 using Verse.AI;
@@ -169,29 +170,14 @@ namespace SmarterCombatAI.Observation
         public static StructureRelation RelationOf(DecisionContext context, Thing thing)
         {
             Faction faction = thing.Faction;
-            if (faction != null)
-            {
-                if (faction == context.Pawn.Faction)
-                {
-                    return StructureRelation.Friendly;
-                }
+            if (faction == null)
+                return StructureRelation.Neutral;
 
-                List<Pawn> mates = context.Teammates;
-                for (int i = 0; i < mates.Count; i++)
-                {
-                    if (mates[i].Faction == faction)
-                    {
-                        return StructureRelation.Friendly;
-                    }
-                }
+            // The nearest teammates shown to the model can all belong to one faction.
+            if (Coverage.OwnSide(context.Pawn, faction))
+                return StructureRelation.Friendly;
 
-                if (context.Pawn.HostileTo(faction))
-                {
-                    return StructureRelation.Hostile;
-                }
-            }
-
-            return StructureRelation.Neutral;
+            return context.Pawn.HostileTo(faction) ? StructureRelation.Hostile : StructureRelation.Neutral;
         }
 
         private void CollectStructures(DecisionContext context)

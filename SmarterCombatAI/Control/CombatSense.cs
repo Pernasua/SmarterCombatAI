@@ -180,8 +180,7 @@ namespace SmarterCombatAI.Control
                 }
 
                 Job job = pawn.CurJob;
-                return job != null && job.targetA.Thing == victim
-                                   && (job.def == JobDefOf.AttackStatic || job.def == JobDefOf.AttackMelee || job.def == JobDefOf.UseVerbOnThing);
+                return IsAttackJob(job) && job.targetA.Thing == victim;
             }
 
             return attacker is Building_Turret turret && turret.CurrentTarget.Thing == victim;
@@ -208,9 +207,7 @@ namespace SmarterCombatAI.Control
                 }
 
                 Job job = pawn.CurJob;
-                return job != null && job.targetA.Thing is Pawn jobTarget
-                                   && (job.def == JobDefOf.AttackStatic || job.def == JobDefOf.AttackMelee || job.def == JobDefOf.UseVerbOnThing)
-                                   && jobTarget.GetLord() == lord;
+                return IsAttackJob(job) && job.targetA.Thing is Pawn jobTarget && jobTarget.GetLord() == lord;
             }
 
             return attacker is Building_Turret turret && turret.CurrentTarget.Thing is Pawn turretTarget && turretTarget.GetLord() == lord;
@@ -285,8 +282,19 @@ namespace SmarterCombatAI.Control
                 return true;
             }
 
-            Job job = pawn.CurJob;
-            return job != null && (job.def == JobDefOf.AttackMelee || job.def == JobDefOf.AttackStatic || job.def == JobDefOf.UseVerbOnThing);
+            return IsAttackJob(pawn.CurJob);
+        }
+
+        internal static bool IsAttackJob(Job job)
+        {
+            JobDef def = job?.def;
+            if (def == null)
+                return false;
+
+            if (def == JobDefOf.UseVerbOnThingStatic || def == JobDefOf.UseVerbOnThingStaticReserve)
+                return job.verbToUse?.verbProps.ai_IsWeapon == true;
+
+            return def == JobDefOf.AttackStatic || def == JobDefOf.AttackMelee || def == JobDefOf.UseVerbOnThing;
         }
 
         /// <summary>Every hediff's identity, which changes when one comes or goes (the simulator's effect_signature).</summary>

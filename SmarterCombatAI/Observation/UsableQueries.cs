@@ -478,7 +478,7 @@ namespace SmarterCombatAI.Observation
             AbilityDef def = ability.def;
             if (!def.targetRequired)
             {
-                return target.Thing == pawn && ability.CanQueueCast && ability.CanApplyOn(new LocalTargetInfo(pawn));
+                return target.Thing == pawn && ability.CanQueueCast && TryGetCastTarget(ability, pawn, out _);
             }
 
             Verb verb = ability.verb;
@@ -499,8 +499,51 @@ namespace SmarterCombatAI.Observation
                 return true;
             }
 
-            return ability.CanApplyOn(target);
+            return TryGetCastTarget(ability, target, out _);
         }
+
+        // Check at selection and again at issue time. A target may move between them.
+        internal static bool TryGetCastTarget(Ability ability, LocalTargetInfo target, out LocalTargetInfo aim)
+        {
+            aim = target;
+            if (!ability.CanApplyOn(target))
+                return false;
+
+            var burner = ability.CompOfType<CompAbilityEffect_Burner>();
+            if (burner == null)
+                return true;
+
+            // Burners trace past the target without checking map bounds. Walking to cast
+            // would change the origin after this check.
+            Verb verb = ability.verb;
+            if (!verb.CanHitTarget(target))
+                return false;
+
+            CompProperties_AbilityBurner props = burner.Props;
+            Vector3 origin = ability.pawn.DrawPos;
+            float reach = props.range + Mathf.Max(0f, props.rangeNoise);
+            Map map = ability.pawn.Map;
+            if (InsideMap(origin, map, reach))
+                return true;
+
+            // Near the edge a pawn can turn a safe stream off the map during warmup.
+            // Aim at its current cell when the ability supports ground targeting.
+            if (target.Thing is Pawn)
+            {
+                aim = target.Cell;
+                if (!Pickable(ability.pawn, verb.targetParams, aim, verb) || !ability.CanApplyOn(aim))
+                    return false;
+            }
+
+            // The arc length bounds the sideways travel of every stream in the cone.
+            Vector3 end = origin + (aim.CenterVector3 - origin).normalized * reach;
+            float margin = reach * props.coneSizeDegrees * Mathf.Deg2Rad;
+            return origin.InBounds(map) && InsideMap(end, map, margin);
+        }
+
+        private static bool InsideMap(Vector3 point, Map map, float margin) =>
+            point.x >= margin && point.x < map.Size.x - margin
+            && point.z >= margin && point.z < map.Size.z - margin;
 
         /// <summary>
         /// A dual-target ability's destination for a first target that passed: the WithDest comp as the
@@ -537,7 +580,7 @@ namespace SmarterCombatAI.Observation
                 selected = before;
             }
 
-            return ability.CanQueueCast && ability.CanApplyOn(target);
+            return ability.CanQueueCast && TryGetCastTarget(ability, target, out _);
         }
 
         // Verb_CastAbility.ValidateTarget with each subclass's override, without messages: the jump's and

@@ -482,13 +482,7 @@ namespace SmarterCombatAI.Observation
             }
 
             Job job = pawn.CurJob;
-            if (job?.def != null && job.targetA.HasThing
-                && (job.def == JobDefOf.AttackStatic || job.def == JobDefOf.AttackMelee || job.def == JobDefOf.UseVerbOnThing))
-            {
-                return job.targetA.Thing;
-            }
-
-            return null;
+            return CombatSense.IsAttackJob(job) ? job.targetA.Thing : null;
         }
 
         /// <summary>A berserk mental state (MentalState_Berserk or a class named after it).</summary>

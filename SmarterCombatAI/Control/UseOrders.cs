@@ -94,7 +94,7 @@ namespace SmarterCombatAI.Control
                 return "the ability cannot be cast now";
             }
 
-            if (!ability.CanApplyOn(target))
+            if (!UsableQueries.TryGetCastTarget(ability, target, out LocalTargetInfo aim))
             {
                 return "the ability cannot apply on " + BrainDecision.DescribeTarget(target);
             }
@@ -104,7 +104,7 @@ namespace SmarterCombatAI.Control
                 return ability.verb.TryStartCastOn(ability.verb.Caster) ? null : "the self cast did not start";
             }
 
-            return pawn.jobs.TryTakeOrderedJob(ability.GetJob(target, destination), JobTag.Misc) ? null : "the cast job was refused";
+            return pawn.jobs.TryTakeOrderedJob(ability.GetJob(aim, destination), JobTag.Misc) ? null : "the cast job was refused";
         }
 
         // Command_VerbTarget and Targeter.BeginTargeting: a verb that takes no target goes off at

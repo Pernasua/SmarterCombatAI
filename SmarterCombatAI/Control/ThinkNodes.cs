@@ -127,8 +127,7 @@ namespace SmarterCombatAI.Control
     ///     from its wait as a vanilla pawn does.
     ///   - Move: JobGiver_AIFightEnemy's Goto (jog, no pawn collision, no bashing); a pawn already
     ///     on the cell holds there with Wait_Combat.
-    ///   - Attack: the job Verb.OrderForceTarget builds, not player-forced (AttackStatic with the
-    ///     verb, or AttackMelee for the melee slot).
+    ///   - Attack: use the chosen verb and target, including a fixed cast for ground fire.
     /// Every intent job expires after <see cref="Actuator.IntentJobExpiryTicks"/> with
     /// checkOverrideOnExpire, so the expiry runs the tree again: the same job from this node is a
     /// continuation and keeps running, and a duty change or a higher node takes over. An intent

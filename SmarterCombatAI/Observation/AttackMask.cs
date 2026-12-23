@@ -288,11 +288,8 @@ namespace SmarterCombatAI.Observation
 
         private static bool CanAttackStructure(DecisionContext context, Thing thing)
         {
-            StructureRelation relation = Targets.RelationOf(context, thing);
-            if (relation != StructureRelation.Neutral)
-            {
-                return relation == StructureRelation.Hostile;
-            }
+            if (thing.Faction != null)
+                return Targets.RelationOf(context, thing) == StructureRelation.Hostile;
 
             // Loose explosives have no faction, even on a shelf in the colony's storeroom.
             if (thing.def.category == ThingCategory.Item)
@@ -301,8 +298,10 @@ namespace SmarterCombatAI.Observation
                 return owner != null && context.Pawn.HostileTo(owner);
             }
 
-            // Ruin doors are visible to the model even when the route goes around them.
-            if (thing is Building edifice && (edifice is Building_Door || edifice.def.passability == Traversability.Impassable))
+            // A siege leaves unclaimed mortars behind. Like ruin doors, they only
+            // need to be attacked if they block the route.
+            if (thing is Building edifice && (edifice is Building_Door || edifice is Building_Turret
+                || edifice.def.passability == Traversability.Impassable))
             {
                 return context.PathBlockers.Contains(edifice);
             }

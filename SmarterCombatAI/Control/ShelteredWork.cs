@@ -40,27 +40,43 @@ namespace SmarterCombatAI.Control
         // Atomically swapped immutable map: pawn.thingIDNumber -> immutable ExteriorDoorIds set.
         // Safe for lock-free reads from PathGridDoorsBlockedJob worker threads.
         private static volatile Dictionary<int, HashSet<int>> activeDoorBlocks = EmptyActive;
-        private static volatile int activeCount;
 
         // Thread-local depth counter used on the main thread during player right-click float menus so
         // manual player orders can still target outdoor things without seeing "no path".
         [ThreadStatic]
         private static int uiBypassDepth;
 
-        internal static void PushUiBypass() => uiBypassDepth++;
-
-        internal static void PopUiBypass()
+        internal static void PushUiBypass(List<Pawn> selectedPawns)
         {
-            if (uiBypassDepth > 0)
+            uiBypassDepth++;
+            ClearMenuPaths(selectedPawns);
+        }
+
+        internal static void PopUiBypass(List<Pawn> selectedPawns)
+        {
+            if (uiBypassDepth == 0)
+                return;
+
+            uiBypassDepth--;
+            ClearMenuPaths(selectedPawns);
+        }
+
+        // A right-click order can cross a door that is off limits to autonomous work.
+        private static void ClearMenuPaths(List<Pawn> selectedPawns)
+        {
+            if (activeDoorBlocks.Count == 0)
+                return;
+
+            foreach (Pawn pawn in selectedPawns)
             {
-                uiBypassDepth--;
+                if (IsActive(pawn))
+                    pawn.Map?.reachability.ClearCacheFor(pawn);
             }
         }
 
         internal static void ResetStaticCache()
         {
             activeDoorBlocks = EmptyActive;
-            activeCount = 0;
         }
 
         internal static void InvalidateMap(Map map)
@@ -74,12 +90,7 @@ namespace SmarterCombatAI.Control
 
         internal static bool IsActive(Pawn pawn)
         {
-            if (activeCount == 0 || pawn == null)
-            {
-                return false;
-            }
-
-            return activeDoorBlocks.ContainsKey(pawn.thingIDNumber);
+            return pawn != null && activeDoorBlocks.ContainsKey(pawn.thingIDNumber);
         }
 
         /// <summary>
@@ -90,18 +101,12 @@ namespace SmarterCombatAI.Control
         /// </summary>
         internal static bool IsDoorForbidden(Pawn pawn, Building_Door door)
         {
-            if (activeCount == 0 || uiBypassDepth > 0 || pawn == null || door == null)
-            {
-                return false;
-            }
-
             Dictionary<int, HashSet<int>> table = activeDoorBlocks;
-            if (!table.TryGetValue(pawn.thingIDNumber, out HashSet<int> exteriorDoors))
-            {
+            if (table.Count == 0 || uiBypassDepth > 0 || pawn == null || door == null)
                 return false;
-            }
 
-            return exteriorDoors.Contains(door.thingIDNumber);
+            return table.TryGetValue(pawn.thingIDNumber, out HashSet<int> doors)
+                && doors.Contains(door.thingIDNumber);
         }
 
         /// <summary>
@@ -121,10 +126,7 @@ namespace SmarterCombatAI.Control
                 return false;
             }
 
-            int tick = Find.TickManager?.TicksGame ?? 0;
-            bool eligible = Evaluate(state, tick, out MapShelterSnapshot snap);
-            SyncActiveState(state, eligible, snap);
-            return eligible;
+            return RefreshAccess(state, Find.TickManager?.TicksGame ?? 0);
         }
 
         /// <summary>Recheck the shelter before scheduling this tick's decisions.</summary>
@@ -158,8 +160,7 @@ namespace SmarterCombatAI.Control
             }
 
             bool wasActive = state.ShelteredWorkActive;
-            bool eligible = Evaluate(state, tick, out MapShelterSnapshot snap);
-            SyncActiveState(state, eligible, snap);
+            bool eligible = RefreshAccess(state, tick);
 
             if (wasActive && !eligible)
             {
@@ -185,8 +186,7 @@ namespace SmarterCombatAI.Control
                 return;
             }
 
-            state.ShelteredWorkActive = false;
-            RemoveActive(state.Pawn.thingIDNumber);
+            SetBlockedDoors(state, null);
 
             Pawn pawn = state.Pawn;
             if (interruptJob && pawn != null && pawn.Spawned && !pawn.Dead && pawn.jobs != null
@@ -347,55 +347,50 @@ namespace SmarterCombatAI.Control
             return built;
         }
 
-        private static void SyncActiveState(BrainPawnState state, bool eligible, MapShelterSnapshot snap)
+        private static bool RefreshAccess(BrainPawnState state, int tick)
         {
-            int pawnId = state.Pawn.thingIDNumber;
-            if (eligible && snap != null)
-            {
-                bool needsSwap = !state.ShelteredWorkActive
-                    || !activeDoorBlocks.TryGetValue(pawnId, out HashSet<int> existing)
-                    || !ReferenceEquals(existing, snap.ExteriorDoorIds);
-                if (!state.ShelteredWorkActive)
-                {
-                    // An old decision must stay stale even if the shelter is breached before it returns.
-                    state.PendingDecision = null;
-                    state.ClearIntent();
-                    state.ShelteredWorkActive = true;
-                }
+            bool eligible = Evaluate(state, tick, out MapShelterSnapshot shelter);
+            if (eligible || state.ShelteredWorkActive)
+                SetBlockedDoors(state, eligible ? shelter.ExteriorDoorIds : null);
 
-                if (needsSwap)
-                {
-                    var next = new Dictionary<int, HashSet<int>>(activeDoorBlocks);
-                    next[pawnId] = snap.ExteriorDoorIds;
-                    activeDoorBlocks = next;
-                    activeCount = next.Count;
-                }
-            }
-            else if (state.ShelteredWorkActive)
-            {
-                state.ShelteredWorkActive = false;
-                RemoveActive(pawnId);
-            }
+            return eligible;
         }
 
-        private static void RemoveActive(int pawnId)
+        private static void SetBlockedDoors(BrainPawnState state, HashSet<int> doors)
         {
-            if (!activeDoorBlocks.ContainsKey(pawnId))
+            if (doors != null && !state.ShelteredWorkActive)
             {
-                return;
+                // A pending combat order must stay stale even if the shelter is breached before it returns.
+                state.PendingDecision = null;
+                state.ClearIntent();
             }
 
-            if (activeDoorBlocks.Count <= 1)
+            state.ShelteredWorkActive = doors != null;
+            Pawn pawn = state.Pawn;
+            int id = pawn.thingIDNumber;
+            Dictionary<int, HashSet<int>> current = activeDoorBlocks;
+            current.TryGetValue(id, out HashSet<int> previous);
+            if (ReferenceEquals(previous, doors))
+                return;
+
+            if (doors == null && current.Count == 1)
             {
                 activeDoorBlocks = EmptyActive;
-                activeCount = 0;
-                return;
+            }
+            else
+            {
+                var next = new Dictionary<int, HashSet<int>>(current);
+                if (doors == null)
+                    next.Remove(id);
+                else
+                    next[id] = doors;
+
+                activeDoorBlocks = next;
             }
 
-            var next = new Dictionary<int, HashSet<int>>(activeDoorBlocks);
-            next.Remove(pawnId);
-            activeDoorBlocks = next;
-            activeCount = next.Count;
+            // RimWorld caches both reachable and unreachable districts without our per-pawn door rules.
+            if (previous == null || doors == null || !previous.SetEquals(doors))
+                pawn.Map?.reachability.ClearCacheFor(pawn);
         }
     }
 }

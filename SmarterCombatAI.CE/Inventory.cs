@@ -34,11 +34,24 @@ namespace SmarterCombatAI.CombatExtended
             return pawn.CurJobDef == JobDefOf.TakeInventory ? null : "the TakeInventory order was refused";
         }
 
-        public bool CanSwitch(Pawn pawn, Thing weapon) => OrderTaker(pawn)
-            && pawn.TryGetComp<CompInventory>() != null && weapon is ThingWithComps
-            && pawn.inventory?.innerContainer.Contains(weapon) == true && weapon.TryGetComp<CompEquippable>() != null
-            && pawn.equipment != null && !pawn.WorkTagIsDisabled(WorkTags.Violent)
-            && pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation) && EquipmentUtility.CanEquip(weapon, pawn, out _);
+        public bool CanSwitch(Pawn pawn, Thing weapon)
+        {
+            if (!OrderTaker(pawn) || pawn.equipment == null || pawn.TryGetComp<CompInventory>() == null)
+                return false;
+
+            if (weapon is not ThingWithComps || pawn.inventory?.innerContainer.Contains(weapon) != true
+                || weapon.TryGetComp<CompEquippable>() == null)
+                return false;
+
+            // CE stops the current job even when drawing another grenade from the same stack.
+            // CanStackWith alone can also match two distinct guns.
+            if (weapon.def.stackLimit > 1 && pawn.equipment.Primary?.CanStackWith(weapon) == true)
+                return false;
+
+            return !pawn.WorkTagIsDisabled(WorkTags.Violent)
+                && pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation)
+                && EquipmentUtility.CanEquip(weapon, pawn, out _);
+        }
 
         public string OrderSwitch(Pawn pawn, Thing weapon)
         {

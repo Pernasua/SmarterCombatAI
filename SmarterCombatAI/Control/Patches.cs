@@ -1,8 +1,9 @@
-using SmarterCombatAI.Replay;
+using System.Collections.Generic;
 using HarmonyLib;
 using RimWorld;
 using SmarterCombatAI.Brain.Control;
 using SmarterCombatAI.Observation;
+using SmarterCombatAI.Replay;
 using UnityEngine;
 using Verse;
 using Verse.AI;
@@ -110,8 +111,8 @@ namespace SmarterCombatAI.Control
     [HarmonyPatch(typeof(FloatMenuMakerMap), nameof(FloatMenuMakerMap.GetOptions))]
     internal static class Patch_FloatMenuMakerMap_GetOptions
     {
-        private static void Prefix() => ShelteredWork.PushUiBypass();
-        private static void Finalizer() => ShelteredWork.PopUiBypass();
+        private static void Prefix(List<Pawn> selectedPawns) => ShelteredWork.PushUiBypass(selectedPawns);
+        private static void Finalizer(List<Pawn> selectedPawns) => ShelteredWork.PopUiBypass(selectedPawns);
     }
 
     /// <summary>

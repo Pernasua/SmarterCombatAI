@@ -208,9 +208,8 @@ namespace SmarterCombatAI.Observation.Families
         }
 
         /// <summary>
-        /// rwsim job_matches_intent: the pawn's current job carries out its intent. Idle: a Wait or
-        /// Wait_Combat. Move: a Goto to the intent's cell, or a wait on it. Attack: AttackStatic,
-        /// AttackMelee or UseVerbOnThing on the intent's target. Never for Native.
+        /// Mirrors rwsim job_matches_intent. A pawn waiting at its move destination has
+        /// fulfilled the intent. An attack must still be aimed at the chosen target.
         /// </summary>
         public static bool JobMatchesIntent(Pawn pawn, BrainIntent intent)
         {
@@ -229,7 +228,7 @@ namespace SmarterCombatAI.Observation.Families
                 case IntentKind.Move:
                     return (def == JobDefOf.Goto && job.targetA.Cell == intent.Target.Cell) || (waiting && pawn.Position == intent.Target.Cell);
                 case IntentKind.Attack:
-                    return (def == JobDefOf.AttackStatic || def == JobDefOf.AttackMelee || def == JobDefOf.UseVerbOnThing) && job.targetA == intent.Target;
+                    return CombatSense.IsAttackJob(job) && job.targetA == intent.Target;
                 case IntentKind.ManTurret:
                     return (def == JobDefOf.ManTurret || def.defName == "ReloadTurret") && job.targetA == intent.Target;
                 default:

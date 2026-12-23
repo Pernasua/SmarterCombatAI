@@ -113,10 +113,16 @@ namespace SmarterCombatAI.Control
             JobQueue queue = jobs.jobQueue;
             for (int i = 0; i < queue.Count; i++)
             {
-                if (queue[i].job.playerForced && queue[i].job.loadID != exceptLoadId)
-                {
-                    return true;
-                }
+                Job job = queue[i].job;
+                if (!job.playerForced || job.loadID == exceptLoadId)
+                    continue;
+
+                // CE can queue a forced drop after an NPC has already discarded spare ammo.
+                // With no item to drop, that order cannot run and can stall decisions for the raid.
+                if (job.def == JobDefOf.DropEquipment && !job.targetA.HasThing && pawn.Faction != Faction.OfPlayer)
+                    continue;
+
+                return true;
             }
 
             return false;
@@ -244,12 +250,8 @@ namespace SmarterCombatAI.Control
         }
 
         /// <summary>
-        /// The job Verb.OrderForceTarget gives, without taking it as an order; null where the
-        /// order refuses (MessageCantShootInMelee). The overrides as the game has them: a jump
-        /// verb's CastJump (JumpUtility.OrderJump), the static launchers' UseVerbOnThingStatic and
-        /// UseVerbOnThingStaticReserve, AttackMelee for a melee verb (player-forced as the order
-        /// makes it; the intent giver clears that), else AttackStatic for a weapon verb and
-        /// UseVerbOnThing for any other, with endIfCantShootInMelee.
+        /// Builds the combat job without issuing a player order. Returns null if the
+        /// selected attack cannot be used at this range.
         /// </summary>
         public static Job ForceTargetJob(Pawn pawn, Verb verb, LocalTargetInfo target)
         {
@@ -275,6 +277,9 @@ namespace SmarterCombatAI.Control
 
             if (verb.verbProps.IsMeleeAttack)
             {
+                if (!target.HasThing)
+                    return null;
+
                 job = JobMaker.MakeJob(JobDefOf.AttackMelee, target);
                 job.playerForced = true;
                 if (target.Thing is Pawn victim)
@@ -291,9 +296,14 @@ namespace SmarterCombatAI.Control
                 return null;
             }
 
-            job = JobMaker.MakeJob(verb.verbProps.ai_IsWeapon ? JobDefOf.AttackStatic : JobDefOf.UseVerbOnThing);
+            // AttackStatic picks a verb again when it fires. If a threat closes in,
+            // it can switch to melee against a bare cell. Keep ground fire on the selected verb.
+            JobDef jobDef = JobDefOf.UseVerbOnThing;
+            if (verb.verbProps.ai_IsWeapon)
+                jobDef = target.HasThing ? JobDefOf.AttackStatic : JobDefOf.UseVerbOnThingStatic;
+
+            job = JobMaker.MakeJob(jobDef, target);
             job.verbToUse = verb;
-            job.targetA = target;
             job.endIfCantShootInMelee = true;
             return job;
         }
