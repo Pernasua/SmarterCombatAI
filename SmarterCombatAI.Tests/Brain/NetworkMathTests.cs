@@ -24,7 +24,7 @@ namespace SmarterCombatAI.Tests.Brain
                 var result = new float[2 * (outputs + 1)];
                 Array.Fill(result, float.NaN);
 
-                NetworkMath.Linear(input, 1, stride, layer, result, 1, outputs + 1, 2);
+                LinearKernel.Apply(input, 1, stride, layer, result, 1, outputs + 1, 2);
 
                 for (int row = 0; row < 2; row++)
                 {
@@ -67,7 +67,7 @@ namespace SmarterCombatAI.Tests.Brain
                 var result = new float[rows * yStride + 2];
                 Array.Fill(result, float.NaN);
 
-                NetworkMath.Linear(input, 2, xStride, layer, result, 1, yStride, rows);
+                LinearKernel.Apply(input, 2, xStride, layer, result, 1, yStride, rows);
 
                 for (int r = 0; r < rows; r++)
                 {

@@ -62,6 +62,8 @@ During training a **critic** estimated future reward across 51 bins from −1 to
 
 ### Encode the world
 
+The actor and predictor share the CPU implementations of [linear layers](../SmarterCombatAI/Brain/LinearKernel.cs) and [attention](../SmarterCombatAI/Brain/AttentionKernel.cs). The two networks load separate weights.
+
 [WorldEncoder](../SmarterCombatAI/Brain/WorldEncoder.cs) gives each [row family](observation.md#row-layout) its own projection. A column can mean health in one family and distance in another. Separate projections let the network interpret those fields independently, then compare all rows as vectors of the same width.
 
 | Network | Width | Attention heads | World blocks | Feed-forward width |

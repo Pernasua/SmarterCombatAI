@@ -7,12 +7,8 @@ using Verse.AI;
 namespace SmarterCombatAI.Control
 {
     /// <summary>
-    /// Carries the brain's decisions out as the game's own jobs (DESIGN.md "Actuator"; rwsim
-    /// ExternalController and JobGiver_ExternalIntent). An intent is kept per pawn and turned into
-    /// a job by <see cref="JobGiver_BrainIntent"/>; a use is the player's own order for the usable.
-    /// A changed intent ends the running intent job as a player order does: the job tracker's
-    /// cleanup cancels the busy stance softly, which ends only an aim (warmup) and never cuts a
-    /// burst or a cooldown short.
+    /// Stores each pawn's intent for <see cref="JobGiver_BrainIntent"/>. When that intent
+    /// changes, RimWorld cancels the old job's warmup but lets bursts and cooldowns finish.
     /// </summary>
     public static class Actuator
     {

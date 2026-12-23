@@ -3,9 +3,7 @@ using System.Diagnostics;
 namespace SmarterCombatAI.Brain.Control
 {
     /// <summary>
-    /// The parts of the brain's cost per tick (DESIGN.md "Budget"): deciding which pawns it drives
-    /// and noticing their events (Control), building the decision's inputs (Inputs), the forward
-    /// pass (Forward) and starting the jobs (Jobs).
+    /// Tracks time spent choosing pawns, building observations, running inference and starting jobs.
     /// </summary>
     public enum BudgetPart : byte
     {
@@ -36,10 +34,8 @@ namespace SmarterCombatAI.Brain.Control
     }
 
     /// <summary>
-    /// The brain's total cost per tick inside the game process, with decision counts and the worst
-    /// ticks (DESIGN.md "Budget": the MCP's sampler drops calls under 15 ms, so it cannot be the
-    /// only meter). Keeps the last <see cref="WindowTicks"/> ticks in a ring; recording allocates
-    /// nothing.
+    /// Keeps timings and decision counts for the last <see cref="WindowTicks"/> game ticks
+    /// in a ring buffer so recording a sample requires no allocation.
     /// </summary>
     public sealed class BudgetMeter
     {

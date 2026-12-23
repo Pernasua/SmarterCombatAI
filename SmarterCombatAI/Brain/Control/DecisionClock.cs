@@ -3,8 +3,7 @@ using System;
 namespace SmarterCombatAI.Brain.Control
 {
     /// <summary>
-    /// What happens to a pawn that makes it decide before its floor (DESIGN.md "When a pawn
-    /// decides"; rwsim env/decision.hpp DecisionEvent, same order and meaning).
+    /// Events that can trigger an early decision. Keep the values in sync with DecisionEvent in rwsim.
     /// </summary>
     public enum DecisionEvent : byte
     {

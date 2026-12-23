@@ -67,6 +67,8 @@ For other fields, the schema’s `transform` tells you how to reproduce the numb
 
 The nearest standing enemies come first, followed by downed enemies. Thing ID breaks distance ties. Fog, psychological invisibility and peaceful, unengaged colony animals or worker mechs can exclude an enemy. A blocked shot alone does not. Standing counts include pawns beyond the row limits, while health share uses the retained rows.
 
+Both the game thread and background workers use [TravelCosts](../SmarterCombatAI/Brain/Observation/TravelCosts.cs) to calculate movement costs and [CandidateRanking](../SmarterCombatAI/Observation/CandidateRanking.cs) to order cells. [CombatReachability](../SmarterCombatAI/Observation/CombatReachability.cs) shares route checks for ordinary pawns with the same faction and race. Door and building changes clear those results.
+
 [CandidateStage](../SmarterCombatAI/Observation/CandidateStage.cs) reserves row 0 for the pawn’s cell. It considers standable cells within 900 ticks of travel, excluding cells outside the duty area or occupied by another standing pawn. Generators rank cells for cover, firing lines, crossfire, retreat and other purposes. They take turns adding distinct cells up to their quotas and the [tier limit](README.md#tier-presets). This leaves room for a firing angle like A even when several nearby cells offer good cover.
 
 A movement candidate, a ground shot and an ability target can point to the same map cell. Each has its own row because travel cost, blast radius and spell targeting answer different questions.

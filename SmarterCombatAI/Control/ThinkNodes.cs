@@ -41,12 +41,8 @@ namespace SmarterCombatAI.Control
     }
 
     /// <summary>
-    /// The duty's combat-drug step (DESIGN.md "Drugs before phase 8"; rwsim
-    /// ThinkNode_DutyCombatDrugStep): the first JobGiver_TakeCombatEnhancingDrug of the pawn's
-    /// duty's think tree, run with the duty's own settings, for a decision source that does not
-    /// take drugs itself (the debug rule, like the simulator's scripted bots). A model times its
-    /// carried drugs through its Use ability drug rows, as it trained, and gets no step; a drafted
-    /// colonist has no duty and no step.
+    /// Uses the duty's own drug job for decision sources that cannot time drug use.
+    /// The trained model chooses when to take carried drugs through its ability rows.
     /// </summary>
     public sealed class ThinkNode_BrainCombatDrug : ThinkNode
     {

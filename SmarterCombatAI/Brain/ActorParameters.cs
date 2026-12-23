@@ -68,7 +68,7 @@ namespace SmarterCombatAI.Brain
             Bias = bias;
             In = inDim;
             Out = outDim;
-            PackedWeight = weight != null ? NetworkMath.PackWeight(weight, inDim, outDim) : null;
+            PackedWeight = LinearKernel.PackWeights(weight, inDim, outDim);
         }
 
         public float[] Weight { get; }

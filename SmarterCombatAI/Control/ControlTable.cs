@@ -36,21 +36,10 @@ namespace SmarterCombatAI.Control
     }
 
     /// <summary>
-    /// The Lord control table (DESIGN.md "Teams and squads"): the game's Lords keep the strategy and
-    /// the brain fights inside each Lord's current toil. The brain may drive a pawn only where both
-    /// hold:
-    ///   - its Lord's toil is not one the game keeps: fleeing (LordToil_PanicFlee), leaving (every
-    ///     LordToil_ExitMap toil, LordToil_EnterShuttleOrLeave, LordToil_PrepareCaravan_Leave),
-    ///     kidnapping (LordToil_KidnapCover), stealing (LordToil_StealCover), and carrying off the
-    ///     wounded (LordToil_TakeWoundedGuest);
-    ///   - its duty is one the simulator's control table drives (rwsim env/control_table.hpp):
-    ///     AssaultColony, HuntEnemiesIndividual and HuntDownColonists anywhere; Defend, DefendBase,
-    ///     Escort and DefendInvoker inside duty.radius of duty.focus; and siege Build pawns only
-    ///     under close camp defense. Non-player camp and escort duties stay with RimWorld's AI until
-    ///     local engagement reaches their camp or squad so logistics (building, eating, sleeping,
-    ///     digging, breaching, staging, patrolling) run uninterrupted.
-    /// A lordless pawn of the player's faction may be driven anywhere (the simulator's leash radius 0);
-    /// a lordless pawn of any other faction stays with the game.
+    /// RimWorld's Lord sets the squad's goal. Its toil can reserve the pawn for work such as
+    /// leaving, rescuing the wounded or stealing. The current duty then determines whether
+    /// the brain can fight freely, must defend its assigned area or should leave the job alone.
+    /// Camp defenders and escorts keep their duties until fighting reaches their group.
     /// </summary>
     public static class ControlTable
     {

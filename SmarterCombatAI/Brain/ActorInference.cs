@@ -292,7 +292,7 @@ namespace SmarterCombatAI.Brain
                 float inverseTemperature = selection.IsGreedy ? 1f : 1f / selection.Temperature;
                 IRandomSource random = selection.Random;
 
-                NetworkMath.Linear(hDecision, 0, 0, p.KindHead, output.KindLogits, 0, 0, 1);
+                LinearKernel.Apply(hDecision, 0, 0, p.KindHead, output.KindLogits, 0, 0, 1);
                 int kind = Choose(output.KindLogits, 0, actions.KindSize, actionMask, actions.KindOffset, inverseTemperature, output.KindLogProbs, random);
                 ActionKind kindName = kindOfHead[kind];
                 switch (kindName)
@@ -330,12 +330,12 @@ namespace SmarterCombatAI.Brain
                 }
             }
 
-            NetworkMath.Linear(hDecision, 0, 0, p.MoveQuery, query, 0, 0, 1);
+            LinearKernel.Apply(hDecision, 0, 0, p.MoveQuery, query, 0, 0, 1);
             for (int i = 0; i < candidate.Rows; i++)
             {
                 if (moveRowValid[i])
                 {
-                    output.MoveLogits[i] = NetworkMath.SumOfProducts(query, 0, candidates, i * d, d) * headScale
+                    output.MoveLogits[i] = NetworkMath.Dot(query, 0, candidates, i * d, d) * headScale
                         + (NetworkMath.Dot(candidates, i * d, p.MoveBias.Weight, 0, d) + p.MoveBias.Bias[0]);
                 }
             }
@@ -374,7 +374,7 @@ namespace SmarterCombatAI.Brain
             {
                 if (attackTargetUsed[t])
                 {
-                    NetworkMath.LinearPart(world, (tokEnemy + t) * d, p.AttackPair, 0, targetPart, t * d);
+                    LinearKernel.ApplyPart(world, (tokEnemy + t) * d, p.AttackPair, 0, targetPart, t * d);
                 }
             }
 
@@ -382,11 +382,11 @@ namespace SmarterCombatAI.Brain
             {
                 if (attackVerbUsed[v])
                 {
-                    NetworkMath.LinearPart(world, (tokVerb + v) * d, p.AttackPair, d, verbPart, v * d);
+                    LinearKernel.ApplyPart(world, (tokVerb + v) * d, p.AttackPair, d, verbPart, v * d);
                 }
             }
 
-            NetworkMath.Linear(hDecision, 0, 0, p.AttackQuery, query, 0, 0, 1);
+            LinearKernel.Apply(hDecision, 0, 0, p.AttackQuery, query, 0, 0, 1);
             for (int t = 0; t < attackTargets; t++)
             {
                 if (!attackTargetUsed[t])
@@ -408,7 +408,7 @@ namespace SmarterCombatAI.Brain
                         row[c] = NetworkMath.Silu((targetPart[t * d + c] + verbPart[v * d + c]) + p.AttackPair.Bias[c]);
                     }
 
-                    output.AttackLogits[flat] = NetworkMath.SumOfProducts(query, 0, row, 0, d) * headScale
+                    output.AttackLogits[flat] = NetworkMath.Dot(query, 0, row, 0, d) * headScale
                         + (NetworkMath.Dot(row, 0, p.AttackBias.Weight, 0, d) + p.AttackBias.Bias[0]);
                 }
             }
@@ -421,7 +421,7 @@ namespace SmarterCombatAI.Brain
         {
             int abilityRows = actions.AbilitySize;
             bool anyAbilityLegal = AnyLegal(actionMask, actions.AbilityOffset, abilityRows);
-            NetworkMath.Linear(hDecision, 0, 0, p.AbilityQuery, query, 0, 0, 1);
+            LinearKernel.Apply(hDecision, 0, 0, p.AbilityQuery, query, 0, 0, 1);
             for (int r = 0; r < abilityRows; r++)
             {
                 bool legal = anyAbilityLegal ? actionMask[actions.AbilityOffset + r] != 0 : r == 0;
@@ -431,7 +431,7 @@ namespace SmarterCombatAI.Brain
                 }
 
                 int at = (tokAbility + r) * d;
-                output.AbilityLogits[r] = NetworkMath.SumOfProducts(query, 0, world, at, d) * headScale
+                output.AbilityLogits[r] = NetworkMath.Dot(query, 0, world, at, d) * headScale
                     + (NetworkMath.Dot(world, at, p.AbilityBias.Weight, 0, d) + p.AbilityBias.Bias[0]);
             }
 
@@ -476,7 +476,7 @@ namespace SmarterCombatAI.Brain
 
             Array.Copy(hDecision, 0, context2, 0, d);
             Array.Copy(world, (tokAbility + abilityRow) * d, context2, d, d);
-            NetworkMath.Linear(context2, 0, 0, p.Target1Proj, target1Query, 0, 0, 1);
+            LinearKernel.Apply(context2, 0, 0, p.Target1Proj, target1Query, 0, 0, 1);
             NetworkMath.SiluInPlace(target1Query, 0, d);
 
             int t1LogitBase = abilityRow * t1Size;
@@ -529,7 +529,7 @@ namespace SmarterCombatAI.Brain
             Array.Copy(hDecision, 0, concat3, 0, d);
             Array.Copy(world, (tokAbility + abilityRow) * d, concat3, d, d);
             Array.Copy(pool, target * d, concat3, 2 * d, d);
-            NetworkMath.Linear(concat3, 0, 0, p.Target2Proj, query, 0, 0, 1);
+            LinearKernel.Apply(concat3, 0, 0, p.Target2Proj, query, 0, 0, 1);
             NetworkMath.SiluInPlace(query, 0, d);
             for (int c = 0; c < t2Size; c++)
             {
@@ -539,7 +539,7 @@ namespace SmarterCombatAI.Brain
                 }
 
                 float bias = NetworkMath.Dot(cells, c * d, p.Target2Bias.Weight, 0, d) + p.Target2Bias.Bias[0];
-                output.Target2Logits[c] = NetworkMath.SumOfProducts(query, 0, cells, c * d, d) * headScale + bias;
+                output.Target2Logits[c] = NetworkMath.Dot(query, 0, cells, c * d, d) * headScale + bias;
             }
 
             int destination = Choose(output.Target2Logits, 0, t2Size, actionMask, t2MaskOffset, inverseTemperature, output.Target2LogProbs, random);
@@ -678,7 +678,7 @@ namespace SmarterCombatAI.Brain
                 Array.Clear(decInput, 3 * d, d);
             }
 
-            NetworkMath.Linear(decInput, 0, 0, p.DecisionProj, row, 0, 0, 1);
+            LinearKernel.Apply(decInput, 0, 0, p.DecisionProj, row, 0, 0, 1);
             NetworkMath.SiluInPlace(row, 0, d);
             NetworkMath.LayerNorm(row, 0, p.DecisionNorm, eps, hDecision, 0, d);
         }
@@ -719,13 +719,13 @@ namespace SmarterCombatAI.Brain
         // Stage 4: the kind head and the pointer heads (model.cpp 4.1 to 4.4b).
         private void Heads()
         {
-            NetworkMath.Linear(hDecision, 0, 0, p.KindHead, output.KindLogits, 0, 0, 1);
+            LinearKernel.Apply(hDecision, 0, 0, p.KindHead, output.KindLogits, 0, 0, 1);
 
             // Move: sum(q * candidate) / sqrt(d) plus the candidate's bias.
-            NetworkMath.Linear(hDecision, 0, 0, p.MoveQuery, query, 0, 0, 1);
+            LinearKernel.Apply(hDecision, 0, 0, p.MoveQuery, query, 0, 0, 1);
             for (int i = 0; i < candidate.Rows; i++)
             {
-                output.MoveLogits[i] = NetworkMath.SumOfProducts(query, 0, candidates, i * d, d) * headScale
+                output.MoveLogits[i] = NetworkMath.Dot(query, 0, candidates, i * d, d) * headScale
                     + (NetworkMath.Dot(candidates, i * d, p.MoveBias.Weight, 0, d) + p.MoveBias.Bias[0]);
             }
 
@@ -733,15 +733,15 @@ namespace SmarterCombatAI.Brain
             // and the verb; target-major, verb-minor, as the attack option counts them.
             for (int t = 0; t < attackTargets; t++)
             {
-                NetworkMath.LinearPart(world, (tokEnemy + t) * d, p.AttackPair, 0, targetPart, t * d);
+                LinearKernel.ApplyPart(world, (tokEnemy + t) * d, p.AttackPair, 0, targetPart, t * d);
             }
 
             for (int v = 0; v < verbRows; v++)
             {
-                NetworkMath.LinearPart(world, (tokVerb + v) * d, p.AttackPair, d, verbPart, v * d);
+                LinearKernel.ApplyPart(world, (tokVerb + v) * d, p.AttackPair, d, verbPart, v * d);
             }
 
-            NetworkMath.Linear(hDecision, 0, 0, p.AttackQuery, query, 0, 0, 1);
+            LinearKernel.Apply(hDecision, 0, 0, p.AttackQuery, query, 0, 0, 1);
             for (int t = 0; t < attackTargets; t++)
             {
                 for (int v = 0; v < verbRows; v++)
@@ -751,18 +751,18 @@ namespace SmarterCombatAI.Brain
                         row[c] = NetworkMath.Silu((targetPart[t * d + c] + verbPart[v * d + c]) + p.AttackPair.Bias[c]);
                     }
 
-                    output.AttackLogits[t * verbRows + v] = NetworkMath.SumOfProducts(query, 0, row, 0, d) * headScale
+                    output.AttackLogits[t * verbRows + v] = NetworkMath.Dot(query, 0, row, 0, d) * headScale
                         + (NetworkMath.Dot(row, 0, p.AttackBias.Weight, 0, d) + p.AttackBias.Bias[0]);
                 }
             }
 
             // Use ability: the row choice over the ability tokens.
-            NetworkMath.Linear(hDecision, 0, 0, p.AbilityQuery, query, 0, 0, 1);
+            LinearKernel.Apply(hDecision, 0, 0, p.AbilityQuery, query, 0, 0, 1);
             int abilityRows = actions.AbilitySize;
             for (int r = 0; r < abilityRows; r++)
             {
                 int at = (tokAbility + r) * d;
-                output.AbilityLogits[r] = NetworkMath.SumOfProducts(query, 0, world, at, d) * headScale
+                output.AbilityLogits[r] = NetworkMath.Dot(query, 0, world, at, d) * headScale
                     + (NetworkMath.Dot(world, at, p.AbilityBias.Weight, 0, d) + p.AbilityBias.Bias[0]);
             }
 
@@ -781,7 +781,7 @@ namespace SmarterCombatAI.Brain
             for (int r = 0; r < abilityRows; r++)
             {
                 Array.Copy(world, (tokAbility + r) * d, context2, d, d);
-                NetworkMath.Linear(context2, 0, 0, p.Target1Proj, target1Query, 0, 0, 1);
+                LinearKernel.Apply(context2, 0, 0, p.Target1Proj, target1Query, 0, 0, 1);
                 NetworkMath.SiluInPlace(target1Query, 0, d);
                 for (int s = 0; s < poolSize; s++)
                 {
@@ -829,11 +829,11 @@ namespace SmarterCombatAI.Brain
             Array.Copy(hDecision, 0, concat3, 0, d);
             Array.Copy(world, (tokAbility + abilityRow) * d, concat3, d, d);
             Array.Copy(pool, target1Slot * d, concat3, 2 * d, d);
-            NetworkMath.Linear(concat3, 0, 0, p.Target2Proj, query, 0, 0, 1);
+            LinearKernel.Apply(concat3, 0, 0, p.Target2Proj, query, 0, 0, 1);
             NetworkMath.SiluInPlace(query, 0, d);
             for (int c = 0; c < abilityCell.Rows; c++)
             {
-                logits[c] = NetworkMath.SumOfProducts(query, 0, cells, c * d, d) * headScale + target2Bias[c];
+                logits[c] = NetworkMath.Dot(query, 0, cells, c * d, d) * headScale + target2Bias[c];
             }
         }
 

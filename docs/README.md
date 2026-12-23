@@ -23,13 +23,13 @@ RimWorld assigns the raid’s goal. Smarter Combat AI chooses what each eligible
 
 ### How a pawn gets a job
 
-The [pawn component](../SmarterCombatAI/Control/CompBrainPawn.cs) stores the opt-in flag and current combat state. Only the flag is saved. [BrainDirector](../SmarterCombatAI/Control/BrainDirector.cs) schedules decisions. RimWorld calls [JobGiver_BrainIntent](../SmarterCombatAI/Control/ThinkNodes.cs) to turn the current decision into a job.
+The [pawn component](../SmarterCombatAI/Control/CompBrainPawn.cs) stores the opt-in flag and current combat state. Only the flag is saved. [CombatMap](../SmarterCombatAI/Control/CombatMap.cs) keeps each map’s threat scans and shelter data separate. [DecisionScheduler](../SmarterCombatAI/Control/DecisionScheduler.cs) schedules decisions and checks that each order still belongs to the pawn. RimWorld calls [JobGiver_BrainIntent](../SmarterCombatAI/Control/ThinkNodes.cs) to turn the current decision into a job.
 
 [XML patches](../Patches) register the component and the Tactics tab, then add the [combat subtree](../Defs/ThinkTreeDefs/SCA_BrainControl.xml) to the mech tree. Humans use RimWorld’s `Humanlike_PostMentalState` insertion point. If a mod replaces the main tree for `Human` or `CreepJoiner` and omits that insertion point, the patch can place the combat subtree immediately before drafted work in a top-level priority list. Earlier jobs keep their priority. Undrafted colonists still use RimWorld’s emergency jobs to flee danger and find oxygen. If the pawn’s active tree has no combat hook, RimWorld keeps control and **Tactics** explains why.
 
 ### Modded equipment
 
-[PawnReader](../SmarterCombatAI/Observation/PawnReader.cs) reads armor from each worn item and weights it by the body parts it covers. [WeaponDescriptions](../SmarterCombatAI/Observation/WeaponDescriptions.cs) evaluates weapons the pawn can switch to or pick up. Both use the actual item, so material, quality and other modifiers count when they change a stat. The model receives the resulting numbers.
+[PawnArmor](../SmarterCombatAI/Observation/PawnArmor.cs) reads armor from each worn item and weights it by the body parts it covers. [WeaponDescriptions](../SmarterCombatAI/Observation/WeaponDescriptions.cs) evaluates weapons the pawn can switch to or pick up. Both use the actual item, so material, quality and other modifiers count when they change a stat. [PawnStatsCache](../SmarterCombatAI/Observation/PawnStatsCache.cs) checks the item’s identity, material, quality and hit points before reusing a reading.
 
 A new item, gene or health condition can change those numbers without appearing in the training data. [Usables](../SmarterCombatAI/Observation/Usables.cs) only offers abilities and pack actions the model understands. An unfamiliar ability stays out of the action list while the pawn keeps fighting.
 
@@ -58,9 +58,9 @@ sequenceDiagram
 
 On High, the pawn can react to a hit after 6 ticks. The current move is protected for 20 ticks from its start. Tick 120 lifts the restriction without scheduling a decision.
 
-The [scheduler](../SmarterCombatAI/Brain/Control/DecisionRounds.cs) lets up to two pawns start a decision each game tick, even in large raids. The mod normally runs the model on [background CPU threads](../SmarterCombatAI/Control/DecisionSources.cs). Teams take turns. Within a team the longest wait wins, with a shuffle to break ties. If two opponents decide in the same round, both see the same game state. Teammates act in separate rounds so the second can see the first pawn’s orders.
+The [round scheduler](../SmarterCombatAI/Brain/Control/DecisionRounds.cs) lets up to two pawns start a decision each game tick, even in large raids. The mod normally runs the model on [background CPU threads](../SmarterCombatAI/Control/ModelDecisionSource.cs). Teams take turns. Within a team the longest wait wins, with a shuffle to break ties. If two opponents decide in the same round, both see the same game state. Teammates act in separate rounds so the second can see the first pawn’s orders.
 
-The limit spreads CPU work across ticks. A waiting pawn keeps its current intent and pending events. The director checks for player orders and live targets again before applying an order.
+The limit spreads CPU work across ticks. A waiting pawn keeps its current intent and pending events. A [worker](../SmarterCombatAI/Control/DecisionWorker.cs) keeps its copy of the map until it finishes reading. If the pawn has been drafted, the map has closed or the decision has been replaced, the scheduler discards the result.
 
 ### Tier presets
 

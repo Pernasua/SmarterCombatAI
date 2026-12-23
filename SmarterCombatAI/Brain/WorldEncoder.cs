@@ -305,7 +305,7 @@ namespace SmarterCombatAI.Brain
             Array.Copy(packedWorld, 0, context2, 0, d);
             MaskedPoolPacked(p.PoolScore, packedWorld, mw, context2, d);
 
-            NetworkMath.Linear(context2, 0, 0, p.ContextProj, row, 0, 0, 1);
+            LinearKernel.Apply(context2, 0, 0, p.ContextProj, row, 0, 0, 1);
             NetworkMath.SiluInPlace(row, 0, d);
             NetworkMath.LayerNorm(row, 0, p.ContextNorm, eps, hContext, 0, d);
         }
@@ -370,10 +370,10 @@ namespace SmarterCombatAI.Brain
                 return;
             }
 
-            NetworkMath.Linear(raw, 0, width, encoder.Fc1, ffnHidden, 0, d, count);
+            LinearKernel.Apply(raw, 0, width, encoder.Fc1, ffnHidden, 0, d, count);
             NetworkMath.LayerNormBatch(ffnHidden, 0, d, encoder.Ln1, eps, outProjBuf, 0, d, count, d);
             NetworkMath.SiluInPlace(outProjBuf, 0, count * d);
-            NetworkMath.Linear(outProjBuf, 0, d, encoder.Fc2, dest, destOffset, d, count);
+            LinearKernel.Apply(outProjBuf, 0, d, encoder.Fc2, dest, destOffset, d, count);
             if (encoder.TypeEmbedding != null)
             {
                 NetworkMath.AddRowBroadcast(dest, destOffset, count, d, encoder.TypeEmbedding);
@@ -383,10 +383,10 @@ namespace SmarterCombatAI.Brain
         // TokenEncoderSpec::forward for one row.
         public void Encode(float[] input, int offset, TokenEncoderParams encoder, float[] dest, int destOffset)
         {
-            NetworkMath.Linear(input, offset, 0, encoder.Fc1, ffnHidden, 0, 0, 1);
+            LinearKernel.Apply(input, offset, 0, encoder.Fc1, ffnHidden, 0, 0, 1);
             NetworkMath.LayerNorm(ffnHidden, 0, encoder.Ln1, eps, outProjBuf, 0, d);
             NetworkMath.SiluInPlace(outProjBuf, 0, d);
-            NetworkMath.Linear(outProjBuf, 0, 0, encoder.Fc2, dest, destOffset, 0, 1);
+            LinearKernel.Apply(outProjBuf, 0, 0, encoder.Fc2, dest, destOffset, 0, 1);
             if (encoder.TypeEmbedding != null)
             {
                 NetworkMath.AddInPlace(dest, destOffset, encoder.TypeEmbedding, 0, d);
@@ -513,14 +513,14 @@ namespace SmarterCombatAI.Brain
                     geoIn[0] = dx;
                     geoIn[1] = dz;
                     geoIn[2] = dist;
-                    geoIn[3] = NetworkMath.Exp(-8.0f * dist);
+                    geoIn[3] = MathF.Exp(-8.0f * dist);
                     geoIn[4] = (ai && tokenIsAlly[j]) || (ei && tokenIsEnemy[j]) ? 1f : 0f;
                     geoIn[5] = (ai && tokenIsEnemy[j]) || (ei && tokenIsAlly[j]) ? 1f : 0f;
                     geoIn[6] = (vi || tokenIsEnv[j]) ? 1f : 0f;
 
-                    NetworkMath.Linear(geoIn, 0, 0, p.Geo1, geoHidden, 0, 0, 1);
+                    LinearKernel.Apply(geoIn, 0, 0, p.Geo1, geoHidden, 0, 0, 1);
                     NetworkMath.SiluInPlace(geoHidden, 0, 16);
-                    NetworkMath.Linear(geoHidden, 0, 0, p.Geo2, geoOut, 0, 0, 1);
+                    LinearKernel.Apply(geoHidden, 0, 0, p.Geo2, geoOut, 0, 0, 1);
                     for (int h = 0; h < heads; h++)
                     {
                         worldGeoBias[h * headStride + rowBase + j] = geoOut[h];
@@ -560,8 +560,8 @@ namespace SmarterCombatAI.Brain
             float[] attnBias, int origRowCount, int[] origIdx)
         {
             NetworkMath.LayerNormBatch(x, 0, d, block.Ln1, eps, norm, 0, d, count, d);
-            NetworkMath.Linear(norm, 0, d, block.Qkv, qkv, 0, 3 * d, count);
-            NetworkMath.AttendPacked(qkv, 3 * d, qkv, 3 * d, d, 2 * d, count, count, heads, headDim,
+            LinearKernel.Apply(norm, 0, d, block.Qkv, qkv, 0, 3 * d, count);
+            AttentionKernel.Apply(qkv, 3 * d, qkv, 3 * d, d, 2 * d, count, count, heads, headDim,
                 attentionScale, row, scores, attention, attnBias, origRowCount, origIdx);
             ResidualBatch(x, attention, count, block.OutProj, block.Ln2, block.Ffn1, block.Ffn2);
         }
@@ -590,14 +590,14 @@ namespace SmarterCombatAI.Brain
                     geoIn[0] = dx;
                     geoIn[1] = dz;
                     geoIn[2] = dist;
-                    geoIn[3] = NetworkMath.Exp(-8.0f * dist);
+                    geoIn[3] = MathF.Exp(-8.0f * dist);
                     geoIn[4] = tokenIsAlly[wt] ? 1f : 0f;
                     geoIn[5] = tokenIsEnemy[wt] ? 1f : 0f;
                     geoIn[6] = tokenIsEnv[wt] ? 1f : 0f;
 
-                    NetworkMath.Linear(geoIn, 0, 0, geo1, geoHidden, 0, 0, 1);
+                    LinearKernel.Apply(geoIn, 0, 0, geo1, geoHidden, 0, 0, 1);
                     NetworkMath.SiluInPlace(geoHidden, 0, 16);
-                    NetworkMath.Linear(geoHidden, 0, 0, geo2, geoOut, 0, 0, 1);
+                    LinearKernel.Apply(geoHidden, 0, 0, geo2, geoOut, 0, 0, 1);
                     for (int h = 0; h < heads; h++)
                     {
                         crossGeoBias[h * headStride + rowBase + j] = geoOut[h];
@@ -634,12 +634,12 @@ namespace SmarterCombatAI.Brain
             }
 
             NetworkMath.LayerNormBatch(packedWorld, 0, d, block.LnKv, eps, norm, 0, d, mw, d);
-            NetworkMath.Linear(norm, 0, d, block.Kv, keyValue, 0, 2 * d, mw);
+            LinearKernel.Apply(norm, 0, d, block.Kv, keyValue, 0, 2 * d, mw);
 
             NetworkMath.LayerNormBatch(packedRows, 0, d, block.LnQ, eps, norm, 0, d, mq, d);
-            NetworkMath.Linear(norm, 0, d, block.Q, query, 0, d, mq);
+            LinearKernel.Apply(norm, 0, d, block.Q, query, 0, d, mq);
 
-            NetworkMath.AttendPacked(query, d, keyValue, 2 * d, 0, d, mq, mw, heads, headDim,
+            AttentionKernel.Apply(query, d, keyValue, 2 * d, 0, d, mq, mw, heads, headDim,
                 attentionScale, row, scores, attention, bias);
 
             ResidualBatch(packedRows, attention, mq, block.OutProj, block.LnFfn, block.Ffn1, block.Ffn2);
@@ -653,13 +653,13 @@ namespace SmarterCombatAI.Brain
         private void ResidualBatch(float[] x, float[] attended, int count, LinearParams outProj,
             LayerNormParams ln, LinearParams ffn1, LinearParams ffn2)
         {
-            NetworkMath.Linear(attended, 0, d, outProj, outProjBuf, 0, d, count);
+            LinearKernel.Apply(attended, 0, d, outProj, outProjBuf, 0, d, count);
             NetworkMath.AddInPlace(x, 0, outProjBuf, 0, count * d);
 
             NetworkMath.LayerNormBatch(x, 0, d, ln, eps, norm, 0, d, count, d);
-            NetworkMath.Linear(norm, 0, d, ffn1, ffnHidden, 0, ffn, count);
+            LinearKernel.Apply(norm, 0, d, ffn1, ffnHidden, 0, ffn, count);
             NetworkMath.SiluInPlace(ffnHidden, 0, count * ffn);
-            NetworkMath.Linear(ffnHidden, 0, ffn, ffn2, outProjBuf, 0, d, count);
+            LinearKernel.Apply(ffnHidden, 0, ffn, ffn2, outProjBuf, 0, d, count);
             NetworkMath.AddInPlace(x, 0, outProjBuf, 0, count * d);
         }
 

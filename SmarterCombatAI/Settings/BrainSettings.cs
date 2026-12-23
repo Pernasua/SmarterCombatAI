@@ -28,7 +28,7 @@ namespace SmarterCombatAI.Settings
         /// <summary>The tier of hostile pawns: the game's difficulty, or a named preset.</summary>
         public TierChoice EnemyTier = TierChoice.FollowDifficulty;
 
-        /// <summary>The tier of colonists and allies (DESIGN.md "The player's side"): high by default.</summary>
+        /// <summary>Applies to colonists and allies.</summary>
         public TierChoice PlayerSideTier = TierChoice.High;
 
         /// <summary>The in-combat rule's engagement memory: ticks since the pawn was harmed or attacked.</summary>

@@ -22,11 +22,8 @@ namespace SmarterCombatAI.Brain.Control
     }
 
     /// <summary>
-    /// Difficulty tiers (DESIGN.md "Difficulty tiers"; rwsim env/tier.hpp and tier.cpp): human-like
-    /// limits on the one strong brain, with the simulator's presets value for value. The decision
-    /// schedule applies <see cref="ReactionTicks"/>, and a model's decisions
-    /// <see cref="ExecutionNoise"/> and <see cref="MinSwitchTicks"/>; the observation builder
-    /// applies <see cref="MaxEnemies"/>, <see cref="MaxCandidates"/> and <see cref="SeeIntents"/>.
+    /// The simulator and the mod share these presets. Each limits how much a pawn sees, how
+    /// soon it can react and how consistently it follows the model's choice.
     /// </summary>
     public sealed class TierSettings
     {
@@ -92,11 +89,8 @@ namespace SmarterCombatAI.Brain.Control
         }
 
         /// <summary>
-        /// The tier the game's difficulty gives (DESIGN.md "The game's difficulty sets the tier"),
-        /// read from the threat scale, which every preset sets and custom settings change: Peaceful
-        /// (0.1) and Community builder (0.3) are low, Adventure story (0.6) medium, and Strive to
-        /// survive (1), Blood and dust (1.55) and Losing is fun (2.2) high. Unshackled is opt-in
-        /// only and never follows from the difficulty. Phase 9 sets the final ladder.
+        /// Uses threat scale so custom difficulties work like the presets. The automatic
+        /// selection ranges from Low to High. Players can select Unshackled explicitly.
         /// </summary>
         public static TierPreset ForThreatScale(float threatScale)
         {
