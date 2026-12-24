@@ -43,7 +43,7 @@ namespace SmarterCombatAI.Observation
                 }
             }
 
-            if (MapBuildingCache.OrderWeapons(pawn.Map).Count > 0)
+            if (pawn.Map is Map map && MapBuildingCache.For(map).OrderWeapons().Count > 0)
             {
                 output.Add(BrainUsable.OfOrder(UsableKind.Pickup));
                 if (ce) output.Add(BrainUsable.OfOrder(UsableKind.PickupToInventory));

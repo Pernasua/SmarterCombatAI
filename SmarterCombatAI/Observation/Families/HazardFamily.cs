@@ -354,7 +354,7 @@ namespace SmarterCombatAI.Observation.Families
         // Lit wicks on buildings: CompExplosive.wickStarted and burning Building_Battery fuses.
         private void ScanBuildingWicks()
         {
-            List<Building> buildings = MapBuildingCache.ExplosiveOrBatteryBuildings(map);
+            List<Building> buildings = MapBuildingCache.For(map).ExplosiveOrBatteryBuildings();
             for (int i = 0; i < buildings.Count; i++)
             {
                 Building building = buildings[i];
@@ -562,7 +562,7 @@ namespace SmarterCombatAI.Observation.Families
         private void ScanWalls()
         {
             rocks.Clear();
-            List<Building> buildings = MapBuildingCache.LifespanImpassableBuildings(map);
+            List<Building> buildings = MapBuildingCache.For(map).LifespanImpassableBuildings();
             for (int i = 0; i < buildings.Count; i++)
             {
                 Building thing = buildings[i];

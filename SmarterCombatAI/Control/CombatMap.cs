@@ -50,14 +50,20 @@ namespace SmarterCombatAI.Control
 
         internal ShelteredWork.MapShelterSnapshot Shelter;
 
-        public CombatMap(Map map) : base(map) { }
+        internal MapBuildingCache Buildings { get; }
+
+        public CombatMap(Map map) : base(map)
+        {
+            Buildings = new MapBuildingCache(map);
+        }
 
         public override void MapRemoved()
         {
             ModelHost.Source?.ResetObservations(map);
             CeDetector.Api?.ClearVerbCache();
             MapGeometryMirror.Forget(map);
-            MapBuildingCache.InvalidateAll();
+            PawnArmor.Clear();
+            Targets.ClearStaticCache();
         }
 
         internal void PawnsChanged()

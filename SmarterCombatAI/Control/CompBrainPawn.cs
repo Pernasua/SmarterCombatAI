@@ -36,6 +36,7 @@ namespace SmarterCombatAI.Control
 
         /// <summary>When the pawn decides next.</summary>
         public readonly DecisionClock Clock = new DecisionClock();
+        internal readonly FailureStreak Failures = new();
 
         /// <summary>Why the in-combat rule held at the last check.</summary>
         public CombatReason CombatReason { get; internal set; }

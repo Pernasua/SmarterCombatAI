@@ -186,13 +186,13 @@ namespace SmarterCombatAI.Control
 
                         break;
                 }
+                state.Failures.Reset();
             }
             catch (Exception e)
             {
-                // A command whose game code throws is what the game's UI logs when an exception
-                // escapes a player's command: it is logged and the game goes on (rwsim run_command).
                 note = "error: " + e.Message;
-                Log.ErrorOnce("[SmarterCombatAI] Carrying out " + decision + " for " + state.Pawn + " failed: " + e, state.Pawn.thingIDNumber ^ 0x5CA0004);
+                if (state.Failures.First(decision.Kind.ToString(), e))
+                    Log.Error($"[SmarterCombatAI] Carrying out {decision} for {state.Pawn} failed: {e}");
             }
 
             ReplayHooks.EndBrainDecision(replay, state.Pawn, note);

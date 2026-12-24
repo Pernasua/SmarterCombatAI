@@ -19,11 +19,11 @@ RimWorld assigns the raid’s goal. Smarter Combat AI chooses what each eligible
 
 **Colonists** and **Colonist auto equip** are both off by default. Enable **Colonists**, then use the **Combat brain** button on a selected pawn or the checkbox in **Tactics**. That colonist can leave work or wake up when a threat appears. Enable **Colonist auto equip** separately to let them swap weapons, apparel or outfit stands during combat.
 
-[Sheltered work](../SmarterCombatAI/Control/ShelteredWork.cs) only applies while the Combat brain controls an undrafted colonist. Inside a secure room, colonists keep working or resting. A breach, an enemy with a clear view or a direct threat brings them back into combat. The colonist can use interior doors but avoids closed doors leading to hostile areas. Manual orders take priority. Drafting the colonist or turning off their Combat brain removes the door restrictions.
+[Sheltered work](../SmarterCombatAI/Control/ShelteredWork.cs) only applies while the Combat brain controls an undrafted colonist. Inside a secure room, colonists keep working or resting. **Tactics** shows **Sheltered** and the current job. Combat options and win estimates return when the pawn resumes fighting. A breach, an enemy with a clear view or a direct threat brings them back into combat. The colonist can use interior doors but avoids closed doors leading to hostile areas. Manual orders take priority. Drafting the colonist or turning off their Combat brain removes the door restrictions.
 
 ### How a pawn gets a job
 
-The [pawn component](../SmarterCombatAI/Control/CompBrainPawn.cs) stores the opt-in flag and current combat state. Only the flag is saved. [CombatMap](../SmarterCombatAI/Control/CombatMap.cs) keeps each map’s threat scans and shelter data separate. [DecisionScheduler](../SmarterCombatAI/Control/DecisionScheduler.cs) schedules decisions and checks that each order still belongs to the pawn. RimWorld calls [JobGiver_BrainIntent](../SmarterCombatAI/Control/ThinkNodes.cs) to turn the current decision into a job.
+The [pawn component](../SmarterCombatAI/Control/CompBrainPawn.cs) stores the opt-in flag and current combat state. Only the flag is saved. [CombatMap](../SmarterCombatAI/Control/CombatMap.cs) keeps threat scans, shelter data and [building and item lists](../SmarterCombatAI/Observation/MapBuildingCache.cs) separate for each map. [DecisionScheduler](../SmarterCombatAI/Control/DecisionScheduler.cs) schedules decisions and checks that each order still belongs to the pawn. RimWorld calls [JobGiver_BrainIntent](../SmarterCombatAI/Control/ThinkNodes.cs) to turn the current decision into a job.
 
 [XML patches](../Patches) register the component and the Tactics tab, then add the [combat subtree](../Defs/ThinkTreeDefs/SCA_BrainControl.xml) to the mech tree. Humans use RimWorld’s `Humanlike_PostMentalState` insertion point. If a mod replaces the main tree for `Human` or `CreepJoiner` and omits that insertion point, the patch can place the combat subtree immediately before drafted work in a top-level priority list. Earlier jobs keep their priority. Undrafted colonists still use RimWorld’s emergency jobs to flee danger and find oxygen. If the pawn’s active tree has no combat hook, RimWorld keeps control and **Tactics** explains why.
 
@@ -139,3 +139,7 @@ The full build also accepts `.rimworld-harness/references/CombatExtended.dll` at
 CE supplies its own runtime. Leave the reference DLL out of the package.
 
 To check the build, enable only one copy of Smarter Combat AI, restart RimWorld and check the model in settings. Watch **Crossfire** and inspect a pawn in **Tactics**. Use [Dump observation](observation.md#comparing-a-dump-with-the-simulator) to check the inputs behind a decision.
+
+### Replay diagnostics
+
+If RimWorld cannot calculate a shot’s aim or cover chances during recording, the first failure produces a warning. The replay records the total in `outcome.shotReportFailures`. Older replays omit this count.

@@ -62,7 +62,7 @@ namespace SmarterCombatAI.Observation
                 return;
             }
 
-            foreach (Building_OutfitStand stand in MapBuildingCache.OutfitStands(map))
+            foreach (Building_OutfitStand stand in MapBuildingCache.For(map).OutfitStands())
             {
                 if (CanSwapAtStand(pawn, stand))
                 {

@@ -557,7 +557,7 @@ namespace SmarterCombatAI.Observation
         private void Weapon()
         {
             scored.Clear();
-            List<Thing> weapons = MapBuildingCache.OrderWeapons(map);
+            List<Thing> weapons = MapBuildingCache.For(map).OrderWeapons();
             for (int i = 0; i < weapons.Count; i++)
             {
                 Thing thing = weapons[i];
@@ -594,7 +594,7 @@ namespace SmarterCombatAI.Observation
             }
 
             scored.Clear();
-            List<Building_Turret> mannable = MapBuildingCache.MannableTurrets(map);
+            List<Building_Turret> mannable = MapBuildingCache.For(map).MannableTurrets();
             for (int i = 0; i < mannable.Count; i++)
             {
                 Building_Turret turret = mannable[i];
@@ -644,7 +644,7 @@ namespace SmarterCombatAI.Observation
                     ScoreGear(item.Position, item.Position);
             }
 
-            foreach (Building_OutfitStand stand in MapBuildingCache.OutfitStands(map))
+            foreach (Building_OutfitStand stand in MapBuildingCache.For(map).OutfitStands())
             {
                 if (GearOrders.CanSwapAtStand(me, stand) && ctx.TravelTicks(stand.InteractionCell) >= 0)
                     ScoreGear(stand.Position, stand.InteractionCell);

@@ -270,7 +270,9 @@ namespace SmarterCombatAI.Replay
         internal static void CaptureShotReport(Verb_LaunchProjectile verb)
         {
             pendingShot = default;
-            if (!LiveCombatReplay.Enabled || verb?.caster == null || LiveCombatReplay.Recording(verb.caster.MapHeld) == null) return;
+            if (verb?.caster == null) return;
+            LiveCombatReplay.Session recording = LiveCombatReplay.Recording(verb.caster.MapHeld);
+            if (recording == null) return;
             LocalTargetInfo target = verb.CurrentTarget;
             if (!target.IsValid) return;
             try
@@ -284,9 +286,9 @@ namespace SmarterCombatAI.Replay
                     PassCoverChance = report.PassCoverChance,
                 };
             }
-            catch (Exception)
+            catch (Exception error)
             {
-                pendingShot = default;
+                recording.ShotReportFailed(verb, error);
             }
         }
 

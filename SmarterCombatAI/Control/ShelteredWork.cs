@@ -216,7 +216,10 @@ namespace SmarterCombatAI.Control
                 return false;
             }
 
-            if (pawn.mindState?.meleeThreat != null || pawn.stances?.curStance is Stance_Busy)
+            if (pawn.mindState?.meleeThreat != null)
+                return false;
+
+            if (pawn.stances?.curStance is Stance_Busy busy && !IsOpeningDoor(busy))
             {
                 return false;
             }
@@ -256,6 +259,13 @@ namespace SmarterCombatAI.Control
             }
 
             return true;
+        }
+
+        // Pawn_PathFollower uses a weaponless cooldown while it waits for a door to open.
+        private static bool IsOpeningDoor(Stance_Busy stance)
+        {
+            return stance is Stance_Cooldown && stance.neverAimWeapon
+                && stance.verb == null && stance.focusTarg.Thing is Building_Door;
         }
 
         private static MapShelterSnapshot GetOrBuildSnapshot(Map map, Faction playerFaction, int tick)

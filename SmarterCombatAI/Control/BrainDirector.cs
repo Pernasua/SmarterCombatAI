@@ -46,6 +46,7 @@ namespace SmarterCombatAI.Control
         private readonly DebugRuleSource debugRule = new DebugRuleSource();
         private string sourceStatus = "";
         private int failedTicks;
+        private readonly FailureStreak tickFailures = new();
         private IDecisionSource pausedSource;
         private string pauseReason;
 
@@ -60,7 +61,8 @@ namespace SmarterCombatAI.Control
             Flying.Clear();
             CeDetector.Api?.ClearVerbCache();
             MapGeometryMirror.ResetStaticCache();
-            MapBuildingCache.InvalidateAll();
+            PawnArmor.Clear();
+            Targets.ClearStaticCache();
             ShelteredWork.ResetStaticCache();
             tierVersion++;
         }
@@ -331,12 +333,14 @@ namespace SmarterCombatAI.Control
 
                 deciding = true;
                 scheduler.Run(tick, controlled);
+                tickFailures.Reset();
                 failedTicks = 0;
             }
             catch (Exception e)
             {
                 string stage = deciding ? "decisions" : "control";
-                Log.ErrorOnce($"[SmarterCombatAI] The {stage} step failed: {e}", deciding ? 0x5CA0002 : 0x5CA0001);
+                if (tickFailures.First(stage, e))
+                    Log.Error($"[SmarterCombatAI] The {stage} step failed: {e}");
                 if (++failedTicks >= MaxFailedTicks)
                     PauseControl();
             }
@@ -363,7 +367,8 @@ namespace SmarterCombatAI.Control
         internal void DecisionFailed(BrainPawnState state, string stage, Exception error)
         {
             state.RetryDecisionAt = Find.TickManager.TicksGame + DecisionRetryDelay;
-            Log.ErrorOnce($"[SmarterCombatAI] Failed to {stage} for {state.Pawn}: {error}", state.Pawn.thingIDNumber ^ 0x5CA0003);
+            if (state.Failures.First(stage, error))
+                Log.Error($"[SmarterCombatAI] Failed to {stage} for {state.Pawn}: {error}");
             BrainTrace.Simple(TraceKind.Error, state.Pawn, stage, note: error.Message);
             if (state.Controlled)
                 Release(state, "decision failed");

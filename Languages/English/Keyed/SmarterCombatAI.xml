@@ -70,6 +70,7 @@
   <SCAMoves>Moves</SCAMoves>
   <SCAAbilities>Abilities</SCAAbilities>
   <SCAActive>AI active</SCAActive>
+  <SCASheltered>Sheltered</SCASheltered>
   <SCADrafted>Drafted</SCADrafted>
   <SCAPlayerOrder>Player order</SCAPlayerOrder>
   <SCAVanillaAI>RimWorld AI</SCAVanillaAI>

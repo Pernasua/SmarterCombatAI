@@ -440,7 +440,7 @@ namespace SmarterCombatAI.Control
         private static void Postfix(Map ___map, Building ed)
         {
             MapGeometryMirror.OnEdificeChanged(___map, ed);
-            MapBuildingCache.Invalidate();
+            ___map.GetComponent<CombatMap>()?.Buildings.InvalidateBuildings();
             ShelteredWork.InvalidateMap(___map);
         }
     }
@@ -451,7 +451,7 @@ namespace SmarterCombatAI.Control
         private static void Postfix(Map ___map, Building ed)
         {
             MapGeometryMirror.OnEdificeChanged(___map, ed);
-            MapBuildingCache.Invalidate();
+            ___map.GetComponent<CombatMap>()?.Buildings.InvalidateBuildings();
             ShelteredWork.InvalidateMap(___map);
         }
     }
@@ -494,7 +494,7 @@ namespace SmarterCombatAI.Control
                 return;
             }
 
-            MapBuildingCache.OnThingGridChanged(t);
+            MapBuildingCache.OnThingGridChanged(___map, t.def);
             if (!(t is Pawn) && t.def.passability != Traversability.Standable)
             {
                 MapGeometryMirror.OnNonStandableThingChanged(___map, t);
@@ -512,7 +512,7 @@ namespace SmarterCombatAI.Control
                 return;
             }
 
-            MapBuildingCache.OnThingGridChanged(t);
+            MapBuildingCache.OnThingGridChanged(___map, t.def);
             if (!(t is Pawn) && t.def.passability != Traversability.Standable)
             {
                 MapGeometryMirror.OnNonStandableThingChanged(___map, t);

@@ -11,7 +11,7 @@ using Verse;
 
 namespace SmarterCombatAI.Interface
 {
-    internal enum TacticalControl { Idle, Active, PausedDrafted, PlayerOrder, Vanilla, Downed }
+    internal enum TacticalControl { Idle, Active, Sheltered, PausedDrafted, PlayerOrder, Vanilla, Downed }
 
     /// <summary>How the line under a pawn's status reads: the brain has it or will, something stops the brain, or neither.</summary>
     internal enum StandingTone { Neutral, Good, Warning }
@@ -35,6 +35,7 @@ namespace SmarterCombatAI.Interface
         private DemoSide? side;
         private bool drafted;
         private bool optedIn;
+        private bool wasSheltered;
 
         public float? WinChance { get; private set; }
         public string LeftLabel { get; private set; }
@@ -115,27 +116,41 @@ namespace SmarterCombatAI.Interface
             bool ended = DemoMatch.Active?.Finished == true;
             bool outcomeChanged = demoEnded != ended;
             demoEnded = ended;
-            bool optIn = selected.GetComp<CompBrainPawn>()?.OptIn == true;
+            CompBrainPawn brain = selected.GetComp<CompBrainPawn>();
+            bool optIn = brain?.OptIn == true;
+            bool sheltered = brain?.StateIfAny?.ShelteredWorkActive == true;
+            // An order can override the displayed status before the next tick clears shelter.
+            bool shelterChanged = sheltered != wasSheltered;
             // The player can draft or change opt-in while the tick clock is paused.
-            if (selected.Drafted != drafted || optIn != optedIn || outcomeChanged || intentTick < 0 || now < intentTick || now - intentTick >= IntentInterval)
+            if (selected.Drafted != drafted || optIn != optedIn || shelterChanged || outcomeChanged
+                || intentTick < 0 || now < intentTick || now - intentTick >= IntentInterval)
             {
                 drafted = selected.Drafted;
                 optedIn = optIn;
+                wasSheltered = sheltered;
                 intentTick = now;
-                BrainPawnState state = BrainControl.StateOf(pawn);
-                Control = ControlOf(pawn, now);
+                Control = ControlOf(pawn, now, sheltered);
                 ReadStanding(now);
                 if (Control != TacticalControl.Active)
                     Choices.Clear();
-                Intent = TacticalLabels.Intent(pawn, state, Control, now, out string equipment);
+                if (Control == TacticalControl.Sheltered)
+                {
+                    ReadForecast(null);
+                    forecastTick = -1;
+                }
+                Intent = TacticalLabels.Intent(pawn, brain?.StateIfAny, Control, now, out string equipment);
                 IntentTip = equipment == null ? Intent : Intent + "\n" + equipment;
                 Tier = TierLabel(pawn);
                 if (side.HasValue)
                     Tier = (side == DemoSide.Attackers ? "SCAAttackerTier" : "SCADefenderTier").Translate(Tier);
             }
 
+            // The scheduler stops supplying decision frames while the pawn works in shelter.
+            if (Control == TacticalControl.Sheltered)
+                return;
+
             bool liveDecisionFrame = Control == TacticalControl.Active && BrainDirector.Instance?.Source is ModelDecisionSource;
-            if (!force && !debugChanged && !outcomeChanged && (liveDecisionFrame || !ForecastDue(now)))
+            if (!force && !shelterChanged && !debugChanged && !outcomeChanged && (liveDecisionFrame || !ForecastDue(now)))
                 return;
 
             forecastTick = now;
@@ -244,7 +259,7 @@ namespace SmarterCombatAI.Interface
             Tier = null;
         }
 
-        private static TacticalControl ControlOf(Pawn selected, int now)
+        private static TacticalControl ControlOf(Pawn selected, int now, bool sheltered)
         {
             if (selected.Dead || selected.Downed)
                 return TacticalControl.Downed;
@@ -253,7 +268,7 @@ namespace SmarterCombatAI.Interface
             if (selected.Drafted && selected.Faction?.IsPlayer == true && SetupBlocker(selected, now) == null)
                 return TacticalControl.PausedDrafted;
             if (BrainDirector.DrivesNow(selected))
-                return TacticalControl.Active;
+                return sheltered ? TacticalControl.Sheltered : TacticalControl.Active;
             return HasThreat(selected, now) ? TacticalControl.Vanilla : TacticalControl.Idle;
         }
 
@@ -309,6 +324,7 @@ namespace SmarterCombatAI.Interface
             switch (Control)
             {
                 case TacticalControl.Active:
+                case TacticalControl.Sheltered:
                     Standing = null;
                     Tone = StandingTone.Good;
                     return;

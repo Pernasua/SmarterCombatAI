@@ -110,6 +110,7 @@ namespace SmarterCombatAI.Interface
             switch (inspection.Control)
             {
                 case TacticalControl.Active: label = "SCAActive".Translate(); color = Skin.Teal; break;
+                case TacticalControl.Sheltered: label = "SCASheltered".Translate(); color = Skin.Teal; break;
                 case TacticalControl.PausedDrafted: label = "SCADrafted".Translate(); color = Skin.Amber; break;
                 case TacticalControl.PlayerOrder: label = "SCAPlayerOrder".Translate(); color = Skin.Amber; break;
                 case TacticalControl.Vanilla: label = "SCAVanillaAI".Translate(); color = Skin.Soft; break;

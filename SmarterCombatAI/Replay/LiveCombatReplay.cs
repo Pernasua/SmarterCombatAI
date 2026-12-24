@@ -274,6 +274,7 @@ namespace SmarterCombatAI.Replay
             private string completedPath;
             private object outcome;
             private int sequence;
+            private int shotReportFailures;
             private ReplayState.MapConditions mapConditions;
             private readonly List<BuildingPowerChange> powerChanges = new();
 
@@ -455,6 +456,13 @@ namespace SmarterCombatAI.Replay
                 return false;
             }
 
+            internal void ShotReportFailed(Verb verb, Exception error)
+            {
+                shotReportFailures++;
+                if (shotReportFailures == 1)
+                    Log.Warning($"[SmarterCombatAI] Replay missing aim and cover chances for {ReplayState.VerbName(verb)}. {error}");
+            }
+
             internal object Outcome(int tick, string reason)
             {
                 int[] standing = new int[2];
@@ -473,7 +481,7 @@ namespace SmarterCombatAI.Replay
                 int? winner = standing[0] > 0 && standing[1] == 0 ? 0
                     : standing[1] > 0 && standing[0] == 0 ? 1 : null;
                 return new { Tick = tick, Reason = reason, WinnerSide = winner, Standing = standing,
-                    Downed = downed, Dead = dead, Departed = departed };
+                    Downed = downed, Dead = dead, Departed = departed, ShotReportFailures = shotReportFailures };
             }
 
             private record ReplayBatch(object[] Commands, object[] Observations);

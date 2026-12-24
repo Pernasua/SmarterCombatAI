@@ -203,7 +203,8 @@ namespace SmarterCombatAI.Observation
             bool hasCover = coverBuildings.Count > 0;
             bool hasBlockers = blockers.Count > 0;
 
-            List<MapBuildingCache.CachedStructureEntry> candidates = MapBuildingCache.StructureEntries(context.Map);
+            MapBuildingCache cache = MapBuildingCache.For(context.Map);
+            List<MapBuildingCache.CachedStructureEntry> candidates = cache.StructureEntries();
             for (int i = 0; i < candidates.Count; i++)
             {
                 MapBuildingCache.CachedStructureEntry entry = candidates[i];
@@ -249,7 +250,7 @@ namespace SmarterCombatAI.Observation
             {
                 foreach (Building cover in coverBuildings)
                 {
-                    if (!MapBuildingCache.IsCachedStructure(cover) && consideredBuildings.Add(cover))
+                    if (!cache.IsCachedStructure(cover) && consideredBuildings.Add(cover))
                     {
                         Consider(context, cover, hasCover, hasBlockers, tick, skipInfraCheck: false);
                     }
@@ -259,13 +260,13 @@ namespace SmarterCombatAI.Observation
             for (int i = 0; i < blockers.Count; i++)
             {
                 Building blocker = blockers[i];
-                if (!MapBuildingCache.IsCachedStructure(blocker) && consideredBuildings.Add(blocker))
+                if (!cache.IsCachedStructure(blocker) && consideredBuildings.Add(blocker))
                 {
                     Consider(context, blocker, hasCover, hasBlockers, tick, skipInfraCheck: false);
                 }
             }
 
-            List<Thing> explosiveItems = MapBuildingCache.ExplosiveItems(context.Map);
+            List<Thing> explosiveItems = cache.ExplosiveItems();
             for (int i = 0; i < explosiveItems.Count; i++)
             {
                 Thing item = explosiveItems[i];
@@ -518,7 +519,7 @@ namespace SmarterCombatAI.Observation
             blockers.Clear();
             Pawn pawn = context.Pawn;
             Map map = context.Map;
-            if (!context.CanAct || context.Objectives.Count == 0 || !MapBuildingCache.HasBlockingEdifice(map))
+            if (!context.CanAct || context.Objectives.Count == 0 || !MapBuildingCache.For(map).HasBlockingEdifice())
             {
                 return;
             }

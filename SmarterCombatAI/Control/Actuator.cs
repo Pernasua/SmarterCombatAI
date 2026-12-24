@@ -113,10 +113,14 @@ namespace SmarterCombatAI.Control
                 if (!job.playerForced || job.loadID == exceptLoadId)
                     continue;
 
-                // CE can queue a forced drop after an NPC has already discarded spare ammo.
-                // With no item to drop, that order cannot run and can stall decisions for the raid.
-                if (job.def == JobDefOf.DropEquipment && !job.targetA.HasThing && pawn.Faction != Faction.OfPlayer)
-                    continue;
+                // NPC orders can outlive their targets while another job takes priority.
+                if (pawn.Faction != Faction.OfPlayer)
+                {
+                    if (job.def == JobDefOf.DropEquipment && !job.targetA.HasThing)
+                        continue;
+                    if (job.def == JobDefOf.BeatFire && job.targetA.Thing?.Spawned != true)
+                        continue;
+                }
 
                 return true;
             }
