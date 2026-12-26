@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using RimWorld;
 using SmarterCombatAI.Brain.Control;
+using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Demos;
 using SmarterCombatAI.Interface;
 using SmarterCombatAI.Observation;
@@ -40,8 +41,7 @@ namespace SmarterCombatAI.Control
         private bool lastScaleHuman;
         private float lastThreatScale = float.NaN;
         private readonly List<BrainPawnState> controlled = new List<BrainPawnState>();
-        private readonly List<BrainPawnState> pathFailures = new List<BrainPawnState>();
-        private readonly List<Hazard> hazards = new List<Hazard>();
+        private readonly DecisionEvents events = new();
         private readonly DecisionScheduler scheduler = new DecisionScheduler();
         private readonly DebugRuleSource debugRule = new DebugRuleSource();
         private string sourceStatus = "";
@@ -65,20 +65,6 @@ namespace SmarterCombatAI.Control
             Targets.ClearStaticCache();
             ShelteredWork.ResetStaticCache();
             tierVersion++;
-        }
-
-        internal static void NotifyAbilityCooldownStarted(Pawn pawn)
-        {
-            if (ControlledCount == 0 || pawn == null)
-            {
-                return;
-            }
-
-            BrainPawnState state = BrainControl.StateOf(pawn);
-            if (state != null)
-            {
-                state.AbilityCooldownDirty = true;
-            }
         }
 
         public static BrainDirector Instance => instance;
@@ -153,7 +139,7 @@ namespace SmarterCombatAI.Control
             BrainPawnState state = BrainControl.StateOf(pawn);
             if (state != null && state.Controlled)
             {
-                Notify(state, decisionEvent, Find.TickManager.TicksGame);
+                state.Notify(decisionEvent, Find.TickManager.TicksGame);
             }
         }
 
@@ -168,8 +154,7 @@ namespace SmarterCombatAI.Control
             BrainPawnState state = BrainControl.StateOf(pawn);
             if (state != null && state.Controlled)
             {
-                Notify(state, DecisionEvent.PathFailed, Find.TickManager.TicksGame);
-                instance.pathFailures.Add(state);
+                instance.events.PathFailed(state, Find.TickManager.TicksGame);
             }
         }
 
@@ -188,7 +173,7 @@ namespace SmarterCombatAI.Control
                 Pawn other = driven[i].Pawn;
                 if (other != pawn && other.Map == map && other.HostileTo(pawn))
                 {
-                    Notify(driven[i], decisionEvent, tick);
+                    driven[i].Notify(decisionEvent, tick);
                 }
             }
         }
@@ -208,45 +193,24 @@ namespace SmarterCombatAI.Control
             }
         }
 
-        /// <summary>
-        /// The game warned the pawn of a dangerous exploder (GenExplosion.NotifyNearbyPawnsOfDangerousExplosive):
-        /// a hazard event, and the exploder is watched so driven pawns coming within its blast radius
-        /// plus 3 cells get one too (rwsim kHazardNearCells).
-        /// </summary>
-        public static void NotifyExploder(Pawn pawn, Thing exploder)
+        internal static void BeginBlastWarning(Thing exploder)
         {
-            if (instance == null || exploder == null || ControlledCount == 0)
-            {
-                return;
-            }
-
-            Hazard hazard = instance.HazardOf(exploder);
-            BrainPawnState state = BrainControl.StateOf(pawn);
-            if (state != null && state.Controlled && !hazard.Notified.Contains(state))
-            {
-                hazard.Notified.Add(state);
-                Notify(state, DecisionEvent.Hazard, Find.TickManager.TicksGame);
-            }
+            if (ControlledCount > 0 && instance != null && exploder != null)
+                instance.events.BeginBlastWarning(exploder);
         }
 
-        /// <summary>A fire started: a hazard event for driven pawns within 3 cells.</summary>
+        /// <summary>Warn the pawn now and watch for others approaching the blast.</summary>
+        public static void NotifyExploder(Pawn pawn, Thing exploder)
+        {
+            if (ControlledCount > 0 && instance != null && exploder != null)
+                instance.events.NotifyExploder(BrainControl.StateOf(pawn), exploder, Find.TickManager.TicksGame);
+        }
+
+        /// <summary>Warn nearby pawns when a fire starts.</summary>
         public static void NotifyFire(Thing fire)
         {
-            if (ControlledCount == 0 || instance == null)
-            {
-                return;
-            }
-
-            int tick = Find.TickManager.TicksGame;
-            List<BrainPawnState> driven = instance.controlled;
-            for (int i = 0; i < driven.Count; i++)
-            {
-                Pawn pawn = driven[i].Pawn;
-                if (pawn.Map == fire.Map && pawn.Position.InHorDistOf(fire.Position, HazardNearCells))
-                {
-                    Notify(driven[i], DecisionEvent.Hazard, tick);
-                }
-            }
+            if (ControlledCount > 0 && instance != null)
+                DecisionEvents.NotifyFire(instance.controlled, fire, Find.TickManager.TicksGame);
         }
 
         /// <summary>Applies a settings change at once: turning the brain off hands every pawn back now.</summary>
@@ -290,7 +254,7 @@ namespace SmarterCombatAI.Control
                 {
                     GearOrders.EndOrderedJob(state);
                     state.GearJobId = -1;
-                    Notify(state, DecisionEvent.GearDone, Find.TickManager.TicksGame);
+                    state.Notify(DecisionEvent.GearDone, Find.TickManager.TicksGame);
                 }
             }
         }
@@ -328,7 +292,8 @@ namespace SmarterCombatAI.Control
             try
             {
                 RefreshControl(settings, tick);
-                AfterTick(tick);
+                UsableSet usables = Source is ModelDecisionSource model ? model.UsableSet : UsableSet.V4;
+                events.AfterTick(controlled, tick, usables);
                 Meter.AddSince(BudgetPart.Control, start);
 
                 deciding = true;
@@ -390,9 +355,9 @@ namespace SmarterCombatAI.Control
             {
                 Release(controlled[i], reason);
             }
-        }
 
-        private const float HazardNearCells = 3f;
+            events.Clear();
+        }
 
         private IDecisionSource ResolveSource(BrainSettings settings, out string status)
         {
@@ -432,8 +397,6 @@ namespace SmarterCombatAI.Control
             }
             return candidate;
         }
-
-        // ---- 1. Who the brain drives ----------------------------------------------------------
 
         private void RefreshControl(BrainSettings settings, int tick)
         {
@@ -635,9 +598,6 @@ namespace SmarterCombatAI.Control
             state.TeamKey = pawn.Faction?.loadID ?? -1;
             state.EffectSignature = CombatSense.EffectSignature(pawn);
             state.LastMeleeThreatId = pawn.mindState.meleeThreat?.thingIDNumber ?? -1;
-            state.AbilityCount = -1;
-            state.AbilityCooldownDirty = true;
-            PollAbilities(state);
             BrainTrace.Simple(TraceKind.Take, pawn, state.CombatReason.ToString());
 
             // Check before ending a job. A secure research bench, meal or bed stays in use.
@@ -676,6 +636,7 @@ namespace SmarterCombatAI.Control
 
             ShelteredWork.Exit(state, interruptJob: false);
             state.ClearIntent();
+            state.CoolingAbilities?.Clear();
             state.Clock.DropEvents();
             BrainTrace.Simple(TraceKind.Release, pawn, reason ?? "");
 
@@ -690,272 +651,6 @@ namespace SmarterCombatAI.Control
             {
                 pawn.jobs.EndCurrentJob(JobCondition.InterruptForced);
             }
-        }
-
-        // ---- 2. The decision events ------------------------------------------------------------
-
-        private void AfterTick(int tick)
-        {
-            // A path failure fails a walking intent whose job was current at the last refresh, or a ManTurret intent.
-            for (int i = 0; i < pathFailures.Count; i++)
-            {
-                BrainPawnState state = pathFailures[i];
-                if (state.Controlled && ((state.IntentJobId >= 0 && Walks(state.Intent)) || state.Intent.Kind == IntentKind.ManTurret))
-                {
-                    Actuator.FailIntent(state);
-                }
-            }
-
-            pathFailures.Clear();
-            for (int i = 0; i < controlled.Count; i++)
-            {
-                BrainPawnState state = controlled[i];
-                Pawn pawn = state.Pawn;
-                if (!pawn.Spawned)
-                {
-                    continue;
-                }
-
-                if (state.Intent.Kind == IntentKind.Attack && !state.IntentFailed && TargetGone(state.Intent.Target.Thing))
-                {
-                    Actuator.FailIntent(state);
-                    Notify(state, DecisionEvent.TargetDown, tick);
-                }
-
-                RefreshManning(state, tick);
-
-                // The brain's Wear or swap ended, done or failed: the pawn decides at once (rwsim GearDone).
-                if (state.GearJobId >= 0 && GearOrders.CurrentOrQueued(pawn, state.GearJobId) == null)
-                {
-                    state.GearJobId = -1;
-                    Notify(state, DecisionEvent.GearDone, tick);
-                }
-
-                if (state.IntentFailed && !state.FailureNoticed)
-                {
-                    state.FailureNoticed = true;
-                    Notify(state, DecisionEvent.IntentFailed, tick);
-                }
-
-                int effects = CombatSense.EffectSignature(pawn);
-                if (effects != state.EffectSignature)
-                {
-                    state.EffectSignature = effects;
-                    Notify(state, DecisionEvent.EffectChanged, tick);
-                }
-
-                if (PollAbilities(state))
-                {
-                    Notify(state, DecisionEvent.AbilityReady, tick);
-                }
-
-                Pawn threat = pawn.mindState.meleeThreat;
-                if (threat != null && threat.thingIDNumber != state.LastMeleeThreatId)
-                {
-                    state.LastMeleeThreatId = threat.thingIDNumber;
-                    Notify(state, DecisionEvent.MeleeThreat, tick);
-                }
-
-                StepCarryOrder(state);
-                ShelteredWork.RefreshPawn(state, tick);
-                state.IntentJobId = Actuator.RunsIntentJob(pawn) ? pawn.CurJob.loadID : -1;
-            }
-
-            WatchHazards(tick);
-        }
-
-        private static bool Walks(BrainIntent intent)
-        {
-            return intent.Kind == IntentKind.Move || intent.Kind == IntentKind.Attack && intent.Verb != null && intent.Verb.verbProps.IsMeleeAttack;
-        }
-
-        private static bool TargetGone(Thing target)
-        {
-            return target != null && (target.Destroyed || !target.Spawned || target is Pawn victim && (victim.Dead || victim.Downed));
-        }
-
-        // Whether a covered ability came off cooldown since the last check (rwsim AbilityReady).
-        private static bool PollAbilities(BrainPawnState state)
-        {
-            List<Ability> abilities = state.Pawn.abilities?.AllAbilitiesForReading;
-            int count = abilities?.Count ?? 0;
-            if (state.CoolingMask == 0 && !state.AbilityCooldownDirty && state.AbilityCount == count)
-            {
-                return false;
-            }
-
-            state.AbilityCooldownDirty = false;
-            int cooling = 0;
-            for (int i = 0; i < count && i < 32; i++)
-            {
-                if (abilities[i].OnCooldown)
-                {
-                    cooling |= 1 << i;
-                }
-            }
-
-            bool ready = state.AbilityCount == count && (state.CoolingMask & ~cooling) != 0;
-            state.AbilityCount = count;
-            state.CoolingMask = cooling;
-            return ready;
-        }
-
-        // The carry order's Drop (rwsim carry_order_step): once the queued move has ended, a
-        // carrier standing on its cell with the teammate in its hands puts it down there.
-        private static void StepCarryOrder(BrainPawnState state)
-        {
-            if (state.CarryTakee == null)
-            {
-                return;
-            }
-
-            Pawn pawn = state.Pawn;
-            if (pawn.CurJob != null && pawn.CurJob.loadID == state.CarryMoveJobId || QueuedJob(pawn, state.CarryMoveJobId))
-            {
-                return;
-            }
-
-            if (pawn.Position == state.CarryDestination && pawn.carryTracker?.CarriedThing == state.CarryTakee)
-            {
-                pawn.carryTracker.TryDropCarriedThing(pawn.Position, ThingPlaceMode.Near, out _);
-            }
-
-            state.CarryTakee = null;
-            state.CarryDestination = IntVec3.Invalid;
-            state.CarryMoveJobId = -1;
-        }
-
-        private static bool QueuedJob(Pawn pawn, int loadId)
-        {
-            JobQueue queue = pawn.jobs?.jobQueue;
-            if (queue == null)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < queue.Count; i++)
-            {
-                if (queue[i].job.loadID == loadId)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private Hazard HazardOf(Thing exploder)
-        {
-            for (int i = 0; i < hazards.Count; i++)
-            {
-                if (hazards[i].Exploder == exploder)
-                {
-                    return hazards[i];
-                }
-            }
-
-            float radius = exploder is Projectile ? exploder.def.projectile?.explosionRadius ?? 0f : exploder.TryGetComp<CompExplosive>()?.ExplosiveRadius() ?? 0f;
-            var hazard = new Hazard { Exploder = exploder, Reach = radius + HazardNearCells };
-            hazards.Add(hazard);
-            return hazard;
-        }
-
-        private void WatchHazards(int tick)
-        {
-            for (int h = hazards.Count - 1; h >= 0; h--)
-            {
-                Hazard hazard = hazards[h];
-                Thing exploder = hazard.Exploder;
-                if (exploder.Destroyed || !exploder.Spawned)
-                {
-                    hazards.RemoveAt(h);
-                    continue;
-                }
-
-                for (int i = 0; i < controlled.Count; i++)
-                {
-                    BrainPawnState state = controlled[i];
-                    Pawn pawn = state.Pawn;
-                    if (pawn.Map == exploder.Map && !hazard.Notified.Contains(state) && pawn.Position.InHorDistOf(exploder.Position, hazard.Reach))
-                    {
-                        hazard.Notified.Add(state);
-                        Notify(state, DecisionEvent.Hazard, tick);
-                    }
-                }
-            }
-        }
-
-        private static void Notify(BrainPawnState state, DecisionEvent decisionEvent, int tick)
-        {
-            // A lost mount and a finished gear job leave the pawn idle: it decides at once.
-            bool atOnce = decisionEvent == DecisionEvent.TurretLost || decisionEvent == DecisionEvent.GearDone;
-            state.Clock.Notify(tick, atOnce ? 0 : state.Tier.ReactionTicks);
-            BrainTrace.Simple(TraceKind.Event, state.Pawn, decisionEvent.ToString());
-        }
-
-        // Watches a pawn manning an emplacement for shot, reload, threat, damage, and loss events
-        // (rwsim env.cpp refresh_manning). Loss wakes the pawn immediately (reactionTicks = 0).
-        private static void RefreshManning(BrainPawnState state, int tick)
-        {
-            if (state.Intent.Kind != IntentKind.ManTurret)
-            {
-                state.MountId = -1;
-                return;
-            }
-
-            Pawn pawn = state.Pawn;
-            Building_Turret turret = state.Intent.Target.Thing as Building_Turret;
-            if (turret == null || turret.Destroyed || !turret.Spawned)
-            {
-                Actuator.SetIntent(state, BrainIntent.Idle(), tick);
-                Notify(state, DecisionEvent.TurretLost, tick);
-                state.MountId = -1;
-                return;
-            }
-
-            bool reloading = MountOrders.TurretCrewReloading(pawn, turret);
-            if (turret.LastAttackTargetTick == tick)
-            {
-                Notify(state, DecisionEvent.TurretFired, tick);
-            }
-
-            if (state.IntentFailed || !MountOrders.CanCrewTurret(pawn, turret)
-                || (!reloading && !MountOrders.TurretHasSupply(pawn, turret)))
-            {
-                Actuator.SetIntent(state, BrainIntent.Idle(), tick);
-                Notify(state, DecisionEvent.TurretLost, tick);
-                state.MountId = -1;
-                return;
-            }
-
-            bool sameMount = state.MountId == turret.thingIDNumber;
-            bool threatened = MountOrders.TurretCrewThreatened(pawn, turret);
-            if (reloading && (!sameMount || !state.MountReloading))
-            {
-                Notify(state, DecisionEvent.TurretReloading, tick);
-            }
-
-            if (threatened && (!sameMount || !state.MountThreatened))
-            {
-                Notify(state, DecisionEvent.TurretThreat, tick);
-            }
-
-            if (sameMount && turret.HitPoints < state.MountHp)
-            {
-                Notify(state, DecisionEvent.TurretDamaged, tick);
-            }
-
-            state.MountId = turret.thingIDNumber;
-            state.MountHp = turret.HitPoints;
-            state.MountReloading = reloading;
-            state.MountThreatened = threatened;
-        }
-
-        private sealed class Hazard
-        {
-            public Thing Exploder;
-            public float Reach;
-            public readonly List<BrainPawnState> Notified = new List<BrainPawnState>();
         }
     }
 }

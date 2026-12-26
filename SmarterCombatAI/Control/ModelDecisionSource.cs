@@ -58,6 +58,8 @@ namespace SmarterCombatAI.Control
 
         public string Failure => BrainDirector.Instance?.FailureFor(this);
 
+        internal UsableSet UsableSet => observations.UsableSet;
+
         internal void BeginTickBatch(int tick) => observations.BeginTickBatch(tick);
 
         internal void EndTickBatch() => observations.EndTickBatch();

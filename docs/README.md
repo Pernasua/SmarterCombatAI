@@ -41,7 +41,9 @@ Unsupported races, mutants and non-adult humanlikes can still trigger fallback f
 
 ## Decision timing
 
-A newly controlled pawn is due immediately. The [decision clock](../SmarterCombatAI/Brain/Control/DecisionClock.cs) normally schedules another decision after 30 ticks. Events can bring it forward. The reaction delay sets the earliest tick the pawn can respond to an event. A separate switch interval protects an order it just started.
+A newly controlled pawn is due immediately. The [decision clock](../SmarterCombatAI/Brain/Control/DecisionClock.cs) normally schedules another decision after 30 ticks. [Combat events](../SmarterCombatAI/Control/DecisionEvents.cs) can bring that decision forward. For example, a pawn might approach burning chemfuel or regain the use of a combat ability.
+
+The reaction delay sets the earliest tick the pawn can respond to an event. A separate switch interval protects an order it just started. A warning gives the pawn a chance to reconsider its order. The model can still decide to keep fighting where it is.
 
 ```mermaid
 sequenceDiagram

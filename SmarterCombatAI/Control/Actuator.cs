@@ -21,6 +21,27 @@ namespace SmarterCombatAI.Control
         /// <summary>JobGiver_AIFightEnemy's Goto to its cast position, with the job's defaults: jog, no pawn collision, no bashing.</summary>
         public static Job MoveJob(IntVec3 cell) => JobMaker.MakeJob(JobDefOf.Goto, cell, IntentJobExpiryTicks, checkOverrideOnExpiry: true);
 
+        // A pooled job can be reused, but its load ID changes each time.
+        internal static Job CurrentOrQueued(Pawn pawn, int loadId)
+        {
+            Pawn_JobTracker jobs = pawn.jobs;
+            if (loadId < 0 || jobs == null)
+                return null;
+
+            if (jobs.curJob?.loadID == loadId)
+                return jobs.curJob;
+
+            JobQueue queue = jobs.jobQueue;
+            for (int i = 0; i < queue.Count; i++)
+            {
+                Job job = queue[i].job;
+                if (job.loadID == loadId)
+                    return job;
+            }
+
+            return null;
+        }
+
         /// <summary>Whether the pawn runs a job the brain's intent gave.</summary>
         public static bool RunsIntentJob(Pawn pawn) => pawn.CurJob != null && pawn.CurJob.jobGiver is JobGiver_BrainIntent;
 

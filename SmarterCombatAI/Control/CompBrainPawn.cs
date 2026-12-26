@@ -50,9 +50,7 @@ namespace SmarterCombatAI.Control
         // What the director last saw of the pawn, to turn changes into decision events.
         internal int EffectSignature;
         internal int LastMeleeThreatId = -1;
-        internal int CoolingMask;
-        internal int AbilityCount = -1;
-        internal bool AbilityCooldownDirty = true;
+        internal List<Ability> CoolingAbilities;
         internal int TierTick = -1;
         internal int TierVersion = -1;
         internal int MountId = -1;
@@ -93,6 +91,15 @@ namespace SmarterCombatAI.Control
         // The load id of the Wear or UseOutfitStand job the brain ordered, current or queued, until the
         // director sees it end (rwsim Env member.gear); -1 otherwise.
         internal int GearJobId = -1;
+
+        internal void Notify(DecisionEvent decisionEvent, int tick)
+        {
+            // Losing a turret or finishing a gear order leaves the pawn idle.
+            bool immediate = decisionEvent == DecisionEvent.TurretLost || decisionEvent == DecisionEvent.GearDone;
+            Clock.Notify(tick, immediate ? 0 : Tier.ReactionTicks);
+            if (BrainTrace.Enabled)
+                BrainTrace.Simple(TraceKind.Event, Pawn, decisionEvent.ToString());
+        }
 
         /// <summary>Forgets the intent and its bookkeeping, as for a pawn handed back to the vanilla AI.</summary>
         internal void ClearIntent()

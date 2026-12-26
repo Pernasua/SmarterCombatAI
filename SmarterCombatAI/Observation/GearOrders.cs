@@ -246,35 +246,6 @@ namespace SmarterCombatAI.Observation
             return null;
         }
 
-        /// <summary>
-        /// The pawn's current or queued job with the load id, or null. Jobs return to a pool when they
-        /// end, and a pooled job gets a new load id when it is made again.
-        /// </summary>
-        public static Job CurrentOrQueued(Pawn pawn, int loadId)
-        {
-            Pawn_JobTracker jobs = pawn.jobs;
-            if (loadId < 0 || jobs == null)
-            {
-                return null;
-            }
-
-            if (jobs.curJob != null && jobs.curJob.loadID == loadId)
-            {
-                return jobs.curJob;
-            }
-
-            JobQueue queue = jobs.jobQueue;
-            for (int i = 0; i < queue.Count; i++)
-            {
-                if (queue[i].job.loadID == loadId)
-                {
-                    return queue[i].job;
-                }
-            }
-
-            return null;
-        }
-
         /// <summary>Only interrupt the job ordered by this brain, including a queued gear change.</summary>
         public static void EndOrderedJob(BrainPawnState state)
         {
@@ -284,7 +255,7 @@ namespace SmarterCombatAI.Observation
             }
 
             Pawn pawn = state.Pawn;
-            Job job = CurrentOrQueued(pawn, state.GearJobId);
+            Job job = Actuator.CurrentOrQueued(pawn, state.GearJobId);
             if (job != null)
             {
                 pawn.jobs.EndCurrentOrQueuedJob(job, JobCondition.InterruptForced);

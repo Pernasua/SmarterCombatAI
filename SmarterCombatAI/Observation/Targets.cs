@@ -270,7 +270,9 @@ namespace SmarterCombatAI.Observation
             for (int i = 0; i < explosiveItems.Count; i++)
             {
                 Thing item = explosiveItems[i];
-                if (!item.Spawned || item.Destroyed)
+                // A burning wick is a hazard even when the item cannot be attacked.
+                if (!item.Spawned || item.Destroyed || item.def.category != ThingCategory.Item
+                    || !item.def.useHitPoints || !item.def.destroyable)
                 {
                     continue;
                 }

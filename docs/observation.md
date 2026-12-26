@@ -73,6 +73,12 @@ Both the game thread and background workers use [TravelCosts](../SmarterCombatAI
 
 A movement candidate, a ground shot and an ability target can point to the same map cell. Each has its own row because travel cost, blast radius and spell targeting answer different questions.
 
+## Explosives
+
+The [hazard rows](../SmarterCombatAI/Observation/Families/HazardFamily.cs) include the blast radius and time to detonation. A grenade in flight has both travel time and a delay after impact. Once it lands, only the remaining fuse time counts. [Combat Extended](../SmarterCombatAI.CE/Observations.cs) supplies its own projectile timers.
+
+Ground items and buildings with a lit fuse also appear here. A pawn can recognize a dangerous item even if it cannot shoot it.
+
 ## Combat Extended armor
 
 The [CE adapter](../SmarterCombatAI.CE/Observations.cs) reads each covered body part once for sharp, blunt and heat protection. The [armor profile](../SmarterCombatAI/Brain/Observation/CeArmorProfile.cs) keeps the individual sharp and blunt ratings. Each matchup uses those ratings before averaging by coverage, so a heavily protected torso cannot hide a gap elsewhere.

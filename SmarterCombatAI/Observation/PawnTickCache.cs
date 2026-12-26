@@ -5,6 +5,7 @@ using RimWorld;
 using SmarterCombatAI.Brain.Control;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
+using SmarterCombatAI.Observation.Families;
 using SmarterCombatAI.Replay;
 using Verse;
 using Verse.AI;
@@ -34,6 +35,8 @@ namespace SmarterCombatAI.Observation
 
         public PawnStatsCache Stats { get; } = new PawnStatsCache();
 
+        public HazardScan Hazards { get; } = new();
+
         // Per-map, per-tick pre-read summary of AllPawnsSpawned for DecisionContext.CollectPawns
         // and active destination reservations for CandidateStage.Features.
         private readonly List<SpawnedPawnEntry> spawnedPawns = new List<SpawnedPawnEntry>(256);
@@ -55,7 +58,8 @@ namespace SmarterCombatAI.Observation
 
         public void BeginTickBatch(int currentTick)
         {
-            if (tick != currentTick)
+            // An earlier standalone observation can be from the same tick, before an order changed the map.
+            if (!batchActive || tick != currentTick)
             {
                 ClearTick();
                 tick = currentTick;
@@ -102,6 +106,7 @@ namespace SmarterCombatAI.Observation
             count = 0;
             indexById.Clear();
             weapons.Clear();
+            Hazards.Clear();
             map = null;
             tick = -1;
             mapHasFire = false;

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using HarmonyLib;
 using RimWorld;
 using SmarterCombatAI.Brain.Observation;
+using SmarterCombatAI.Control;
 using UnityEngine;
 using Verse;
 
@@ -31,7 +32,6 @@ namespace SmarterCombatAI.Observation.Families
         private readonly FieldSlot areaActive;
         private readonly FieldSlot blocksOutgoing;
         private readonly FieldSlot shieldHpFraction;
-        private readonly HazardScan scan = new HazardScan();
         private readonly List<int> order = new List<int>(64);
         private readonly List<int> distances = new List<int>(64);
 
@@ -57,6 +57,7 @@ namespace SmarterCombatAI.Observation.Families
         public void Write(ObservationBuilder builder)
         {
             Pawn pawn = builder.Context.Pawn;
+            HazardScan scan = builder.PawnCache.Hazards;
             List<Hazard> hazards = scan.Of(builder.Context.Map, builder.Context.Tick);
             order.Clear();
             distances.Clear();
@@ -86,11 +87,11 @@ namespace SmarterCombatAI.Observation.Families
             {
                 Hazard hazard = hazards[order[i]];
                 int row = rows.Add(hazard.Thing != null ? new LocalTargetInfo(hazard.Thing) : new LocalTargetInfo(hazard.Cell));
-                WriteRow(rows.Writer(row), hazard, pawn);
+                WriteRow(rows.Writer(row), hazard, pawn, scan.Inside(hazard, pawn));
             }
         }
 
-        private void WriteRow(RowWriter w, Hazard hazard, Pawn pawn)
+        private void WriteRow(RowWriter w, Hazard hazard, Pawn pawn, bool inside)
         {
             w.RelPos(pos, hazard.Cell.x - pawn.Position.x, hazard.Cell.z - pawn.Position.z);
             w.OneHot(kind, hazard.Kind);
@@ -102,7 +103,7 @@ namespace SmarterCombatAI.Observation.Families
             w.OneHot(areaKind, hazard.AreaKind);
             w.Linear(areaRadius, hazard.AreaRadius);
             w.Ticks(remainingTicks, hazard.RemainingTicks);
-            w.Flag(insideArea, scan.Inside(hazard, pawn));
+            w.Flag(insideArea, inside);
             w.Flag(areaActive, hazard.AreaActive);
             w.Flag(blocksOutgoing, hazard.BlocksOutgoing);
             w.Linear(shieldHpFraction, hazard.ShieldHpFraction);
@@ -130,7 +131,7 @@ namespace SmarterCombatAI.Observation.Families
         public int Cloud;
     }
 
-    /// <summary>The map's hazards at one tick, shared by every pawn deciding on it.</summary>
+    /// <summary>The map's hazards shared by pawns in one read-only decision batch.</summary>
     internal sealed class HazardScan
     {
         private const int DissipationBlindSmoke = 4;
@@ -149,44 +150,7 @@ namespace SmarterCombatAI.Observation.Families
         private static readonly AccessTools.FieldRef<GasGrid, uint[]> GasDensityArray =
             AccessTools.FieldRefAccess<GasGrid, uint[]>("gasDensity");
 
-        private static readonly Dictionary<ThingDef, bool> ExplosiveDefCache = new Dictionary<ThingDef, bool>();
-
-        private static bool DefHasExplosive(ThingDef def)
-        {
-            if (def == null)
-            {
-                return false;
-            }
-
-            if (ExplosiveDefCache.TryGetValue(def, out bool cached))
-            {
-                return cached;
-            }
-
-            bool has = false;
-            List<CompProperties> comps = def.comps;
-            if (comps != null)
-            {
-                for (int i = 0; i < comps.Count; i++)
-                {
-                    System.Type compClass = comps[i]?.compClass;
-                    if (compClass != null && typeof(CompExplosive).IsAssignableFrom(compClass))
-                    {
-                        has = true;
-                        break;
-                    }
-                }
-            }
-
-            ExplosiveDefCache[def] = has;
-            return has;
-        }
-
         private readonly List<Hazard> hazards = new List<Hazard>(64);
-        private readonly List<ThingWithComps> explosiveHaulables = new List<ThingWithComps>(32);
-        private Map haulablesMap;
-        private int haulablesTick = -1;
-        private int haulablesCount = -1;
         private readonly List<Thing> rocks = new List<Thing>();
         private readonly List<int> group = new List<int>();
         private readonly Stack<int> stack = new Stack<int>();
@@ -196,29 +160,23 @@ namespace SmarterCombatAI.Observation.Families
         private readonly List<int> clouded = new List<int>();
         private bool[] taken = new bool[16];
 
+        public void Clear()
+        {
+            map = null;
+            hazards.Clear();
+            rocks.Clear();
+        }
+
         public List<Hazard> Of(Map onMap, int atTick)
         {
-            if (onMap == map && atTick == tick)
-            {
+            if (map == onMap && tick == atTick)
                 return hazards;
-            }
-
-            if (onMap != map)
-            {
-                cloudOf = null;
-                clouded.Clear();
-                explosiveHaulables.Clear();
-                haulablesMap = null;
-                haulablesTick = -1;
-                haulablesCount = -1;
-            }
 
             map = onMap;
             tick = atTick;
             hazards.Clear();
             ScanProjectiles();
-            ScanHaulableWicks();
-            ScanBuildingWicks();
+            ScanWicks();
             ScanFires();
             ScanShields();
             ScanSmoke();
@@ -281,101 +239,53 @@ namespace SmarterCombatAI.Observation.Families
             return new Hazard { Thing = thing, Cell = cell, Kind = -1, Damage = -1, AreaKind = areaKind, Cloud = -1 };
         }
 
-        // Explosive projectiles: a landed one's fuse, else its flight left and the explosion delay.
         private void ScanProjectiles()
         {
-            List<Thing> projectiles = map.listerThings.ThingsInGroup(ThingRequestGroup.Projectile);
-            for (int i = 0; i < projectiles.Count; i++)
+            foreach (Thing thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Projectile))
             {
-                if (!(projectiles[i] is Projectile projectile) || !projectile.Spawned || projectile.Destroyed)
-                {
+                ProjectileProperties props = thing.def.projectile;
+                if (!thing.Spawned || thing.Destroyed || props == null || props.explosionRadius <= 0f)
                     continue;
-                }
 
-                ProjectileProperties props = projectile.def.projectile;
-                if (props == null || props.explosionRadius <= 0f)
-                {
+                int? ticks = TicksUntilBlast(thing);
+                if (!ticks.HasValue)
                     continue;
-                }
 
-                Hazard hazard = V1(projectile, 0);
+                Hazard hazard = V1(thing, 0);
                 hazard.Radius = props.explosionRadius;
-                bool landed = Landed(projectile);
-                hazard.TicksToBlast = landed && projectile is Projectile_Explosive explosive
-                    ? TicksToDetonation(explosive)
-                    : TicksToImpact(projectile) + props.explosionDelay;
+                hazard.TicksToBlast = ticks.Value;
                 hazard.Damage = DamageKind(props.damageDef);
                 hazards.Add(hazard);
             }
         }
 
-        // Lit wicks on haulables: maintain a pre-filtered list of CompExplosive haulables (refreshed
-        // when HaulableEver.Count changes or every 30 ticks) instead of scanning thousands of items every tick.
-        private void ScanHaulableWicks()
+        private static int? TicksUntilBlast(Thing thing)
         {
-            List<Thing> things = map.listerThings.ThingsInGroup(ThingRequestGroup.HaulableEver);
-            int count = things.Count;
-            if (haulablesMap != map || haulablesCount != count || tick < haulablesTick || tick - haulablesTick >= 30)
-            {
-                haulablesMap = map;
-                haulablesCount = count;
-                haulablesTick = tick;
-                explosiveHaulables.Clear();
-                for (int i = 0; i < count; i++)
-                {
-                    Thing thing = things[i];
-                    if (DefHasExplosive(thing.def) && thing.Spawned && !thing.Destroyed && thing is ThingWithComps withComps)
-                    {
-                        explosiveHaulables.Add(withComps);
-                    }
-                }
-            }
+            // CE projectiles inherit from ThingWithComps directly.
+            if (thing is not Projectile projectile)
+                return CeDetector.Api?.ProjectileTicksToBlast(thing);
 
-            for (int i = 0; i < explosiveHaulables.Count; i++)
-            {
-                ThingWithComps withComps = explosiveHaulables[i];
-                if (!withComps.Spawned || withComps.Destroyed)
-                {
-                    continue;
-                }
+            if (projectile is Projectile_Explosive explosive && Landed(projectile))
+                return TicksToDetonation(explosive);
 
-                CompExplosive explosive = withComps.GetComp<CompExplosive>();
-                if (explosive != null && explosive.wickStarted)
-                {
-                    Hazard hazard = V1(withComps, 1);
-                    hazard.Radius = explosive.ExplosiveRadius();
-                    hazard.TicksToBlast = explosive.wickTicksLeft;
-                    hazard.Damage = DamageKind(explosive.Props.explosiveDamageType);
-                    hazards.Add(hazard);
-                }
-            }
+            return TicksToImpact(projectile) + projectile.def.projectile.explosionDelay;
         }
 
-        // Lit wicks on buildings: CompExplosive.wickStarted and burning Building_Battery fuses.
-        private void ScanBuildingWicks()
+        private void ScanWicks()
         {
-            List<Building> buildings = MapBuildingCache.For(map).ExplosiveOrBatteryBuildings();
-            for (int i = 0; i < buildings.Count; i++)
+            MapBuildingCache cache = MapBuildingCache.For(map);
+            foreach (Thing item in cache.ExplosiveItems())
             {
-                Building building = buildings[i];
+                if (item.Spawned && !item.Destroyed)
+                    AddBurningWick(item);
+            }
+
+            foreach (Building building in cache.ExplosiveOrBatteryBuildings())
+            {
                 if (!building.Spawned || building.Destroyed)
-                {
                     continue;
-                }
 
-                if (DefHasExplosive(building.def))
-                {
-                    CompExplosive explosive = building.GetComp<CompExplosive>();
-                    if (explosive != null && explosive.wickStarted)
-                    {
-                        Hazard hazard = V1(building, 1);
-                        hazard.Radius = explosive.ExplosiveRadius();
-                        hazard.TicksToBlast = explosive.wickTicksLeft;
-                        hazard.Damage = DamageKind(explosive.Props.explosiveDamageType);
-                        hazards.Add(hazard);
-                    }
-                }
-
+                AddBurningWick(building);
                 if (building is Building_Battery battery)
                 {
                     int batteryTicks = BatteryTicksToExplode(battery);
@@ -389,6 +299,19 @@ namespace SmarterCombatAI.Observation.Families
                     }
                 }
             }
+        }
+
+        private void AddBurningWick(Thing thing)
+        {
+            CompExplosive explosive = thing.TryGetComp<CompExplosive>();
+            if (explosive == null || !explosive.wickStarted)
+                return;
+
+            Hazard hazard = V1(thing, 1);
+            hazard.Radius = explosive.ExplosiveRadius();
+            hazard.TicksToBlast = explosive.wickTicksLeft;
+            hazard.Damage = DamageKind(explosive.Props.explosiveDamageType);
+            hazards.Add(hazard);
         }
 
         private void ScanFires()
@@ -461,7 +384,7 @@ namespace SmarterCombatAI.Observation.Families
 
             CellIndices indices = map.cellIndices;
             int area = indices.NumGridCells;
-            if (cloudOf == null)
+            if (cloudOf == null || cloudOf.Length != area)
             {
                 cloudOf = new int[area];
                 for (int i = 0; i < area; i++)

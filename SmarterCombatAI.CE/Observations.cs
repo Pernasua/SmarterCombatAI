@@ -136,6 +136,17 @@ namespace SmarterCombatAI.CombatExtended
             return value;
         }
 
+        public int? ProjectileTicksToBlast(Thing thing)
+        {
+            if (thing is not ProjectileCE projectile)
+                return null;
+
+            if (projectile.landed)
+                return projectile is ProjectileCE_Explosive explosive ? explosive.ticksToDetonation : 0;
+
+            return projectile.ticksToImpact + projectile.def.projectile.explosionDelay;
+        }
+
         public int WeaponCacheKey(Pawn pawn, Verb primary)
         {
             CompAmmoUser ammo = Ammo(pawn);

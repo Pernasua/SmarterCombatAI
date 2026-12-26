@@ -54,7 +54,7 @@ namespace SmarterCombatAI.Observation
 
         internal static void OnThingGridChanged(Map map, ThingDef def)
         {
-            bool explosive = def.category == ThingCategory.Item && FlagsOf(def).ExplosiveItem;
+            bool explosive = def.EverHaulable && FlagsOf(def).HasExplosive;
             if (!def.IsWeapon && !explosive)
                 return;
 
@@ -185,7 +185,7 @@ namespace SmarterCombatAI.Observation
                     continue;
                 }
 
-                if (item.def.category == ThingCategory.Item && FlagsOf(item.def).ExplosiveItem)
+                if (FlagsOf(item.def).HasExplosive)
                 {
                     explosiveItems.Add(item);
                 }
@@ -322,7 +322,7 @@ namespace SmarterCombatAI.Observation
                 MannableTurret = turret && mannable,
                 ExplosiveOrBattery = hasExplosive || battery,
                 LifespanImpassable = hasLifespan && def.passability == Traversability.Impassable,
-                ExplosiveItem = def.category == ThingCategory.Item && def.useHitPoints && def.destroyable && hasExplosive,
+                HasExplosive = hasExplosive,
                 OrderWeapon = def.IsWeapon && hasEquippable && isThingWithComps,
             };
             DefCache[def] = flags;
@@ -343,7 +343,7 @@ namespace SmarterCombatAI.Observation
             public bool MannableTurret;
             public bool ExplosiveOrBattery;
             public bool LifespanImpassable;
-            public bool ExplosiveItem;
+            public bool HasExplosive;
             public bool OrderWeapon;
         }
     }

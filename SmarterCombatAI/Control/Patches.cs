@@ -231,6 +231,13 @@ namespace SmarterCombatAI.Control
         private static void Postfix(Lord __instance) => BrainDirector.NotifyPlanChanged(__instance);
     }
 
+    // RimWorld can start a fuse with no pawn nearby. Track the blast before the individual warnings.
+    [HarmonyPatch(typeof(GenExplosion), nameof(GenExplosion.NotifyNearbyPawnsOfDangerousExplosive))]
+    internal static class Patch_GenExplosion_NotifyNearbyPawns
+    {
+        private static void Prefix(Thing exploder) => BrainDirector.BeginBlastWarning(exploder);
+    }
+
     /// <summary>The game warned the pawn of a dangerous exploder about to go off near it.</summary>
     [HarmonyPatch(typeof(Pawn_MindState), "Notify_DangerousExploderAboutToExplode")]
     internal static class Patch_MindState_DangerousExploder
@@ -557,12 +564,5 @@ namespace SmarterCombatAI.Control
     internal static class Patch_Reachability_ClearCacheForHostile
     {
         private static void Postfix(Map ___map) => MapGeometryMirror.TryGet(___map)?.Reachability.Clear();
-    }
-
-    /// <summary>Marks a pawn's ability cooldown state dirty so PollAbilities skips scanning when nothing is cooling.</summary>
-    [HarmonyPatch(typeof(Ability), nameof(Ability.StartCooldown))]
-    internal static class Patch_Ability_StartCooldown
-    {
-        private static void Postfix(Ability __instance) => BrainDirector.NotifyAbilityCooldownStarted(__instance?.pawn);
     }
 }

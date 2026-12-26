@@ -13,6 +13,7 @@ namespace SmarterCombatAI.CombatExtended
         CePawnValues PawnState(Pawn pawn, Verb primary, bool self, in ArmorRatings armor);
         ArmorRatings ReadArmor(Pawn pawn, IReadOnlyList<Apparel> worn, CeArmorProfile profile);
         int WeaponCacheKey(Pawn pawn, Verb primary);
+        int? ProjectileTicksToBlast(Thing thing);
         CePenetration Penetration(Verb verb);
         CeVerbValues VerbState(Pawn pawn, Verb verb);
         WeaponSummary Weapon(Verb verb, WeaponSummary values);
