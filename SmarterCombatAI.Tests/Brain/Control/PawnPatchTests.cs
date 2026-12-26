@@ -57,6 +57,55 @@ namespace SmarterCombatAI.Tests.Brain.Control
         }
 
         [Fact]
+        public void LocalRegistrationsDoNotDuplicateInheritedEntries()
+        {
+            var defs = PatchRaces("""
+                <Defs>
+                  <ThingDef Name="BaseMechanoid" />
+                  <ThingDef Name="Walker" ParentName="BaseMechanoid" />
+                  <ThingDef ParentName="Walker">
+                    <comps>
+                      <li Class="SmarterCombatAI.Control.CompProperties_BrainPawn" />
+                      <li Class="Other" />
+                    </comps>
+                    <inspectorTabs>
+                      <li>OtherTab</li>
+                      <li>SmarterCombatAI.Interface.ITab_Pawn_SCA</li>
+                    </inspectorTabs>
+                  </ThingDef>
+                </Defs>
+                """);
+
+            // RimWorld appends every child li to the parent's list.
+            Assert.Equal(1, defs.SelectNodes("Defs/*/" + Brain).Count);
+            Assert.Equal(1, defs.SelectNodes("Defs/*/" + Tab).Count);
+            XmlNode child = defs.SelectSingleNode("Defs/*[@ParentName='Walker']");
+            Assert.Equal("Other", child.SelectSingleNode("comps/li/@Class").Value);
+            Assert.Equal("OtherTab", child.SelectSingleNode("inspectorTabs/li").InnerText);
+        }
+
+        [Fact]
+        public void AReplacedListKeepsOneLocalEntryInItsOriginalPosition()
+        {
+            var defs = PatchRaces("""
+                <Defs>
+                  <ThingDef Name="BaseMechanoid" />
+                  <ThingDef ParentName="BaseMechanoid">
+                    <inspectorTabs Inherit="False">
+                      <li>SmarterCombatAI.Interface.ITab_Pawn_SCA</li>
+                      <li>OtherTab</li>
+                      <li>SmarterCombatAI.Interface.ITab_Pawn_SCA</li>
+                    </inspectorTabs>
+                  </ThingDef>
+                </Defs>
+                """);
+
+            XmlNode child = defs.SelectSingleNode("Defs/*[@ParentName='BaseMechanoid']");
+            Assert.Equal(1, child.SelectNodes(Tab).Count);
+            Assert.Equal("OtherTab", child.SelectSingleNode("inspectorTabs/li[2]").InnerText);
+        }
+
+        [Fact]
         public void AFullDefinitionReplacementStartsItsOwnRaceFamily()
         {
             var defs = PatchRaces("""

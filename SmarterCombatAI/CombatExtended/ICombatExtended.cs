@@ -31,7 +31,6 @@ namespace SmarterCombatAI.CombatExtended
         bool CanHitTargetFrom(Verb verb, IntVec3 origin, LocalTargetInfo target);
         bool TryFindShootLine(Verb verb, IntVec3 root, LocalTargetInfo target, bool ignoreRange, out ShootLine line);
         float EffectiveRange(Verb verb);
-        int CountReadyAmmo(Pawn pawn);
         bool ApplyMode(Verb verb, CeAimMode mode);
 
         void PrepareDemoLoadout(Pawn pawn);

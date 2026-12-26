@@ -42,6 +42,17 @@ namespace SmarterCombatAI.Tests.Brain
         }
 
         [Fact]
+        public void DecodesSurrogatePairsAndReportsThePathOfAnUnpairedSurrogate()
+        {
+            JsonValue names = JsonValue.Parse("""["\uD83D\uDE80", "\uD83D"]""", "model.json");
+            var items = names.Items;
+
+            Assert.Equal("\U0001F680", items[0].AsString());
+            var error = Assert.Throws<ModelFormatException>(() => items[1].AsString());
+            Assert.StartsWith("model.json: $[1]:", error.Message);
+        }
+
+        [Fact]
         public void LimitsDocumentNesting()
         {
             string text = new string('[', 70) + "0" + new string(']', 70);

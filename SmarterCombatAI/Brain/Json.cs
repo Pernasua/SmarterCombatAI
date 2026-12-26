@@ -45,6 +45,11 @@ namespace SmarterCombatAI.Brain
                     : "";
                 throw new ModelFormatException(file, "invalid JSON" + location + ": " + e.Message, e);
             }
+            catch (InvalidOperationException e)
+            {
+                // Duplicate-key detection decodes escaped property names during parsing.
+                throw new ModelFormatException(file, "invalid JSON: " + e.Message, e);
+            }
         }
 
         public IReadOnlyList<JsonValue> Items
@@ -70,8 +75,9 @@ namespace SmarterCombatAI.Brain
                 var members = new List<KeyValuePair<string, JsonValue>>();
                 foreach (JsonProperty member in value.EnumerateObject())
                 {
-                    members.Add(new KeyValuePair<string, JsonValue>(member.Name,
-                        new JsonValue(member.Value, File, Path + "." + member.Name)));
+                    string name = member.Name;
+                    members.Add(new KeyValuePair<string, JsonValue>(name,
+                        new JsonValue(member.Value, File, Path + "." + name)));
                 }
                 return members;
             }
@@ -98,7 +104,15 @@ namespace SmarterCombatAI.Brain
         public string AsString()
         {
             Require(JsonValueKind.String, "a string");
-            return value.GetString();
+            try
+            {
+                return value.GetString();
+            }
+            catch (InvalidOperationException e)
+            {
+                // Escaped string values are decoded only when read.
+                throw new ModelFormatException(File, Path + ": invalid string: " + e.Message, e);
+            }
         }
 
         public bool AsBool()

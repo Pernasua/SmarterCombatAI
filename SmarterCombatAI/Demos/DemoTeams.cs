@@ -158,7 +158,7 @@ namespace SmarterCombatAI.Demos
         }
 
         internal static void Spawn(Map map, DemoArena arena, int squadSize, Faction faction, List<Pawn> team, bool attacks,
-            DemoMapBlueprint blueprint = null, IntVec3 blueprintOrigin = default, CellRect? prefabRect = null)
+            DemoMapBlueprint blueprint = null, IntVec3 blueprintOrigin = default, CellRect? prefabRect = null, int nameOffset = 0)
         {
             IReadOnlyList<Kit> kits = Roster(arena, attacks, squadSize);
             Color color = attacks ? DemoScene.AttackerColor : DemoScene.DefenderColor;
@@ -171,7 +171,7 @@ namespace SmarterCombatAI.Demos
             for (int i = 0; i < kits.Count; i++)
             {
                 Kit kit = kits[i];
-                Pawn pawn = MakePawn(kit, faction, map, color, i, arena == DemoArena.Crucible);
+                Pawn pawn = MakePawn(kit, faction, map, color, nameOffset + i, arena == DemoArena.Crucible);
                 team.Add(pawn);
                 IntVec3 cell = customCells != null ? customCells[i] : map.Center + SpawnOffset(arena, attacks, i, kits.Count);
                 if (arena == DemoArena.Interior && attacks)
@@ -193,7 +193,7 @@ namespace SmarterCombatAI.Demos
             else if (arena == DemoArena.MechAssault && attacks && faction == Faction.OfPlayer)
             {
                 var kit = new Kit("SCADemoNameMechanitor", "Gun_Revolver", "Apparel_MechlordSuit");
-                Pawn overseer = MakePawn(kit, faction, map, color, team.Count, random: false);
+                Pawn overseer = MakePawn(kit, faction, map, color, nameOffset + team.Count, random: false);
                 Wear(overseer, "Apparel_IntegratorHeadset", color);
                 IntVec3 cell = map.Center + SpawnOffset(arena, attacks, team.Count, team.Count + 1);
                 GenSpawn.Spawn(overseer, cell, map, Rot4.East);

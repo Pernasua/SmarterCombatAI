@@ -83,6 +83,7 @@ namespace SmarterCombatAI.Observation
         internal void EndTickBatch()
         {
             PawnCache.EndTickBatch();
+            UsableScratch.Clear();
             sight.Mirror?.InvalidateStandingPawns();
         }
 

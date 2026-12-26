@@ -34,10 +34,7 @@ namespace SmarterCombatAI.Brain.Control
             foreach (XmlElement template in value.ChildNodes.OfType<XmlElement>())
             {
                 foreach (XmlElement race in races)
-                {
-                    if (!inherited.Contains(race) || ReplacesParent(race[template.Name]))
-                        AddEntry(race, template);
-                }
+                    RegisterOnce(race, template, inherited.Contains(race));
             }
 
             return races.Count > 0;
@@ -46,24 +43,36 @@ namespace SmarterCombatAI.Brain.Control
         private static bool ReplacesParent(XmlElement node) =>
             string.Equals(node?.GetAttribute("Inherit"), "false", StringComparison.OrdinalIgnoreCase);
 
-        private static void AddEntry(XmlElement race, XmlElement template)
+        private static void RegisterOnce(XmlElement race, XmlElement template, bool inheritsRace)
         {
             XmlElement list = race[template.Name];
             if (list == null)
             {
-                race.AppendChild(race.OwnerDocument.ImportNode(template, true));
+                if (!inheritsRace)
+                    race.AppendChild(race.OwnerDocument.ImportNode(template, true));
                 return;
             }
 
+            // RimWorld appends child entries. Keep the first local registration only
+            // when the parent won't supply one, preserving the order of other mods' entries.
+            bool registered = inheritsRace && !ReplacesParent(list);
             XmlElement item = template["li"];
             string className = item.GetAttribute("Class");
-            foreach (XmlElement entry in list.ChildNodes.OfType<XmlElement>())
+            foreach (XmlElement entry in list.ChildNodes.OfType<XmlElement>().ToArray())
             {
-                if (className.Length > 0 ? entry.GetAttribute("Class") == className : entry.InnerText == item.InnerText)
-                    return;
+                bool matches = className.Length > 0
+                    ? entry.GetAttribute("Class") == className
+                    : entry.InnerText.Trim() == item.InnerText;
+                if (entry.Name != "li" || !matches)
+                    continue;
+
+                if (registered)
+                    list.RemoveChild(entry);
+                registered = true;
             }
 
-            list.AppendChild(race.OwnerDocument.ImportNode(item, true));
+            if (!registered)
+                list.AppendChild(race.OwnerDocument.ImportNode(item, true));
         }
     }
 }

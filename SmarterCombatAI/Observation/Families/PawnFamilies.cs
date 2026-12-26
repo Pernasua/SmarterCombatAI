@@ -15,13 +15,15 @@ namespace SmarterCombatAI.Observation.Families
         /// <summary>The v2 fields of the row's pawn, with the down model both ways between it and the deciding pawn.</summary>
         public static PawnSuite Suite(ObservationBuilder builder, Pawn other, ref PawnSnapshot snap)
         {
+            // Pack charges and ammo can change between orders in the same tick.
+            snap.ReadyAbilities ??= Usables.CountReady(other, builder.UsableScratch, builder.UsesCombatExtended);
             return new PawnSuite
             {
                 Invisible = snap.Invisible,
                 DrugBuffTicks = snap.DrugBuffTicks,
                 Berserk = snap.Berserk,
                 InSmoke = snap.InSmoke,
-                ReadyAbilities = builder.PawnCache.Stats.GetReadyAbilities(ref snap, other, builder),
+                ReadyAbilities = snap.ReadyAbilities.Value,
                 ShotsToDownThem = PawnReader.ShotsToDown(builder.MyWeapon, in snap.DownStats, snap.Armor),
                 ShotsToDownMe = PawnReader.ShotsToDown(snap.Weapon, builder.MyDownStats, builder.MyArmor),
                 BuffTicks = snap.BuffTicks,

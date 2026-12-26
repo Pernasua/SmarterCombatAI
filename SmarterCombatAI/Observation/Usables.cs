@@ -20,72 +20,17 @@ namespace SmarterCombatAI.Observation
     {
         private static readonly Dictionary<ThingDef, bool> PackOwnerDefCache = new Dictionary<ThingDef, bool>();
 
-        internal static bool HasCoveredAbility(Pawn pawn, UsableSet set)
-        {
-            List<Ability> abilities = pawn.abilities?.AllAbilitiesForReading;
-            if (abilities == null || abilities.Count == 0)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < abilities.Count; i++)
-            {
-                if (IsCovered(abilities[i].def, set))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        internal static bool WornHasPackOwner(List<Apparel> worn)
-        {
-            if (worn == null || worn.Count == 0)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < worn.Count; i++)
-            {
-                if (DefHasPackVerbOwner(worn[i].def))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         private static bool DefHasPackVerbOwner(ThingDef def)
         {
-            if (def == null)
-            {
+            if (def?.comps == null)
                 return false;
-            }
 
-            if (PackOwnerDefCache.TryGetValue(def, out bool cached))
+            if (!PackOwnerDefCache.TryGetValue(def, out bool hasOwner))
             {
-                return cached;
+                hasOwner = def.HasComp<CompApparelVerbOwner>();
+                PackOwnerDefCache.Add(def, hasOwner);
             }
-
-            bool has = false;
-            List<CompProperties> comps = def.comps;
-            if (comps != null)
-            {
-                for (int i = 0; i < comps.Count; i++)
-                {
-                    Type compClass = comps[i]?.compClass;
-                    if (compClass != null && typeof(CompApparelVerbOwner).IsAssignableFrom(compClass))
-                    {
-                        has = true;
-                        break;
-                    }
-                }
-            }
-
-            PackOwnerDefCache[def] = has;
-            return has;
+            return hasOwner;
         }
 
         /// <summary>
@@ -306,6 +251,12 @@ namespace SmarterCombatAI.Observation
             }
 
             if (verb.verbProps.violent && pawn.WorkTagIsDisabled(WorkTags.Violent))
+            {
+                return false;
+            }
+
+            // The stock check builds a translated tooltip for an empty pack. Leave custom owners to their own checks.
+            if (owner.GetType() == typeof(CompApparelReloadable) && ((CompApparelReloadable)owner).RemainingCharges <= 0)
             {
                 return false;
             }

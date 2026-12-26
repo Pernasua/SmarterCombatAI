@@ -462,8 +462,11 @@ namespace SmarterCombatAI.Tests.Brain
             Assert.Empty(ModelFolder.LoadCompatible(folder, ModelRuleset.CombatExtended, Assert.Fail));
         }
 
-        [Fact]
-        public void DiscoversModelsFromManifestsWithoutReadingWeights()
+        [Theory]
+        [InlineData("{")]
+        [InlineData("""{"format":"sca-model-folder-1","\uDC00":1}""")]
+        [InlineData("""{"format":"sca-model-folder-1","name":"\uD800"}""")]
+        public void DiscoversModelsFromManifestsWithoutReadingWeights(string invalidManifest)
         {
             WriteFolder("schema_v4.json", Array.Empty<byte>());
             string first = Directory.CreateDirectory(Path.Combine(folder, "a-vanilla")).FullName;
@@ -472,7 +475,7 @@ namespace SmarterCombatAI.Tests.Brain
             File.Copy(ManifestPath, Path.Combine(last, ModelFolder.ManifestFileName));
             Directory.CreateDirectory(Path.Combine(folder, "notes"));
             string incomplete = Directory.CreateDirectory(Path.Combine(folder, "bad-manifest")).FullName;
-            File.WriteAllText(Path.Combine(incomplete, ModelFolder.ManifestFileName), "{");
+            File.WriteAllText(Path.Combine(incomplete, ModelFolder.ManifestFileName), invalidManifest);
 
             var failures = new List<string>();
             Assert.Collection(ModelFolder.FindInstalled(folder, failures.Add),

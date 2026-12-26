@@ -5,7 +5,6 @@ using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
 using SmarterCombatAI.Replay;
 using Verse;
-using Verse.AI;
 
 namespace SmarterCombatAI.Observation
 {
@@ -31,13 +30,11 @@ namespace SmarterCombatAI.Observation
     internal sealed class PawnStatsCache
     {
         internal const int MaxAgeTicks = 2 * GenTicks.TicksPerRealSecond;
-        private const int ReadyAbilitiesMaxAgeTicks = GenTicks.TicksPerRealSecond / 4;
         private const int StatCacheMaxEntries = 1024;
 
         private readonly Dictionary<int, CachedPawnWeapon> weaponCache = new Dictionary<int, CachedPawnWeapon>(256);
         private readonly Dictionary<int, CachedPawnArmor> armorCache = new Dictionary<int, CachedPawnArmor>(256);
         private readonly Dictionary<int, CachedPawnBody> bodyCache = new Dictionary<int, CachedPawnBody>(256);
-        private readonly Dictionary<int, CachedReadyAbilities> readyAbilitiesCache = new Dictionary<int, CachedReadyAbilities>(256);
         private Map statCacheMap;
 
         private int tick;
@@ -50,8 +47,7 @@ namespace SmarterCombatAI.Observation
             if (statCacheMap != currentMap
                 || weaponCache.Count > StatCacheMaxEntries
                 || armorCache.Count > StatCacheMaxEntries
-                || bodyCache.Count > StatCacheMaxEntries
-                || readyAbilitiesCache.Count > StatCacheMaxEntries)
+                || bodyCache.Count > StatCacheMaxEntries)
             {
                 Clear();
                 statCacheMap = currentMap;
@@ -63,7 +59,6 @@ namespace SmarterCombatAI.Observation
             weaponCache.Clear();
             armorCache.Clear();
             bodyCache.Clear();
-            readyAbilitiesCache.Clear();
             statCacheMap = null;
         }
 
@@ -71,12 +66,12 @@ namespace SmarterCombatAI.Observation
         {
             List<Apparel> worn = pawn.apparel?.WornApparel;
             var key = enabled ? new BodyKey(ComputeApparelHash(worn), ComputeNonInjuryHediffHash(hediffs)) : default;
-            ReadBody(pawn, worn, key, ref snapshot);
+            ReadBody(pawn, key, ref snapshot);
             ReadArmor(pawn, worn, combatExtended, key, ref snapshot);
             ReadWeapon(pawn, combatExtended, key, ref snapshot);
         }
 
-        private void ReadBody(Pawn pawn, List<Apparel> worn, BodyKey key, ref PawnSnapshot snapshot)
+        private void ReadBody(Pawn pawn, BodyKey key, ref PawnSnapshot snapshot)
         {
             int id = pawn.thingIDNumber;
             if (enabled && bodyCache.TryGetValue(id, out CachedPawnBody cachedBody)
@@ -86,7 +81,6 @@ namespace SmarterCombatAI.Observation
             {
                 snapshot.Shield = cachedBody.Shield;
                 snapshot.ShieldMaxEnergy = cachedBody.ShieldMaxEnergy;
-                snapshot.HasPackOwner = cachedBody.HasPackOwner;
                 snapshot.Psychic = ReadDynamicPsychic(pawn, cachedBody.PsychicSensitivity, cachedBody.PsylinkLevel);
                 snapshot.DownStats = BuildDownStats(pawn, snapshot.Shield, cachedBody.CanPainShock,
                     cachedBody.HealthScale, cachedBody.PainFactorProduct, cachedBody.PainShockThreshold);
@@ -95,10 +89,8 @@ namespace SmarterCombatAI.Observation
             {
                 CompShield shield = PawnReader.Shield(pawn);
                 float shieldMax = shield != null ? shield.parent.GetStatValue(StatDefOf.EnergyShieldEnergyMax) : 0f;
-                bool hasPackOwner = Usables.WornHasPackOwner(worn);
                 snapshot.Shield = shield;
                 snapshot.ShieldMaxEnergy = shieldMax;
-                snapshot.HasPackOwner = hasPackOwner;
                 snapshot.Psychic = PawnReader.Psychic(pawn);
                 snapshot.DownStats = PawnReader.ReadDownStats(pawn, shield);
                 if (enabled)
@@ -110,7 +102,6 @@ namespace SmarterCombatAI.Observation
                         Downed = pawn.Downed,
                         Shield = shield,
                         ShieldMaxEnergy = shieldMax,
-                        HasPackOwner = hasPackOwner,
                         PsychicSensitivity = snapshot.Psychic.Sensitivity,
                         PsylinkLevel = snapshot.Psychic.PsylinkLevel,
                         CanPainShock = snapshot.DownStats.CanPainShock,
@@ -255,95 +246,6 @@ namespace SmarterCombatAI.Observation
             return weapon;
         }
 
-        public int GetReadyAbilities(ref PawnSnapshot s, Pawn pawn, ObservationBuilder builder)
-        {
-            if (!s.HasReadyAbilities)
-            {
-                if (!s.HasPackOwner && s.CarriedCombatDrugs == 0 && !Usables.HasCoveredAbility(pawn, UsableSet.Base))
-                {
-                    s.ReadyAbilities = builder.UsesCombatExtended ? CeDetector.Api.CountReadyAmmo(pawn) : 0;
-                }
-                else if (enabled)
-                {
-                    ReadyAbilitiesKey key = ComputeReadyAbilitiesKey(pawn, in s, builder.UsesCombatExtended);
-                    int id = pawn.thingIDNumber;
-                    if (readyAbilitiesCache.TryGetValue(id, out CachedReadyAbilities cached)
-                        && tick >= cached.Tick && tick - cached.Tick < ReadyAbilitiesMaxAgeTicks
-                        && cached.Key.Equals(key))
-                    {
-                        s.ReadyAbilities = cached.Count;
-                    }
-                    else
-                    {
-                        int ready = Usables.CountReady(pawn, builder.UsableScratch, builder.UsesCombatExtended);
-                        s.ReadyAbilities = ready;
-                        readyAbilitiesCache[id] = new CachedReadyAbilities { Tick = tick, Key = key, Count = ready };
-                    }
-                }
-                else
-                {
-                    s.ReadyAbilities = Usables.CountReady(pawn, builder.UsableScratch, builder.UsesCombatExtended);
-                }
-
-                s.HasReadyAbilities = true;
-            }
-
-            return s.ReadyAbilities;
-        }
-
-        private static ReadyAbilitiesKey ComputeReadyAbilitiesKey(Pawn pawn, in PawnSnapshot s, bool ce)
-        {
-            int abilityState = 0;
-            List<Ability> abilities = pawn.abilities?.AllAbilitiesForReading;
-            if (abilities != null)
-            {
-                abilityState = abilities.Count * 1000003;
-                for (int i = 0; i < abilities.Count; i++)
-                {
-                    Ability a = abilities[i];
-                    unchecked
-                    {
-                        abilityState = (abilityState * 31) ^ (a.OnCooldown ? 1 : 0);
-                        abilityState = (abilityState * 31) ^ a.RemainingCharges;
-                    }
-                }
-            }
-
-            int psyHash = 0;
-            if (s.Psychic.PsylinkLevel > 0 && pawn.psychicEntropy != null)
-            {
-                unchecked
-                {
-                    psyHash = ((int)(s.Psychic.Psyfocus * 1000f) * 31) ^ (int)(s.Psychic.EntropyFraction * 1000f);
-                }
-            }
-
-            int invCount = pawn.inventory?.innerContainer?.Count ?? 0;
-            Job cur = pawn.jobs?.curJob;
-            int jobHash = cur == null ? 0 : (cur.def?.shortHash ?? -1);
-            int ceHash = 0;
-            if (ce)
-            {
-                unchecked
-                {
-                    ceHash = (BitConverter.SingleToInt32Bits(s.CeState.Magazine) * 31) ^ (s.CeState.Reloading ? 1 : 0);
-                    ceHash = (ceHash * 31) ^ (pawn.equipment?.Primary?.thingIDNumber ?? 0);
-                }
-            }
-
-            return new ReadyAbilitiesKey
-            {
-                Downed = pawn.Downed,
-                InMentalState = pawn.InMentalState,
-                CarriedCombatDrugs = s.CarriedCombatDrugs,
-                InventoryCount = invCount,
-                JobHash = jobHash,
-                AbilityState = abilityState,
-                PsyHash = psyHash,
-                CeHash = ceHash,
-            };
-        }
-
         private static PsychicState ReadDynamicPsychic(Pawn pawn, float sensitivity, int psylinkLevel)
         {
             var state = new PsychicState();
@@ -467,25 +369,6 @@ namespace SmarterCombatAI.Observation
             public CeArmorProfile CeArmor;
         }
 
-        private record struct ReadyAbilitiesKey
-        {
-            public bool Downed;
-            public bool InMentalState;
-            public int CarriedCombatDrugs;
-            public int InventoryCount;
-            public int JobHash;
-            public int AbilityState;
-            public int PsyHash;
-            public int CeHash;
-        }
-
-        private struct CachedReadyAbilities
-        {
-            public int Tick;
-            public ReadyAbilitiesKey Key;
-            public int Count;
-        }
-
         private struct CachedPawnBody
         {
             public int Tick;
@@ -493,7 +376,6 @@ namespace SmarterCombatAI.Observation
             public bool Downed;
             public CompShield Shield;
             public float ShieldMaxEnergy;
-            public bool HasPackOwner;
             public float PsychicSensitivity;
             public int PsylinkLevel;
             public bool CanPainShock;

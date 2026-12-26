@@ -210,7 +210,9 @@ namespace SmarterCombatAI.Demos
                 {
                     DemoTeams.Spawn(map, scene.arena, options.SquadSize, attackerFaction, attackers, true, blueprint, bpOrigin, prefabRect);
                 }
-                DemoTeams.Spawn(map, scene.arena, options.SquadSize, defenderFaction, defenders, false, blueprint, bpOrigin, prefabRect);
+                // Keep shooter and target names distinct when both sides use the same roster.
+                DemoTeams.Spawn(map, scene.arena, options.SquadSize, defenderFaction, defenders, false,
+                    blueprint, bpOrigin, prefabRect, nameOffset: scene.IsManhunter ? 0 : attackers.Count);
             }
             finally
             {

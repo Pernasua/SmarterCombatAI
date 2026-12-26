@@ -8,7 +8,6 @@ using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
 using UnityEngine;
 using Verse;
-using Verse.AI;
 
 namespace SmarterCombatAI.CombatExtended
 {
@@ -94,59 +93,6 @@ namespace SmarterCombatAI.CombatExtended
                     output.Add(new BrainUsable { Kind = UsableKind.SwitchAmmo, Ammo = def });
                 }
             }
-        }
-
-        public int CountReadyAmmo(Pawn pawn)
-        {
-            Job current = pawn.jobs?.curJob;
-            if (current != null && current.def == null)
-            {
-                return 0;
-            }
-
-            var ammo = Ammo(pawn);
-            if (ammo == null || !pawn.Spawned || pawn.Downed || pawn.Dead || Reloading(pawn)
-                || pawn.jobs.curDriver is IJobDriver_Tactical || ammo.Wielder != pawn)
-            {
-                return 0;
-            }
-
-            int ready = 0;
-            if (ammo.HasMagazine && LastReloadTick(ammo) != Find.TickManager.TicksGame)
-            {
-                if (!ammo.UseAmmo)
-                {
-                    ready++;
-                }
-                else
-                {
-                    bool oneAtATime = ammo.Props.reloadOneAtATime && ammo.SelectedAmmo == ammo.CurrentAmmo;
-                    if ((!oneAtATime || !ammo.FullMagazine) && (HasAmmoFast(ammo) || (!oneAtATime && ammo.CurMagCount > 0)))
-                    {
-                        ready++;
-                    }
-                }
-            }
-
-            List<AmmoLink> ammoTypes = ammo.UseAmmo ? ammo.CurAmmoSet?.ammoTypes : null;
-            if (ammoTypes != null)
-            {
-                ThingOwner<Thing> inv = pawn.inventory?.innerContainer;
-                if (inv != null && inv.Count > 0)
-                {
-                    AmmoDef selected = ammo.SelectedAmmo;
-                    for (int i = 0; i < ammoTypes.Count; i++)
-                    {
-                        AmmoLink link = ammoTypes[i];
-                        if (link.ammo != null && link.ammo != selected && link.projectile != null && HasItem(inv, link.ammo))
-                        {
-                            ready++;
-                        }
-                    }
-                }
-            }
-
-            return ready;
         }
 
         // Match CE's same-tick guard without calling TryStartReload while building the action mask.

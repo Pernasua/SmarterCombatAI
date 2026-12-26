@@ -476,7 +476,6 @@ namespace SmarterCombatAI.Observation
         public StanceState Stance;
         public CompShield Shield;
         public float ShieldMaxEnergy;
-        public bool HasPackOwner;
         public float ShieldFraction;
         public int ShieldResetTicks;
         public int CarriedCombatDrugs;
@@ -494,8 +493,7 @@ namespace SmarterCombatAI.Observation
         public PawnReader.DownStats DownStats;
         public bool OnFire;
         public Thing AimTarget;
-        public bool HasReadyAbilities;
-        public int ReadyAbilities;
+        public int? ReadyAbilities;
         public CellShots.ShooterProfile ShotProfile;
     }
 }
