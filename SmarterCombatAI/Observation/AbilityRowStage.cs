@@ -121,7 +121,7 @@ namespace SmarterCombatAI.Observation
             }
 
             cells.Build(builder, needs);
-            MapSlots(layout, pawn, frame);
+            MapSlots(layout, frame);
             bool canUse = !ActionMasks.Stunned(pawn);
             legal.Clear();
             firstTargets.Clear();
@@ -212,7 +212,7 @@ namespace SmarterCombatAI.Observation
 
         // The target of each first-target slot, by the schema's ability_target1_slots: the pawn itself,
         // the teammate rows, the enemy rows and the ability cell rows; invalid for an empty row.
-        private void MapSlots(ActionLayout layout, Pawn pawn, ObservationFrame frame)
+        private void MapSlots(ActionLayout layout, ObservationFrame frame)
         {
             slotCount = Math.Min(layout.AbilityTarget1Size, MaxTargets);
             for (int i = 0; i < MaxTargets; i++)

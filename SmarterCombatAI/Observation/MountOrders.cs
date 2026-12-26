@@ -1,6 +1,5 @@
-using System;
 using System.Collections.Generic;
-using HarmonyLib;
+using System.Runtime.CompilerServices;
 using RimWorld;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
@@ -16,11 +15,11 @@ namespace SmarterCombatAI.Observation
     /// </summary>
     internal static class MountOrders
     {
-        private static readonly AccessTools.FieldRef<CompMannable, Pawn> MannableLastPawn =
-            AccessTools.FieldRefAccess<CompMannable, Pawn>("lastManPawn");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "lastManPawn")]
+        private static extern ref Pawn MannableLastPawn(CompMannable mannable);
 
-        private static readonly AccessTools.FieldRef<CompMannable, int> MannableLastTick =
-            AccessTools.FieldRefAccess<CompMannable, int>("lastManTick");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "lastManTick")]
+        private static extern ref int MannableLastTick(CompMannable mannable);
 
         private static bool IsCrewJob(JobDef def) =>
             def != null && (def == JobDefOf.ManTurret || def == CeDetector.Api?.ReloadTurretJob);

@@ -5,7 +5,6 @@ using RimWorld;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
 using Verse;
-using Verse.AI;
 
 namespace SmarterCombatAI.Observation
 {

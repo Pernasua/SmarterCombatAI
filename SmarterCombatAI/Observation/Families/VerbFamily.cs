@@ -1,5 +1,4 @@
 using SmarterCombatAI.Control;
-using RimWorld;
 using SmarterCombatAI.Brain.Observation;
 using Verse;
 

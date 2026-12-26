@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using CombatExtended;
-using RimWorld;
 using SmarterCombatAI.Brain.Observation;
 using Verse;
 
@@ -37,7 +36,7 @@ namespace SmarterCombatAI.CombatExtended
         // Availability can change between decisions in the same tick, even when geometry is unchanged.
         public CeAimMask AvailableModes(Verb verb)
         {
-            if (verb is not Verb_LaunchProjectileCE || !CanBeFiredFast(verb.EquipmentSource?.TryGetComp<CompAmmoUser>()))
+            if (verb is not Verb_LaunchProjectileCE || verb.EquipmentSource?.TryGetComp<CompAmmoUser>()?.CanBeFiredNow == false)
                 return CeAimMask.None;
 
             CompFireModes modes = Modes(verb);

@@ -624,13 +624,9 @@ namespace SmarterCombatAI.Observation
                 return overrides;
             }
 
-            System.Reflection.MethodInfo method = type.GetMethod(
-                nameof(Verb.CanHitTargetFrom),
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance,
-                null,
-                new[] { typeof(IntVec3), typeof(LocalTargetInfo) },
-                null);
-            overrides = method == null || method.DeclaringType != typeof(Verb);
+            // Bind the exact overload the game calls, even when a mod adds other signatures.
+            var canHit = verb.CanHitTargetFrom;
+            overrides = canHit.Method.DeclaringType != typeof(Verb);
             VerbOverridesCanHitCache[type] = overrides;
             return overrides;
         }

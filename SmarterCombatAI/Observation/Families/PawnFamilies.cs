@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using RimWorld;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
 using UnityEngine;
@@ -273,16 +272,6 @@ namespace SmarterCombatAI.Observation.Families
             {
                 WriteRow(builder, rows.Writer(row), row, rows[row], myPenetration);
             }
-        }
-
-        /// <summary>
-        /// The chance a shot of the shooter's verb from where it stands hits the target there:
-        /// ShotReport.HitReportFor's TotalEstimatedHitChance, 0 without a shoot line.
-        /// </summary>
-        public static float HitChance(Thing shooter, Verb verb, Pawn target)
-        {
-            ShotReport report = ShotReport.HitReportFor(shooter, verb, target);
-            return report.ShootLine.Source.IsValid ? report.TotalEstimatedHitChance : 0f;
         }
 
         /// <summary>

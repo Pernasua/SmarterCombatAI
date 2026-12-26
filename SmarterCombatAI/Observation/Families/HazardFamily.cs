@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using HarmonyLib;
+using System.Runtime.CompilerServices;
 using RimWorld;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
@@ -136,19 +136,20 @@ namespace SmarterCombatAI.Observation.Families
     {
         private const int DissipationBlindSmoke = 4;
 
-        private static readonly AccessTools.FieldRef<Projectile, bool> Landed = AccessTools.FieldRefAccess<Projectile, bool>("landed");
-        private static readonly AccessTools.FieldRef<Projectile, int> TicksToImpact = AccessTools.FieldRefAccess<Projectile, int>("ticksToImpact");
-        private static readonly AccessTools.FieldRef<Projectile_Explosive, int> TicksToDetonation =
-            AccessTools.FieldRefAccess<Projectile_Explosive, int>("ticksToDetonation");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "landed")]
+        private static extern ref readonly bool Landed(Projectile projectile);
 
-        private static readonly AccessTools.FieldRef<CompProjectileInterceptor, int> ActivatedTick =
-            AccessTools.FieldRefAccess<CompProjectileInterceptor, int>("activatedTick");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "ticksToImpact")]
+        private static extern ref readonly int TicksToImpact(Projectile projectile);
 
-        private static readonly AccessTools.FieldRef<Building_Battery, int> BatteryTicksToExplode =
-            AccessTools.FieldRefAccess<Building_Battery, int>("ticksToExplode");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "ticksToDetonation")]
+        private static extern ref readonly int TicksToDetonation(Projectile_Explosive projectile);
 
-        private static readonly AccessTools.FieldRef<GasGrid, uint[]> GasDensityArray =
-            AccessTools.FieldRefAccess<GasGrid, uint[]>("gasDensity");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "activatedTick")]
+        private static extern ref readonly int ActivatedTick(CompProjectileInterceptor interceptor);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "ticksToExplode")]
+        private static extern ref readonly int BatteryTicksToExplode(Building_Battery battery);
 
         private readonly List<Hazard> hazards = new List<Hazard>(64);
         private readonly List<Thing> rocks = new List<Thing>();
@@ -387,42 +388,18 @@ namespace SmarterCombatAI.Observation.Families
             if (cloudOf == null || cloudOf.Length != area)
             {
                 cloudOf = new int[area];
-                for (int i = 0; i < area; i++)
-                {
-                    cloudOf[i] = -1;
-                }
+                System.Array.Fill(cloudOf, -1);
             }
 
             GasGrid gasGrid = map.gasGrid;
-            uint[] densityArr = GasDensityArray(gasGrid);
             int perTick = Mathf.CeilToInt(area * (1f / 64f));
             int period = (area + perTick - 1) / perTick;
             int cloud = 0;
-            int vecLen = System.Numerics.Vector<uint>.Count;
-            var smokeMask = new System.Numerics.Vector<uint>(0xFFu);
-            var zeroVec = System.Numerics.Vector<uint>.Zero;
-            int index = 0;
-            int vecLimit = densityArr != null && densityArr.Length >= area ? area - vecLen : 0;
 
-            while (index < area)
+            for (int index = 0; index < area; index++)
             {
-                // SIMD fast-skip across empty cells (typically 99%+ of the map when only rot stink or tox gas exists).
-                if (index <= vecLimit)
-                {
-                    var v = new System.Numerics.Vector<uint>(densityArr, index);
-                    if (System.Numerics.Vector.EqualsAll(System.Numerics.Vector.BitwiseAnd(v, smokeMask), zeroVec))
-                    {
-                        index += vecLen;
-                        continue;
-                    }
-                }
-
-                uint raw = densityArr != null ? densityArr[index] : gasGrid.GetDirect(index);
-                if (cloudOf[index] >= 0 || (raw & 0xFFu) == 0u)
-                {
-                    index++;
+                if (SmokeDensity(gasGrid, index) == 0 || cloudOf[index] >= 0)
                     continue;
-                }
 
                 int cells = 0;
                 long sumX = 0;
@@ -439,7 +416,7 @@ namespace SmarterCombatAI.Observation.Families
                     cells++;
                     sumX += c.x;
                     sumZ += c.z;
-                    int density = (int)((densityArr != null ? densityArr[popIdx] : gasGrid.GetDirect(popIdx)) & 0xFFu);
+                    int density = SmokeDensity(gasGrid, popIdx);
                     if (density > densest)
                     {
                         densest = density;
@@ -455,7 +432,7 @@ namespace SmarterCombatAI.Observation.Families
                         }
 
                         int at = indices.CellToIndex(next);
-                        if (cloudOf[at] >= 0 || ((densityArr != null ? densityArr[at] : gasGrid.GetDirect(at)) & 0xFFu) == 0u)
+                        if (cloudOf[at] >= 0 || SmokeDensity(gasGrid, at) == 0)
                         {
                             continue;
                         }
@@ -475,9 +452,11 @@ namespace SmarterCombatAI.Observation.Families
                 hazard.Cloud = cloud;
                 hazards.Add(hazard);
                 cloud++;
-                index++;
             }
         }
+
+        private static byte SmokeDensity(GasGrid grid, int index) =>
+            (byte)(grid.GetDirect(index) >> (int)GasType.BlindSmoke);
 
         // The raised walls: 8-way connected groups of impassable buildings with a CompLifespan (Wallraise's
         // rocks), each at its rounded centroid with the radius of a disc of its rock count and the ticks

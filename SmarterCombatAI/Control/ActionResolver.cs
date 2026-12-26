@@ -1,9 +1,7 @@
 using SmarterCombatAI.Brain;
 using SmarterCombatAI.Brain.Control;
 using SmarterCombatAI.Brain.Observation;
-using SmarterCombatAI.Observation;
 using Verse;
-using Verse.AI;
 
 namespace SmarterCombatAI.Control
 {

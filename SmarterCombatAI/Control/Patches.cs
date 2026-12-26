@@ -279,7 +279,7 @@ namespace SmarterCombatAI.Control
         }
     }
 
-    /// <summary>The trace's record of a driven pawn's shot: the projectile, the target it was fired at, and the pawn's intent and job then.</summary>
+    /// <summary>Observe each vanilla launch once for incoming fire, replay recording and tracing.</summary>
     [HarmonyPatch(typeof(Projectile), nameof(Projectile.Launch), typeof(Thing), typeof(Vector3), typeof(LocalTargetInfo), typeof(LocalTargetInfo),
         typeof(ProjectileHitFlags), typeof(bool), typeof(Thing), typeof(ThingDef))]
     internal static class Patch_Projectile_Launch
@@ -291,13 +291,14 @@ namespace SmarterCombatAI.Control
             return "intent=" + intent.Kind + ":" + target + " job=" + (pawn.CurJob?.def?.defName ?? "none");
         }
 
-        private static void Postfix(Projectile __instance, Thing launcher, Vector3 origin, LocalTargetInfo usedTarget,
-            LocalTargetInfo intendedTarget, ProjectileHitFlags hitFlags)
+        private static void Postfix(Projectile __instance, Thing launcher, Vector3 origin,
+            ProjectileHitFlags hitFlags, Vector3 ___destination, int ___ticksToImpact)
         {
-            ReplayHooks.RecordProjectile(__instance, launcher, origin, usedTarget, intendedTarget, hitFlags);
+            IncomingFire.Current?.Record(launcher, origin.ToIntVec3(), __instance.intendedTarget);
+            ReplayHooks.RecordProjectile(__instance, launcher, origin, hitFlags, ___destination, ___ticksToImpact);
             if (BrainTrace.Enabled && launcher is Pawn pawn && BrainControl.IsControlled(pawn))
             {
-                BrainTrace.Simple(TraceKind.Shot, pawn, __instance.def.defName, intendedTarget.Thing, ShooterState(pawn));
+                BrainTrace.Simple(TraceKind.Shot, pawn, __instance.def.defName, __instance.intendedTarget.Thing, ShooterState(pawn));
             }
         }
     }
@@ -414,155 +415,5 @@ namespace SmarterCombatAI.Control
                     Patch_Projectile_Launch.ShooterState(pawn));
             }
         }
-    }
-
-    /// <summary>Updates the flat map geometry mirror in O(1) per dirty cell when cover, edifices or doors change.</summary>
-    [HarmonyPatch(typeof(CoverGrid), nameof(CoverGrid.Register))]
-    internal static class Patch_CoverGrid_Register
-    {
-        private static void Postfix(Map ___map, Thing t)
-        {
-            if (t != null && t.def.Fillage != FillCategory.None)
-            {
-                MapGeometryMirror.OnCoverChanged(___map, t);
-            }
-        }
-    }
-
-    [HarmonyPatch(typeof(CoverGrid), nameof(CoverGrid.DeRegister))]
-    internal static class Patch_CoverGrid_DeRegister
-    {
-        private static void Postfix(Map ___map, Thing t)
-        {
-            if (t != null && t.def.Fillage != FillCategory.None)
-            {
-                MapGeometryMirror.OnCoverChanged(___map, t);
-            }
-        }
-    }
-
-    [HarmonyPatch(typeof(EdificeGrid), nameof(EdificeGrid.Register))]
-    internal static class Patch_EdificeGrid_Register
-    {
-        private static void Postfix(Map ___map, Building ed)
-        {
-            MapGeometryMirror.OnEdificeChanged(___map, ed);
-            ___map.GetComponent<CombatMap>()?.Buildings.InvalidateBuildings();
-            ShelteredWork.InvalidateMap(___map);
-        }
-    }
-
-    [HarmonyPatch(typeof(EdificeGrid), nameof(EdificeGrid.DeRegister))]
-    internal static class Patch_EdificeGrid_DeRegister
-    {
-        private static void Postfix(Map ___map, Building ed)
-        {
-            MapGeometryMirror.OnEdificeChanged(___map, ed);
-            ___map.GetComponent<CombatMap>()?.Buildings.InvalidateBuildings();
-            ShelteredWork.InvalidateMap(___map);
-        }
-    }
-
-    [HarmonyPatch(typeof(Building_Door), "DoorOpen")]
-    internal static class Patch_BuildingDoor_DoorOpen
-    {
-        private static void Prefix(Building_Door __instance, out bool __state) => __state = !__instance.Open;
-
-        private static void Postfix(Building_Door __instance, bool __state)
-        {
-            if (__state && __instance.Open)
-            {
-                MapGeometryMirror.OnDoorToggled(__instance);
-                ShelteredWork.InvalidateMap(__instance.Map);
-            }
-        }
-    }
-
-    [HarmonyPatch(typeof(Building_Door), "DoorTryClose")]
-    internal static class Patch_BuildingDoor_DoorTryClose
-    {
-        private static void Postfix(Building_Door __instance, bool __result)
-        {
-            if (__result)
-            {
-                MapGeometryMirror.OnDoorToggled(__instance);
-                ShelteredWork.InvalidateMap(__instance.Map);
-            }
-        }
-    }
-
-    [HarmonyPatch(typeof(ThingGrid), nameof(ThingGrid.Register))]
-    internal static class Patch_ThingGrid_Register
-    {
-        private static void Postfix(Map ___map, Thing t)
-        {
-            if (t == null)
-            {
-                return;
-            }
-
-            MapBuildingCache.OnThingGridChanged(___map, t.def);
-            if (!(t is Pawn) && t.def.passability != Traversability.Standable)
-            {
-                MapGeometryMirror.OnNonStandableThingChanged(___map, t);
-            }
-        }
-    }
-
-    [HarmonyPatch(typeof(ThingGrid), nameof(ThingGrid.Deregister))]
-    internal static class Patch_ThingGrid_Deregister
-    {
-        private static void Postfix(Map ___map, Thing t)
-        {
-            if (t == null)
-            {
-                return;
-            }
-
-            MapBuildingCache.OnThingGridChanged(___map, t.def);
-            if (!(t is Pawn) && t.def.passability != Traversability.Standable)
-            {
-                MapGeometryMirror.OnNonStandableThingChanged(___map, t);
-            }
-        }
-    }
-
-    /// <summary>Bumps MapGeometryMirror path/avoid grid versions so MapTickSnapshot skips 562 KB/tick copies on quiet ticks.</summary>
-    [HarmonyPatch(typeof(PathGrid), nameof(PathGrid.RecalculatePerceivedPathCostAt),
-        new[] { typeof(IntVec3), typeof(bool) }, new[] { ArgumentType.Normal, ArgumentType.Ref })]
-    internal static class Patch_PathGrid_RecalculatePerceivedPathCostAt
-    {
-        private static void Postfix(PathGrid __instance) => MapGeometryMirror.OnPathGridChanged(__instance.map);
-    }
-
-    [HarmonyPatch(typeof(PathGrid), nameof(PathGrid.ReEnableIncrementalDirtying))]
-    internal static class Patch_PathGrid_ReEnableIncrementalDirtying
-    {
-        private static void Postfix(PathGrid __instance) => MapGeometryMirror.OnPathGridChanged(__instance.map);
-    }
-
-    [HarmonyPatch(typeof(AvoidGrid), nameof(AvoidGrid.Regenerate))]
-    internal static class Patch_AvoidGrid_Regenerate
-    {
-        private static void Postfix(AvoidGrid __instance) => MapGeometryMirror.OnAvoidGridChanged(__instance.map);
-    }
-
-    /// <summary>Discard shared routes when RimWorld clears its own path cache.</summary>
-    [HarmonyPatch(typeof(Reachability), nameof(Reachability.ClearCache))]
-    internal static class Patch_Reachability_ClearCache
-    {
-        private static void Postfix(Map ___map) => MapGeometryMirror.TryGet(___map)?.Reachability.Clear();
-    }
-
-    [HarmonyPatch(typeof(Reachability), nameof(Reachability.ClearCacheFor))]
-    internal static class Patch_Reachability_ClearCacheFor
-    {
-        private static void Postfix(Map ___map) => MapGeometryMirror.TryGet(___map)?.Reachability.Clear();
-    }
-
-    [HarmonyPatch(typeof(Reachability), nameof(Reachability.ClearCacheForHostile))]
-    internal static class Patch_Reachability_ClearCacheForHostile
-    {
-        private static void Postfix(Map ___map) => MapGeometryMirror.TryGet(___map)?.Reachability.Clear();
     }
 }

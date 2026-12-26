@@ -65,7 +65,9 @@ For other fields, the schema’s `transform` tells you how to reproduce the numb
 
 [DecisionContext](../SmarterCombatAI/Observation/DecisionContext.cs) sorts teammates by distance, excluding prisoners and the deciding pawn. Teammates include allied humanlikes and supported mechanoids. The pawn knows a teammate’s intent only when the AI controls that teammate and the tier allows sharing.
 
-The nearest standing enemies come first, followed by downed enemies. Thing ID breaks distance ties. Fog, psychological invisibility and peaceful, unengaged colony animals or worker mechs can exclude an enemy. A blocked shot alone does not. Standing counts include pawns beyond the row limits, while health share uses the retained rows.
+RimWorld's `HostileTo` determines hostility for each pair of pawns. Fog, psychological invisibility and peaceful, unengaged colony animals or worker mechs can exclude an enemy. A blocked shot alone does not. The nearest standing enemies come first, followed by downed enemies. Thing ID breaks distance ties. Standing counts include pawns beyond the row limits, while health share uses the retained rows.
+
+The self row points toward the origin of the last [hostile shot](../SmarterCombatAI/Observation/IncomingFire.cs) aimed at this pawn for 300 ticks. This includes Combat Extended projectiles and instant shots. Friendly fire and shots aimed at a cell do not replace that direction.
 
 Both the game thread and background workers use [TravelCosts](../SmarterCombatAI/Brain/Observation/TravelCosts.cs) to calculate movement costs and [CandidateRanking](../SmarterCombatAI/Observation/CandidateRanking.cs) to order cells. [CombatReachability](../SmarterCombatAI/Observation/CombatReachability.cs) shares route checks for ordinary pawns with the same faction and race. Door and building changes clear those results.
 

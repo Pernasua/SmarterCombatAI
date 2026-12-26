@@ -270,7 +270,7 @@ namespace SmarterCombatAI.Brain
         {
             JsonValue fileValue = entry.Member("file");
             string file = fileValue.AsString();
-            if (file.Length == 0 || file == "." || file == ".." || file.IndexOfAny(new[] { '/', '\\', ':' }) >= 0)
+            if (file is "" or "." or ".." || file.AsSpan().IndexOfAny('/', '\\', ':') >= 0)
             {
                 throw fileValue.Error("\"" + file + "\" is not a file name inside the model folder");
             }

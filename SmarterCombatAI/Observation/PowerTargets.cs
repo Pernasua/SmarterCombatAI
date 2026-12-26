@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using HarmonyLib;
+using System.Runtime.CompilerServices;
 using RimWorld;
 using Verse;
 
@@ -16,8 +16,9 @@ namespace SmarterCombatAI.Observation
     /// <summary>Reads sabotage targets from the power network the game actually uses.</summary>
     internal sealed class PowerTargets
     {
-        private static readonly AccessTools.FieldRef<CompProperties_Power, float> BasePowerConsumption =
-            AccessTools.FieldRefAccess<CompProperties_Power, float>("basePowerConsumption");
+        // Research changes PowerConsumption, but the model classifies infrastructure by its original role.
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "basePowerConsumption")]
+        private static extern ref readonly float BasePowerConsumption(CompProperties_Power props);
 
         private readonly Dictionary<PowerNet, int> defensesByNet = new Dictionary<PowerNet, int>();
 

@@ -29,11 +29,6 @@ namespace SmarterCombatAI.Replay
             public float PassCoverChance;
         }
 
-        private static readonly AccessTools.FieldRef<Projectile, Vector3> ProjectileDestination =
-            AccessTools.FieldRefAccess<Projectile, Vector3>("destination");
-        private static readonly AccessTools.FieldRef<Projectile, int> ProjectileTicksToImpact =
-            AccessTools.FieldRefAccess<Projectile, int>("ticksToImpact");
-
         [ThreadStatic]
         private static ShotFormulaCapture pendingShot;
 
@@ -313,7 +308,7 @@ namespace SmarterCombatAI.Replay
         }
 
         internal static void RecordProjectile(Projectile projectile, Thing launcher, Vector3 origin,
-            LocalTargetInfo usedTarget, LocalTargetInfo intendedTarget, ProjectileHitFlags hitFlags)
+            ProjectileHitFlags hitFlags, Vector3 destination, int ticksToImpact)
         {
             if (!LiveCombatReplay.Enabled || LiveCombatReplay.Recording(projectile.Map) is not { } recording)
             {
@@ -330,8 +325,8 @@ namespace SmarterCombatAI.Replay
             }
             pendingShot = default;
 
-            Vector3 dest = ProjectileDestination(projectile);
-            int ticksToImpact = ProjectileTicksToImpact(projectile);
+            LocalTargetInfo intendedTarget = projectile.intendedTarget;
+            LocalTargetInfo usedTarget = projectile.usedTarget;
             recording.Collect(new
             {
                 Tick = CommandTick,
@@ -351,8 +346,8 @@ namespace SmarterCombatAI.Replay
                 HitFlags = (int)hitFlags,
                 OriginX = ReplayState.Finite(origin.x),
                 OriginZ = ReplayState.Finite(origin.z),
-                DestX = ReplayState.Finite(dest.x),
-                DestZ = ReplayState.Finite(dest.z),
+                DestX = ReplayState.Finite(destination.x),
+                DestZ = ReplayState.Finite(destination.z),
                 TicksToImpact = ticksToImpact,
                 AimChance = aimChance,
                 PassCoverChance = passCoverChance,
@@ -586,19 +581,26 @@ namespace SmarterCombatAI.Replay
 
             private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
-                var upperBound = AccessTools.Method(typeof(Mathf), nameof(Mathf.Min), new[] { typeof(int), typeof(int) });
-                var record = AccessTools.Method(typeof(ObservePawnIntervals), nameof(Record));
-                foreach (CodeInstruction instruction in instructions)
+                // Other mods can add their own Mathf.Min calls. Only observe the cap on the tick interval.
+                var maxRate = AccessTools.DeclaredPropertyGetter(typeof(Thing), "MaxTickIntervalRate");
+                var clamp = new[]
                 {
-                    yield return instruction;
-                    if (instruction.Calls(upperBound))
-                    {
-                        // Leave the clamped rate on the stack for Thing.DoTick's interval check.
-                        yield return new CodeInstruction(OpCodes.Dup);
-                        yield return new CodeInstruction(OpCodes.Ldarg_0);
-                        yield return new CodeInstruction(OpCodes.Call, record);
-                    }
+                    new CodeMatch(i => maxRate != null && i.Calls(maxRate)),
+                    CodeMatch.Calls(() => Mathf.Min(0, 0)),
+                };
+                var matcher = new CodeMatcher(instructions).MatchEndForward(clamp);
+                if (matcher.IsInvalid || matcher.Clone().Advance(1).MatchEndForward(clamp).IsValid)
+                {
+                    Log.Warning("[SmarterCombatAI] Could not identify a unique tick interval in Thing.DoTick. Replays will omit pawn update rate changes.");
+                    return matcher.InstructionEnumeration();
                 }
+
+                // Record a copy and leave the rate on the stack for Thing.DoTick.
+                return matcher.InsertAfter(
+                    new CodeInstruction(OpCodes.Dup),
+                    new CodeInstruction(OpCodes.Ldarg_0),
+                    CodeInstruction.Call(() => Record(default, default)))
+                    .InstructionEnumeration();
             }
 
             private static void Record(int updateRate, Thing thing)

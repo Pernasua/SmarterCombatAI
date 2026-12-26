@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using HarmonyLib;
+using System.Runtime.CompilerServices;
 using RimWorld;
 using SmarterCombatAI.Control;
 using SmarterCombatAI.Demos;
@@ -26,14 +26,14 @@ namespace SmarterCombatAI.Observation
     {
         private const int CheckInterval = 30;
 
-        private static readonly AccessTools.FieldRef<Trigger_TicksPassed, int> TicksDuration =
-            AccessTools.FieldRefAccess<Trigger_TicksPassed, int>("duration");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "duration")]
+        private static extern ref readonly int TicksDuration(Trigger_TicksPassed trigger);
 
-        private static readonly AccessTools.FieldRef<Trigger_FractionColonyDamageTaken, float> DamageFraction =
-            AccessTools.FieldRefAccess<Trigger_FractionColonyDamageTaken, float>("desiredColonyDamageFraction");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "desiredColonyDamageFraction")]
+        private static extern ref readonly float DamageFraction(Trigger_FractionColonyDamageTaken trigger);
 
-        private static readonly AccessTools.FieldRef<Trigger_FractionColonyDamageTaken, float> MinDamage =
-            AccessTools.FieldRefAccess<Trigger_FractionColonyDamageTaken, float>("minDamage");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "minDamage")]
+        private static extern ref readonly float MinDamage(Trigger_FractionColonyDamageTaken trigger);
 
         private readonly List<Faction> factions = new List<Faction>();
         private int fightStartTick = -1;
@@ -256,8 +256,8 @@ namespace SmarterCombatAI.Observation
         // rwsim env leaving_toil: the toils a give-up timer leads to.
         private static bool LeavingToil(LordToil toil)
         {
-            string name = toil?.GetType().Name;
-            return name == "LordToil_ExitMap" || name == "LordToil_ExitMapFighting" || name == "LordToil_PanicFlee";
+            var type = toil?.GetType();
+            return type == typeof(LordToil_ExitMap) || type == typeof(LordToil_ExitMapFighting) || type == typeof(LordToil_PanicFlee);
         }
     }
 }

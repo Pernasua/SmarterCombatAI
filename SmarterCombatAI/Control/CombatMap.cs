@@ -47,6 +47,7 @@ namespace SmarterCombatAI.Control
         private int scanTick = -1;
         private int engagementMemory;
         private bool allowUncoveredAllies;
+        private bool listeningForMapChanges;
 
         internal ShelteredWork.MapShelterSnapshot Shelter;
 
@@ -57,8 +58,41 @@ namespace SmarterCombatAI.Control
             Buildings = new MapBuildingCache(map);
         }
 
+        public override void FinalizeInit()
+        {
+            // The step-by-step map generator can finalize the same map more than once.
+            if (listeningForMapChanges) return;
+
+            map.events.BuildingSpawned += BuildingChanged;
+            map.events.BuildingDespawned += BuildingChanged;
+            map.events.DoorOpened += DoorChanged;
+            map.events.DoorClosed += DoorChanged;
+            listeningForMapChanges = true;
+        }
+
+        private void BuildingChanged(Building building)
+        {
+            Buildings.InvalidateBuildings();
+            if (building.def.IsEdifice())
+            {
+                MapGeometryMirror.OnEdificeChanged(map, building);
+                Shelter = null;
+            }
+        }
+
+        private void DoorChanged(Building_Door door)
+        {
+            MapGeometryMirror.OnDoorToggled(door);
+            Shelter = null;
+        }
+
         public override void MapRemoved()
         {
+            map.events.BuildingSpawned -= BuildingChanged;
+            map.events.BuildingDespawned -= BuildingChanged;
+            map.events.DoorOpened -= DoorChanged;
+            map.events.DoorClosed -= DoorChanged;
+            listeningForMapChanges = false;
             ModelHost.Source?.ResetObservations(map);
             CeDetector.Api?.ClearVerbCache();
             MapGeometryMirror.Forget(map);

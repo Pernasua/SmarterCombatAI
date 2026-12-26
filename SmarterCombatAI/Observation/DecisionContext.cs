@@ -4,7 +4,6 @@ using RimWorld;
 using SmarterCombatAI.Brain.Control;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
-using SmarterCombatAI.Settings;
 using Verse;
 
 namespace SmarterCombatAI.Observation
@@ -133,8 +132,6 @@ namespace SmarterCombatAI.Observation
         /// <summary>Fills the context for the pawn at the current tick.</summary>
         public void Build(Pawn pawn) => Build(pawn, null, null);
 
-        internal void Build(Pawn pawn, PawnTickCache cache) => Build(pawn, cache, null);
-
         internal void BuildWithoutTravel(Pawn pawn, PawnTickCache cache)
         {
             Pawn = pawn;
@@ -208,40 +205,25 @@ namespace SmarterCombatAI.Observation
             return pawn.Faction == owner || !pawn.HostileTo(owner) ? TeamRole.Defender : TeamRole.Attacker;
         }
 
-        /// <summary>Whether the other pawn is on the pawn's team (the remarks' rule).</summary>
-        public static bool IsTeammate(Pawn pawn, Pawn other)
-        {
-            if (other == pawn || other.Dead || !other.Spawned || !Coverage.TrackedRace(other.def) || other.IsPrisoner)
-            {
-                return false;
-            }
+        public static bool IsTeammate(Pawn pawn, Pawn other) =>
+            other != pawn && other.Spawned && !other.Dead && CanBeTeammate(other) && Allied(pawn.Faction, other.Faction);
 
-            Faction mine = pawn.Faction;
-            Faction theirs = other.Faction;
-            if (mine == null || theirs == null)
-            {
-                return false;
-            }
+        internal static bool CanBeTeammate(Pawn pawn) =>
+            pawn.Faction != null && Coverage.TrackedRace(pawn.def) && !pawn.IsPrisoner;
 
-            return theirs == mine || mine.RelationKindWith(theirs) == FactionRelationKind.Ally;
-        }
+        private static bool Allied(Faction mine, Faction theirs) =>
+            mine != null && (mine == theirs || mine.RelationKindWith(theirs) == FactionRelationKind.Ally);
 
-        /// <summary>The observation's enemy rule: hostile, spawned, living and not hidden by invisibility.</summary>
         public static bool IsEnemy(Pawn pawn, Pawn other)
         {
-            // An enemy's invisibility hides it (rwsim world hidden_by_invisibility: invisible and the
-            // observer hostile to it, which this pawn is). Fogged pawns and peaceful unengaged colony
-            // animals or non-combat worker mechanoids are excluded.
-            if (other == pawn || !other.Spawned || other.Dead || other.Fogged()
-                || !pawn.HostileTo(other) || other.IsPsychologicallyInvisible())
-            {
-                return false;
-            }
-
             int tick = Find.TickManager?.TicksGame ?? 0;
             int memory = BrainControl.Settings?.EngagementMemoryTicks ?? InCombatRule.DefaultEngagementMemoryTicks;
-            return !CombatSense.IsPeacefulColonyNonCombatant(other, tick, memory);
+            return other != pawn && other.Spawned && !other.Dead && CanBeEnemy(other, tick, memory) && pawn.HostileTo(other);
         }
+
+        internal static bool CanBeEnemy(Pawn pawn, int tick, int memory) =>
+            !pawn.Fogged() && !pawn.IsPsychologicallyInvisible() &&
+            !CombatSense.IsPeacefulColonyNonCombatant(pawn, tick, memory);
 
         /// <summary>VerbTracker.PrimaryVerb of the pawn's primary equipment, when it does not melee.</summary>
         public static VerbSlot PrimarySlot(Pawn pawn)
@@ -306,119 +288,44 @@ namespace SmarterCombatAI.Observation
                 return;
             }
 
-            bool pawnSpawned = Pawn.Spawned;
-            Faction mine = Pawn.Faction;
-            bool meMental = Pawn.InMentalState;
-            bool mePrisoner = Pawn.IsPrisoner;
-            IntVec3 origin = Pawn.Position;
-            int ox = origin.x;
-            int oz = origin.z;
-            int attention = Math.Max(0, Math.Min(Tier.MaxEnemies, MaxEnemies));
-            int tick = Tick;
+            int attention = Math.Clamp(Tier.MaxEnemies, 0, MaxEnemies);
             int memory = BrainControl.Settings?.EngagementMemoryTicks ?? InCombatRule.DefaultEngagementMemoryTicks;
             if (cache != null)
             {
-                List<PawnTickCache.SpawnedPawnEntry> entries = cache.GetSpawnedPawns(Map, tick, memory);
-                bool meSimple = PawnTickCache.IsSimpleHostilityPawn(Pawn);
-                for (int i = 0; i < entries.Count; i++)
-                {
-                    PawnTickCache.SpawnedPawnEntry e = entries[i];
-                    Pawn other = e.Pawn;
-                    if (other == Pawn)
-                    {
-                        continue;
-                    }
-
-                    Faction theirs = e.Faction;
-                    bool sameFaction = mine != null && theirs == mine;
-                    bool allied = false;
-                    bool facHostile = false;
-                    if (mine != null && theirs != null && !sameFaction)
-                    {
-                        cache.GetFactionRelation(mine, theirs, out allied, out facHostile);
-                    }
-
-                    if (mine != null && theirs != null && !e.IsPrisoner && e.TrackedRace && (sameFaction || allied))
-                    {
-                        if (!e.Downed)
-                        {
-                            StandingTeammates++;
-                        }
-
-                        int dx = e.Position.x - ox;
-                        int dz = e.Position.z - oz;
-                        OfferTeammate(other, dx * dx + dz * dz, e.ThingId);
-                    }
-
-                    if (pawnSpawned && !e.Fogged && !e.Invisible && !e.PeacefulNonCombatant)
-                    {
-                        bool isHostile = meSimple && e.SimpleHostility
-                            ? facHostile
-                            : Pawn.HostileTo(other);
-
-                        if (isHostile)
-                        {
-                            if (!e.Downed)
-                            {
-                                StandingEnemies++;
-                            }
-
-                            if (attention > 0)
-                            {
-                                int dx = e.Position.x - ox;
-                                int dz = e.Position.z - oz;
-                                OfferEnemy(other, e.Downed, dx * dx + dz * dz, e.ThingId, attention);
-                            }
-                        }
-                    }
-                }
+                foreach (var entry in cache.GetSpawnedPawns(Map, Tick, memory))
+                    ConsiderPawn(entry, attention);
+                return;
             }
-            else
+
+            IReadOnlyList<Pawn> pawns = Map.mapPawns.AllPawnsSpawned;
+            for (int i = 0; i < pawns.Count; i++)
             {
-                IReadOnlyList<Pawn> pawns = Map.mapPawns.AllPawnsSpawned;
-                for (int i = 0; i < pawns.Count; i++)
-                {
-                    Pawn other = pawns[i];
-                    if (other == Pawn || other.Dead || !other.Spawned)
-                    {
-                        continue;
-                    }
+                Pawn other = pawns[i];
+                if (other.Spawned && !other.Dead)
+                    ConsiderPawn(new PawnTickCache.SpawnedPawnEntry(other, Tick, memory), attention);
+            }
+        }
 
-                    Faction theirs = other.Faction;
-                    bool sameFaction = mine != null && theirs == mine;
-                    if (mine != null && theirs != null && !other.IsPrisoner && Coverage.TrackedRace(other.def)
-                        && (sameFaction || mine.RelationKindWith(theirs) == FactionRelationKind.Ally))
-                    {
-                        if (!other.Downed)
-                        {
-                            StandingTeammates++;
-                        }
+        private void ConsiderPawn(PawnTickCache.SpawnedPawnEntry entry, int attention)
+        {
+            Pawn other = entry.Pawn;
+            if (other == Pawn)
+                return;
 
-                        IntVec3 pos = other.Position;
-                        int dx = pos.x - ox;
-                        int dz = pos.z - oz;
-                        OfferTeammate(other, dx * dx + dz * dz, other.thingIDNumber);
-                    }
+            int distance = Pawn.Position.DistanceToSquared(other.Position);
+            if (entry.CanBeTeammate && Allied(Pawn.Faction, other.Faction))
+            {
+                if (!other.Downed)
+                    StandingTeammates++;
+                OfferTeammate(other, distance, other.thingIDNumber);
+            }
 
-                    if (pawnSpawned && !other.Fogged()
-                        && !(sameFaction && !meMental && !other.InMentalState && !mePrisoner && !other.IsPrisoner)
-                        && Pawn.HostileTo(other) && !other.IsPsychologicallyInvisible()
-                        && !CombatSense.IsPeacefulColonyNonCombatant(other, tick, memory))
-                    {
-                        if (!other.Downed)
-                        {
-                            StandingEnemies++;
-                        }
-
-                        if (attention > 0)
-                        {
-                            IntVec3 pos = other.Position;
-                            int dx = pos.x - ox;
-                            int dz = pos.z - oz;
-                            OfferEnemy(other, other.Downed, dx * dx + dz * dz, other.thingIDNumber, attention);
-                        }
-                    }
-                }
+            if (Pawn.Spawned && entry.CanBeEnemy && Pawn.HostileTo(other))
+            {
+                if (!other.Downed)
+                    StandingEnemies++;
+                if (attention > 0)
+                    OfferEnemy(other, other.Downed, distance, other.thingIDNumber, attention);
             }
         }
 

@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using HarmonyLib;
+using System.Runtime.CompilerServices;
 using RimWorld;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
@@ -69,6 +69,12 @@ namespace SmarterCombatAI.Observation
         public float HitDamage;
         public float HitArmorPenetration;
         public DamageDef HitDamageDef;
+
+        internal readonly float RangedDpsFor(int warmupTicks)
+        {
+            int cycle = warmupTicks + CooldownTicks + (BurstShots - 1) * BurstIntervalTicks;
+            return cycle > 0 ? Damage * BurstShots * GenTicks.TicksPerRealSecond / cycle : 0f;
+        }
     }
 
     /// <summary>A pawn's psychic state as schema v2 shows it (rwsim env detail::Psychic).</summary>
@@ -104,8 +110,11 @@ namespace SmarterCombatAI.Observation
         private static readonly Dictionary<ThingDef, bool> CombatDrugDefCache = new Dictionary<ThingDef, bool>();
         private static readonly Dictionary<HediffDef, bool> HediffDisappearsDefCache = new Dictionary<HediffDef, bool>();
 
-        private static readonly AccessTools.FieldRef<Verb, int> BurstShotsLeftRef = AccessTools.FieldRefAccess<Verb, int>("burstShotsLeft");
-        private static readonly AccessTools.FieldRef<CompShield, int> TicksToResetRef = AccessTools.FieldRefAccess<CompShield, int>("ticksToReset");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "burstShotsLeft")]
+        private static extern ref readonly int BurstShotsLeft(Verb verb);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "ticksToReset")]
+        private static extern ref readonly int TicksToReset(CompShield shield);
 
         internal static bool IsCombatEnhancingDrugDef(ThingDef def)
         {
@@ -186,7 +195,7 @@ namespace SmarterCombatAI.Observation
             // The burst shots left of the verb the stance casts.
             if (stances.curStance is Stance_Busy busy && busy.verb != null && busy.verb.Bursting)
             {
-                state.BurstShotsLeft = BurstShotsLeftRef(busy.verb);
+                state.BurstShotsLeft = BurstShotsLeft(busy.verb);
             }
 
             state.Stun = stances.stunner.StunTicksLeft;
@@ -245,7 +254,7 @@ namespace SmarterCombatAI.Observation
         }
 
         /// <summary>The ticks the shield belt takes to come back after breaking, 0 when it stands.</summary>
-        public static int ShieldResetTicks(CompShield shield) => shield == null ? 0 : Mathf.Max(TicksToResetRef(shield), 0);
+        public static int ShieldResetTicks(CompShield shield) => shield == null ? 0 : Mathf.Max(TicksToReset(shield), 0);
 
         /// <summary>Reads a pawn's natural (unarmored) armor factors once for repeated gear evaluations.</summary>
         public static ArmorRatings Armor(Pawn pawn) => Armor(pawn, pawn.apparel?.WornApparel);
@@ -314,8 +323,7 @@ namespace SmarterCombatAI.Observation
             row.HitDamage = row.Damage;
             row.HitArmorPenetration = row.ArmorPenetration;
             row.CanTargetLocations = props.targetParams.canTargetLocations;
-            int cycle = row.WarmupTicks + row.CooldownTicks + (row.BurstShots - 1) * row.BurstIntervalTicks;
-            row.RangedDps = cycle > 0 ? row.Damage * row.BurstShots * (float)GenTicks.TicksPerRealSecond / cycle : 0f;
+            row.RangedDps = row.RangedDpsFor(row.WarmupTicks);
             row.AccuracyTouch = equipment != null ? equipment.GetStatValue(StatDefOf.AccuracyTouch) : props.accuracyTouch;
             row.AccuracyShort = equipment != null ? equipment.GetStatValue(StatDefOf.AccuracyShort) : props.accuracyShort;
             row.AccuracyMedium = equipment != null ? equipment.GetStatValue(StatDefOf.AccuracyMedium) : props.accuracyMedium;
@@ -482,12 +490,8 @@ namespace SmarterCombatAI.Observation
             return CombatSense.IsAttackJob(job) ? job.targetA.Thing : null;
         }
 
-        /// <summary>A berserk mental state (MentalState_Berserk or a class named after it).</summary>
-        public static bool Berserk(Pawn pawn)
-        {
-            System.Type state = pawn.MentalStateDef?.stateClass;
-            return state != null && state.Name.StartsWith("MentalState_Berserk", System.StringComparison.Ordinal);
-        }
+        public static bool Berserk(Pawn pawn) =>
+            pawn.MentalState is MentalState_Berserk or MentalState_BerserkWarcall;
 
         public static PsychicState Psychic(Pawn pawn)
         {
@@ -784,7 +788,7 @@ namespace SmarterCombatAI.Observation
                 stats.PainMargin = stats.PainShockThreshold - victim.health.hediffSet.PainTotal;
             }
 
-            if (shield != null && TicksToResetRef(shield) <= 0)
+            if (shield != null && TicksToReset(shield) <= 0)
             {
                 stats.ShieldActive = true;
                 stats.ShieldEnergy = shield.Energy;
@@ -895,7 +899,7 @@ namespace SmarterCombatAI.Observation
         private static int ShieldHits(Pawn victim, float damage, DamageDef def)
         {
             CompShield shield = Shield(victim);
-            if (shield == null || TicksToResetRef(shield) > 0 || def.ignoreShields || (!def.isRanged && !def.isExplosive))
+            if (shield == null || TicksToReset(shield) > 0 || def.ignoreShields || (!def.isRanged && !def.isExplosive))
             {
                 return 0;
             }

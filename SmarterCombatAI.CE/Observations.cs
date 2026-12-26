@@ -417,10 +417,9 @@ namespace SmarterCombatAI.CombatExtended
             var shots = new CeShotNumbers(sway, spread, recoil, ranged.ShootingAccuracy, values.BurstShots);
             float share = shooter == null || Ammo(pawn)?.HasMagazine == false
                 ? 1f : shots.WarmupShare(mode == CeAimMode.SuppressFire);
-            int cycle = (int)(values.WarmupTicks * share) + (int)(aim * share) + values.CooldownTicks
-                + (values.BurstShots - 1) * values.BurstIntervalTicks;
+            int effectiveWarmup = (int)(values.WarmupTicks * share) + (int)(aim * share);
             values.WarmupTicks += aim;
-            values.RangedDps = cycle > 0 ? values.Damage * values.BurstShots * 60f / cycle : 0f;
+            values.RangedDps = values.RangedDpsFor(effectiveWarmup);
             values.AccuracyTouch = shots.Accuracy(3f);
             values.AccuracyShort = shots.Accuracy(12f);
             values.AccuracyMedium = shots.Accuracy(25f);
@@ -448,8 +447,7 @@ namespace SmarterCombatAI.CombatExtended
                     ? penetration.Blunt : penetration.Sharp;
                 values.HitArmorPenetration = values.ArmorPenetration;
             }
-            int cycle = values.WarmupTicks + values.CooldownTicks + (values.BurstShots - 1) * values.BurstIntervalTicks;
-            values.RangedDps = cycle > 0 ? values.Damage * values.BurstShots * 60f / cycle : 0f;
+            values.RangedDps = values.RangedDpsFor(values.WarmupTicks);
             return values;
         }
 

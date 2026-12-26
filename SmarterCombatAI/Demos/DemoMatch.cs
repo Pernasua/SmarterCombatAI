@@ -4,7 +4,6 @@ using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using SmarterCombatAI.Brain;
-using SmarterCombatAI.Brain.Control;
 using SmarterCombatAI.Control;
 using SmarterCombatAI.Settings;
 using Verse;

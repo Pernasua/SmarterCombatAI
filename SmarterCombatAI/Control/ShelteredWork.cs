@@ -79,15 +79,6 @@ namespace SmarterCombatAI.Control
             activeDoorBlocks = EmptyActive;
         }
 
-        internal static void InvalidateMap(Map map)
-        {
-            CombatMap combat = map?.GetComponent<CombatMap>();
-            if (combat != null)
-            {
-                combat.Shelter = null;
-            }
-        }
-
         internal static bool IsActive(Pawn pawn)
         {
             return pawn != null && activeDoorBlocks.ContainsKey(pawn.thingIDNumber);

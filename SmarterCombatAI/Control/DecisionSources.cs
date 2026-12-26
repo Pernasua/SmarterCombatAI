@@ -1,10 +1,5 @@
-using System;
 using RimWorld;
-using SmarterCombatAI.Brain;
 using SmarterCombatAI.Brain.Control;
-using SmarterCombatAI.Brain.Observation;
-using SmarterCombatAI.Observation;
-using SmarterCombatAI.Settings;
 using Verse;
 using Verse.AI;
 

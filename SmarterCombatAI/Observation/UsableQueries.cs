@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using RimWorld;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
 using UnityEngine;
 using Verse;
-using Verse.AI;
 
 namespace SmarterCombatAI.Observation
 {
@@ -33,14 +33,14 @@ namespace SmarterCombatAI.Observation
         private static readonly Func<Verb_LaunchProjectileStatic, LocalTargetInfo, bool, bool> StaticLaunchValidate =
             BindBaseTargetValidator<Verb_LaunchProjectileStatic>();
 
-        private static readonly AccessTools.FieldRef<CompAbilityEffect_WithDest, LocalTargetInfo> SelectedTarget =
-            AccessTools.FieldRefAccess<CompAbilityEffect_WithDest, LocalTargetInfo>("selectedTarget");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "selectedTarget")]
+        private static extern ref readonly LocalTargetInfo SelectedTarget(CompAbilityEffect_WithDest comp);
 
         private static readonly Dictionary<Type, AbilityComp> CompKinds = new Dictionary<Type, AbilityComp>();
 
         private static Func<TVerb, LocalTargetInfo, bool, bool> BindBaseTargetValidator<TVerb>() where TVerb : Verb
         {
-            // Harmony on Mono needs the full open delegate signature, including the receiver.
+            // A non-virtual call runs the base validator without invoking the player-facing override.
             return AccessTools.MethodDelegate<Func<TVerb, LocalTargetInfo, bool, bool>>(
                 AccessTools.Method(typeof(TVerb), nameof(Verb.ValidateTarget), new[] { typeof(LocalTargetInfo), typeof(bool) }),
                 virtualCall: false, delegateArgs: new[] { typeof(TVerb), typeof(LocalTargetInfo), typeof(bool) });
@@ -167,28 +167,7 @@ namespace SmarterCombatAI.Observation
 
                 if (typeof(Projectile_SpawnsThing).IsAssignableFrom(projectile.thingClass))
                 {
-                    ThingDef spawned = projectile.projectile.spawnsThingDef;
-                    if (spawned == null)
-                    {
-                        return false;
-                    }
-
-                    if (typeof(Building_TurretGun).IsAssignableFrom(spawned.thingClass))
-                    {
-                        effects = EffectFamilies.Bit(EffectFamily.SpawnTurret);
-                        effectRadius = projectile.projectile.explosionRadius;
-                        return true;
-                    }
-
-                    CompProperties_DisruptorFlare flare = spawned.GetCompProperties<CompProperties_DisruptorFlare>();
-                    if (flare != null)
-                    {
-                        effects = (ushort)(EffectFamilies.Bit(EffectFamily.Stun) | EffectFamilies.Bit(EffectFamily.Debuff));
-                        effectRadius = flare.radius;
-                        return true;
-                    }
-
-                    return false;
+                    return TryDescribeSpawnedPack(projectile.projectile, out effects, out effectRadius);
                 }
 
                 if (typeof(Projectile_SpawnsPawn).IsAssignableFrom(projectile.thingClass)
@@ -210,6 +189,29 @@ namespace SmarterCombatAI.Observation
             }
 
             return CeDetector.CodeLoaded && CeDetector.Api.TryDescribeCePack(props, out effects, out effectRadius);
+        }
+
+        internal static bool TryDescribeSpawnedPack(ProjectileProperties projectile, out ushort effects, out float effectRadius)
+        {
+            ThingDef spawned = projectile.spawnsThingDef;
+            if (spawned?.building?.IsTurret == true)
+            {
+                effects = EffectFamilies.Bit(EffectFamily.SpawnTurret);
+                effectRadius = projectile.explosionRadius;
+                return true;
+            }
+
+            var flare = spawned?.GetCompProperties<CompProperties_DisruptorFlare>();
+            if (flare != null)
+            {
+                effects = (ushort)(EffectFamilies.Bit(EffectFamily.Stun) | EffectFamilies.Bit(EffectFamily.Debuff));
+                effectRadius = flare.radius;
+                return true;
+            }
+
+            effects = 0;
+            effectRadius = 0f;
+            return false;
         }
 
         private static AbilityRowValues PackRow(Pawn pawn, Verb verb, bool ready)
@@ -565,9 +567,8 @@ namespace SmarterCombatAI.Observation
                 return false;
             }
 
-            ref LocalTargetInfo selected = ref SelectedTarget(comp);
-            LocalTargetInfo before = selected;
-            selected = target;
+            LocalTargetInfo before = SelectedTarget(comp);
+            comp.SetTarget(target);
             try
             {
                 if (!comp.ValidateTarget(destination, showMessages: false) || !comp.CanHitTarget(destination))
@@ -577,7 +578,7 @@ namespace SmarterCombatAI.Observation
             }
             finally
             {
-                selected = before;
+                comp.SetTarget(before);
             }
 
             return ability.CanQueueCast && TryGetCastTarget(ability, target, out _);

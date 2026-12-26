@@ -1,6 +1,5 @@
 using System;
 using Unity.Collections;
-using Unity.Collections.LowLevel.Unsafe;
 using Verse;
 
 namespace SmarterCombatAI.Observation
@@ -100,13 +99,9 @@ namespace SmarterCombatAI.Observation
             }
         }
 
-        // Unity's grid only supports copying to another native array. Copy directly into
-        // the managed buffer so the worker never holds a pointer to a live game grid.
-        internal static unsafe void CopyGrid<T>(NativeArray<T>.ReadOnly source, T[] destination) where T : unmanaged
-        {
-            void* data = NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(source);
-            new ReadOnlySpan<T>(data, source.Length).CopyTo(destination);
-        }
+        // Workers own the full grid. The two-argument overload silently truncates short copies.
+        internal static void CopyGrid<T>(NativeArray<T>.ReadOnly source, T[] destination) where T : unmanaged =>
+            NativeArray<T>.Copy(source, destination, source.Length);
 
         private void CapturePawns(MapGeometryMirror mirror, int tick)
         {

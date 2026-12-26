@@ -122,13 +122,21 @@ dotnet build SmarterCombatAI/SmarterCombatAI.csproj -c Release
 
 To compile against an installed game, pass `-p:RimWorldManagedPath="/path/to/RimWorld"` and `-p:HarmonyAssembliesPath="/path/to/Harmony/1.7/Assemblies"`. Each path overrides its own NuGet reference.
 
+### RimWorld integration
+
+[CombatMap](../SmarterCombatAI/Control/CombatMap.cs) listens for buildings and doors through RimWorld's map events. [MapPatches](../SmarterCombatAI/Control/MapPatches.cs) handles changes that those events miss, including a thing moving between cells without despawning. The [replay interval patch](../SmarterCombatAI/Replay/ReplayHooks.cs) runs only while recording. It leaves the game method unchanged and logs a warning if it cannot identify a single tick interval clamp.
+
+When updating RimWorld, check the typed `UnsafeAccessor` declarations against the new game assembly. They depend on private member names and signatures. Three other cases use cached Harmony delegates. [Weapon placement](../SmarterCombatAI/Observation/WeaponOrders.cs) and [outfit stands](../SmarterCombatAI/Observation/GearOrders.cs) need private game checks to preview an order. [Target validation](../SmarterCombatAI/Observation/UsableQueries.cs) calls specific base implementations to avoid UI messages and checks against the wrong map.
+
 ### Combat Extended
 
 The [adapter](../SmarterCombatAI.CE/) calls CE directly. [LoadFolders.xml](../LoadFolders.xml) loads it when `CETeam.CombatExtended` is active. The core has no CE dependency. If CE is enabled and the adapter fails to load, RimWorld keeps control.
 
 Build the full solution with a reference from a matching [CE 1.7 build](https://github.com/CombatExtended-Continued/CombatExtended/tree/6903f44584c671de0e7c82fe2e06ea434471c9cf). Use the compiler output under `Source/CombatExtended/obj/Release/ref/` or that build’s runtime assembly. The DLL under CE’s `Source/packages/` targets an older game.
 
-When upgrading CE, check the reload guard in [Ammo.cs](../SmarterCombatAI.CE/Ammo.cs). CE keeps the last reload tick private. A .NET `UnsafeAccessor` reads that field so checking available orders never starts a reload.
+When upgrading CE, verify both [projectile hooks](../SmarterCombatAI.CE/Integration.cs). Ordinary rounds pass through `ProjectileCE.Launch`. Instant shots use the origin passed to `RayCast`.
+
+Check the [reload guard](../SmarterCombatAI.CE/Ammo.cs) against `CompAmmoUser.TryStartReload`. CE can unload a gun before checking its private `_lastReloadJobTick`. A typed accessor lets the mod refuse a second order before changing the selected shell. Test partial and full magazines, alternate shells and a reload interrupted in the same tick.
 
 ```sh
 dotnet build SmarterCombatAI.sln -c Release \

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using RimWorld;
 using SmarterCombatAI.Brain.Control;
@@ -16,19 +17,19 @@ namespace SmarterCombatAI.Observation
     /// </summary>
     internal static class GearOrders
     {
-        private static readonly AccessTools.FieldRef<JobDriver_Wear, int> WearDuration =
-            AccessTools.FieldRefAccess<JobDriver_Wear, int>("duration");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "duration")]
+        private static extern ref readonly int WearDuration(JobDriver_Wear driver);
 
-        private static readonly AccessTools.FieldRef<JobDriver_UseOutfitStand, int> SwapDuration =
-            AccessTools.FieldRefAccess<JobDriver_UseOutfitStand, int>("duration");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "duration")]
+        private static extern ref readonly int SwapDuration(JobDriver_UseOutfitStand driver);
 
         // JobDriver_UseOutfitStand.PawnCanWieldWeapon: whether the swap takes the stand's weapon.
         private static readonly Func<Thing, Pawn, bool> PawnCanWieldWeapon =
             AccessTools.MethodDelegate<Func<Thing, Pawn, bool>>(AccessTools.Method(typeof(JobDriver_UseOutfitStand), "PawnCanWieldWeapon"));
 
         // Match the player's stand toggle only after RimWorld accepts the swap.
-        private static readonly Action<Building_OutfitStand, bool> SetAllowHauling =
-            AccessTools.MethodDelegate<Action<Building_OutfitStand, bool>>(AccessTools.Method(typeof(Building_OutfitStand), "SetAllowHauling"));
+        [UnsafeAccessor(UnsafeAccessorKind.Method)]
+        private static extern void SetAllowHauling(Building_OutfitStand stand, bool allow);
 
         private static readonly List<Apparel> NoApparel = new List<Apparel>();
         private static readonly CeArmorProfile PreviewArmor = new CeArmorProfile();

@@ -1,7 +1,6 @@
 using RimWorld;
 using SmarterCombatAI.Control;
 using UnityEngine;
-using Verse;
 
 namespace SmarterCombatAI.Interface
 {

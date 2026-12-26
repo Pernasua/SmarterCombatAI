@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
+using System.Runtime.CompilerServices;
 using RimWorld;
 using SmarterCombatAI.Brain;
 using Verse;
@@ -78,16 +78,10 @@ namespace SmarterCombatAI.Demos
             var spawned = new List<Thing>();
             PrefabUtility.SpawnPrefab(prefabDef, map, map.Center, Rot4.North, defender, spawned);
 
-            var fuelField = AccessTools.Field(typeof(CompRefuelable), "fuel");
             foreach (Thing thing in spawned)
             {
-                if (thing == null || thing.Destroyed)
-                    continue;
-                thing.TryGetComp<CompCanBeDormant>()?.WakeUp();
-                if (thing.TryGetComp<CompRefuelable>() is { } refuel && fuelField != null)
-                    fuelField.SetValue(refuel, refuel.Props.fuelCapacity);
-                if (thing.TryGetComp<CompPowerBattery>() is { } battery)
-                    battery.SetStoredEnergyPct(1f);
+                if (thing != null && !thing.Destroyed)
+                    InitializeBuilding(thing, 1f);
             }
 
             EnergizeConnectedPowerNets(map);
@@ -186,19 +180,10 @@ namespace SmarterCombatAI.Demos
                 DemoStock.Place(map, defender, stock, defenderStarts);
             });
 
-            var fuelField = AccessTools.Field(typeof(CompRefuelable), "fuel");
             HashSet<Building> explicitOff = null;
             foreach (var (building, spec) in spawnedBuildings)
             {
-                building.TryGetComp<CompCanBeDormant>()?.WakeUp();
-                if (building.TryGetComp<CompRefuelable>() is { } refuel)
-                {
-                    float ratio = spec.FuelRatio ?? (building.TryGetComp<CompPowerPlant>() != null ? 1f : -1f);
-                    if (ratio >= 0f && fuelField != null)
-                        fuelField.SetValue(refuel, Math.Clamp(ratio, 0f, 1f) * refuel.Props.fuelCapacity);
-                }
-                if (building.TryGetComp<CompPowerBattery>() is { } battery)
-                    battery.SetStoredEnergyPct(1f);
+                InitializeBuilding(building, spec.FuelRatio);
                 if (spec.PowerOn == false)
                 {
                     explicitOff ??= new HashSet<Building>();
@@ -303,6 +288,26 @@ namespace SmarterCombatAI.Demos
             }
         }
 
+        // Restore initial values without refueling events, difficulty multipliers or player commands.
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "fuel")]
+        private static extern ref float Fuel(CompRefuelable comp);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "holdOpenInt")]
+        private static extern ref bool HoldOpen(Building_Door door);
+
+        private static void InitializeBuilding(Thing thing, float? fuelRatio)
+        {
+            thing.TryGetComp<CompCanBeDormant>()?.WakeUp();
+            if (thing.TryGetComp<CompRefuelable>() is { } tank)
+            {
+                if (fuelRatio == null && thing.TryGetComp<CompPowerPlant>() != null)
+                    fuelRatio = 1f;
+                if (fuelRatio is >= 0f)
+                    Fuel(tank) = Math.Min(fuelRatio.Value, 1f) * tank.Props.fuelCapacity;
+            }
+            thing.TryGetComp<CompPowerBattery>()?.SetStoredEnergyPct(1f);
+        }
+
         private static bool StunnedByEmp(ThingWithComps parent)
         {
             CompStunnable stunnable = parent.GetComp<CompStunnable>();
@@ -313,7 +318,6 @@ namespace SmarterCombatAI.Demos
             Faction attacker, Faction defender, bool conduitsOnly, List<(Building Building, BlueprintThing Spec)> spawnedBuildings,
             List<(Thing Item, IntVec3 Cell)> stock)
         {
-            var holdOpenField = AccessTools.Field(typeof(Building_Door), "holdOpenInt");
             foreach (BlueprintThing spec in blueprint.Things)
             {
                 bool isConduit = spec.DefName == "PowerConduit" || spec.DefName == "HiddenConduit";
@@ -353,8 +357,8 @@ namespace SmarterCombatAI.Demos
 
                 if (thing is Building building && building.Spawned)
                 {
-                    if (building is Building_Door door && spec.Open && holdOpenField != null)
-                        holdOpenField.SetValue(door, true);
+                    if (building is Building_Door door && spec.Open)
+                        HoldOpen(door) = true;
                     spawnedBuildings.Add((building, spec));
                 }
             }

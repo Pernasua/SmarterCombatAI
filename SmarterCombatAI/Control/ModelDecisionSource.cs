@@ -7,9 +7,7 @@ using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Brain.Replay;
 using SmarterCombatAI.Observation;
 using SmarterCombatAI.Interface;
-using SmarterCombatAI.Settings;
 using Verse;
-using Verse.AI;
 
 namespace SmarterCombatAI.Control
 {

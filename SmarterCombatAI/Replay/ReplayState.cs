@@ -1,7 +1,6 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
+using System.Runtime.CompilerServices;
 using RimWorld;
 using SmarterCombatAI.CombatExtended;
 using SmarterCombatAI.Control;
@@ -16,10 +15,11 @@ namespace SmarterCombatAI.Replay
     {
         private record Cell(string Terrain, string Roof, bool Walkable, bool Water, float SnowDepth, string Foundation);
 
-        private static readonly AccessTools.FieldRef<Thing, int> PawnTickDelta =
-            AccessTools.FieldRefAccess<Thing, int>("tickDelta");
-        private static readonly AccessTools.FieldRef<Hediff, bool> CausesNoPain =
-            AccessTools.FieldRefAccess<Hediff, bool>("causesNoPain");
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "tickDelta")]
+        private static extern ref readonly int PawnTickDelta(Thing thing);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "causesNoPain")]
+        private static extern ref readonly bool CausesNoPain(Hediff hediff);
 
         internal readonly record struct MapConditions(float SkyGlow, float WeatherMoveSpeedMultiplier, float WeatherAccuracyMultiplier);
 

@@ -1,23 +1,20 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
+using System.Runtime.CompilerServices;
 using RimWorld;
-using SmarterCombatAI.Brain.Control;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
 using SmarterCombatAI.Observation.Families;
 using SmarterCombatAI.Replay;
 using Verse;
-using Verse.AI;
 
 namespace SmarterCombatAI.Observation
 {
     /// <summary>Shares one snapshot per pawn between decisions made before the next order is applied.</summary>
     internal sealed class PawnTickCache
     {
-        private static readonly AccessTools.FieldRef<PawnDestinationReservationManager, Dictionary<Faction, PawnDestinationReservationManager.PawnDestinationSet>> ReservedDestinationsRef =
-            AccessTools.FieldRefAccess<PawnDestinationReservationManager, Dictionary<Faction, PawnDestinationReservationManager.PawnDestinationSet>>("reservedDestinations");
-        private static readonly Dictionary<ThingDef, bool> CauseGameConditionDefCache = new Dictionary<ThingDef, bool>(64);
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "reservedDestinations")]
+        private static extern ref readonly Dictionary<Faction, PawnDestinationReservationManager.PawnDestinationSet> ReservedDestinations(PawnDestinationReservationManager manager);
 
         private readonly Dictionary<int, int> indexById = new Dictionary<int, int>(64);
         private readonly Dictionary<Thing, WeaponValues> weapons = new(ReferenceEqualityComparer.Instance);
@@ -43,18 +40,6 @@ namespace SmarterCombatAI.Observation
         private readonly Dictionary<IntVec3, int> activeReservationsByCell = new Dictionary<IntVec3, int>(256);
         private Map spawnedMap;
         private int spawnedTick = -1;
-
-        // Per-tick tiny flat cache of (FactionA, FactionB) -> (Allied, Hostile) for DecisionContext.CollectPawns.
-        private struct FactionPairEntry
-        {
-            public int A;
-            public int B;
-            public bool Allied;
-            public bool Hostile;
-        }
-
-        private readonly FactionPairEntry[] factionPairs = new FactionPairEntry[32];
-        private int factionPairCount;
 
         public void BeginTickBatch(int currentTick)
         {
@@ -117,7 +102,6 @@ namespace SmarterCombatAI.Observation
             activeReservationsByCell.Clear();
             spawnedMap = null;
             spawnedTick = -1;
-            factionPairCount = 0;
         }
 
         internal List<SpawnedPawnEntry> GetSpawnedPawns(Map currentMap, int currentTick, int engagementMemoryTicks)
@@ -136,195 +120,34 @@ namespace SmarterCombatAI.Observation
                 return spawnedPawns;
             }
 
-            // Single O(R) pass over active faction reservations instead of O(N*R) MostRecentReservationFor per pawn.
-            PawnDestinationReservationManager resMgr = currentMap.pawnDestinationReservationManager;
-            Dictionary<Faction, PawnDestinationReservationManager.PawnDestinationSet> byFaction = ReservedDestinationsRef(resMgr);
-            if (byFaction != null)
-            {
-                foreach (KeyValuePair<Faction, PawnDestinationReservationManager.PawnDestinationSet> kv in byFaction)
-                {
-                    List<PawnDestinationReservationManager.PawnDestinationReservation> list = kv.Value?.list;
-                    if (list == null)
-                    {
-                        continue;
-                    }
-
-                    for (int r = 0; r < list.Count; r++)
-                    {
-                        PawnDestinationReservationManager.PawnDestinationReservation res = list[r];
-                        if (res.obsolete || res.claimant == null || res.job != res.claimant.CurJob)
-                        {
-                            continue;
-                        }
-
-                        int cid = res.claimant.thingIDNumber;
-                        if (activeReservationsByCell.TryGetValue(res.target, out int existingId))
-                        {
-                            if (existingId != cid)
-                            {
-                                activeReservationsByCell[res.target] = -1;
-                            }
-                        }
-                        else
-                        {
-                            activeReservationsByCell[res.target] = cid;
-                        }
-                    }
-                }
-            }
-
+            CacheReservations(currentMap.pawnDestinationReservationManager);
             IReadOnlyList<Pawn> pawns = currentMap.mapPawns.AllPawnsSpawned;
             for (int i = 0; i < pawns.Count; i++)
             {
-                Pawn other = pawns[i];
-                if (other.Dead || !other.Spawned)
-                {
-                    continue;
-                }
-
-                Faction fac = other.Faction;
-                bool isHumanlike = other.RaceProps.Humanlike;
-                bool trackedRace = Coverage.TrackedRace(other.def);
-                bool inMental = other.InMentalState;
-                bool isPrisoner = isHumanlike && other.IsPrisoner;
-                bool peaceful = fac != null && fac.IsPlayer && !isHumanlike
-                    && CombatSense.IsPeacefulColonyNonCombatant(other, currentTick, engagementMemoryTicks);
-                spawnedPawns.Add(new SpawnedPawnEntry
-                {
-                    Pawn = other,
-                    Faction = fac,
-                    Position = other.Position,
-                    ThingId = other.thingIDNumber,
-                    Downed = other.Downed,
-                    InMentalState = inMental,
-                    TrackedRace = trackedRace,
-                    IsPrisoner = isPrisoner,
-                    Fogged = other.Fogged(),
-                    Invisible = other.health.hediffSet.hediffs.Count > 0 && other.IsPsychologicallyInvisible(),
-                    PeacefulNonCombatant = peaceful,
-                    SimpleHostility = IsSimpleHostilityPawn(other, fac, isHumanlike, inMental, isPrisoner),
-                });
+                Pawn pawn = pawns[i];
+                if (pawn.Spawned && !pawn.Dead)
+                    spawnedPawns.Add(new SpawnedPawnEntry(pawn, currentTick, engagementMemoryTicks));
             }
 
             return spawnedPawns;
         }
 
-        private static bool DefHasCauseGameCondition(ThingDef def)
+        // Read all active destinations once. GetPawnDestinationSetFor creates missing sets on the live map.
+        private void CacheReservations(PawnDestinationReservationManager manager)
         {
-            if (CauseGameConditionDefCache.TryGetValue(def, out bool has))
+            foreach (var destinations in ReservedDestinations(manager).Values)
             {
-                return has;
-            }
-
-            has = def.HasComp(typeof(CompCauseGameCondition));
-            CauseGameConditionDefCache[def] = has;
-            return has;
-        }
-
-        /// <summary>
-        /// True when none of the pawn-specific overrides in RimWorld's <see cref="GenHostility.HostileTo(Thing, Thing)"/>
-        /// apply to <paramref name="p"/>, so hostility between two simple pawns reduces identically to
-        /// <c>a.Faction != null &amp;&amp; b.Faction != null &amp;&amp; a.Faction.HostileTo(b.Faction)</c>.
-        /// </summary>
-        internal static bool IsSimpleHostilityPawn(Pawn p) =>
-            IsSimpleHostilityPawn(p, p.Faction, p.RaceProps.Humanlike, p.InMentalState, p.RaceProps.Humanlike && p.IsPrisoner);
-
-        private static bool IsSimpleHostilityPawn(Pawn p, Faction fac, bool isHumanlike, bool inMental, bool isPrisoner)
-        {
-            if (p.Destroyed || inMental || p.kindDef.hostileToAll)
-            {
-                return false;
-            }
-
-            if (p.RaceProps.predator || p.CurJobDef == JobDefOf.PredatorHunt)
-            {
-                return false;
-            }
-
-            if (p.needs != null && p.activity != null && p.activity.IsDormant)
-            {
-                CompCanBeDormant dormant = p.canBeDormant;
-                if (dormant == null || dormant.Awake)
+                foreach (var reservation in destinations.list)
                 {
-                    return false;
+                    Pawn claimant = reservation.claimant;
+                    if (reservation.obsolete || claimant == null || reservation.job != claimant.CurJob)
+                        continue;
+
+                    int id = claimant.thingIDNumber;
+                    if (activeReservationsByCell.TryGetValue(reservation.target, out int previous) && previous != id)
+                        id = -1; // More than one pawn claims this cell.
+                    activeReservationsByCell[reservation.target] = id;
                 }
-            }
-
-            if (fac == null)
-            {
-                if (isHumanlike || DefHasCauseGameCondition(p.def) || p.IsShambler)
-                {
-                    return false;
-                }
-
-                // Factionless non-humanlike, non-predator, non-mental, non-shambler wildlife:
-                // GenHostility.HostileTo always reaches `a.Faction == null || b.Faction == null` -> false.
-                return p.HostFaction == null && (p.mindState == null || !p.mindState.WillJoinColonyIfRescued);
-            }
-
-            if (p.HostFaction != null || isPrisoner || (isHumanlike && p.IsSlave) || p.IsShambler)
-            {
-                return false;
-            }
-
-            if (p.RaceProps.Roamer)
-            {
-                return false;
-            }
-
-            if (p.mindState != null && p.mindState.WillJoinColonyIfRescued)
-            {
-                return false;
-            }
-
-            if (p.RaceProps.IsMechanoid && fac.IsPlayer
-                && MechanitorUtility.IsPlayerOverseerSubject(p) && !p.IsColonyMechPlayerControlled)
-            {
-                return false;
-            }
-
-            List<Trait> traits = p.story?.traits?.allTraits;
-            if (traits != null)
-            {
-                for (int i = 0; i < traits.Count; i++)
-                {
-                    Trait t = traits[i];
-                    if (!t.Suppressed && (t.def.disableHostilityFromFaction != null || t.def.disableHostilityFromAnimalType.HasValue))
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        }
-
-        internal void GetFactionRelation(Faction mine, Faction theirs, out bool allied, out bool hostile)
-        {
-            int a = mine.loadID;
-            int b = theirs.loadID;
-            for (int i = 0; i < factionPairCount; i++)
-            {
-                if (factionPairs[i].A == a && factionPairs[i].B == b)
-                {
-                    allied = factionPairs[i].Allied;
-                    hostile = factionPairs[i].Hostile;
-                    return;
-                }
-            }
-
-            FactionRelationKind kind = mine.RelationKindWith(theirs);
-            allied = kind == FactionRelationKind.Ally;
-            hostile = kind == FactionRelationKind.Hostile;
-            if (factionPairCount < factionPairs.Length)
-            {
-                factionPairs[factionPairCount++] = new FactionPairEntry
-                {
-                    A = a,
-                    B = b,
-                    Allied = allied,
-                    Hostile = hostile,
-                };
             }
         }
 
@@ -387,7 +210,7 @@ namespace SmarterCombatAI.Observation
             ThingOwner<Thing> inv = pawn.inventory?.innerContainer;
             s.CarriedCombatDrugs = inv != null && inv.Count > 0 ? PawnReader.CarriedCombatDrugs(pawn) : 0;
             s.Fleeing = PawnReader.Fleeing(pawn);
-            s.Berserk = pawn.MentalStateDef != null && PawnReader.Berserk(pawn);
+            s.Berserk = PawnReader.Berserk(pawn);
             if (hediffCount > 0)
             {
                 s.Invisible = pawn.IsPsychologicallyInvisible();
@@ -451,20 +274,19 @@ namespace SmarterCombatAI.Observation
             return Stats.WeaponForPrep(pawn, combatExtended);
         }
 
-        internal struct SpawnedPawnEntry
+        // Only the observer-independent facts can be shared. RimWorld decides hostility for each pair.
+        internal readonly struct SpawnedPawnEntry
         {
-            public Pawn Pawn;
-            public Faction Faction;
-            public IntVec3 Position;
-            public int ThingId;
-            public bool Downed;
-            public bool InMentalState;
-            public bool TrackedRace;
-            public bool IsPrisoner;
-            public bool Fogged;
-            public bool Invisible;
-            public bool PeacefulNonCombatant;
-            public bool SimpleHostility;
+            public readonly Pawn Pawn;
+            public readonly bool CanBeTeammate;
+            public readonly bool CanBeEnemy;
+
+            public SpawnedPawnEntry(Pawn pawn, int tick, int memory)
+            {
+                Pawn = pawn;
+                CanBeTeammate = DecisionContext.CanBeTeammate(pawn);
+                CanBeEnemy = DecisionContext.CanBeEnemy(pawn, tick, memory);
+            }
         }
     }
 

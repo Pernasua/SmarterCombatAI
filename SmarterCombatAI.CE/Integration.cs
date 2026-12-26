@@ -1,6 +1,7 @@
 using CombatExtended;
 using HarmonyLib;
 using SmarterCombatAI.Control;
+using SmarterCombatAI.Observation;
 using SmarterCombatAI.Replay;
 using UnityEngine;
 using Verse;
@@ -26,8 +27,19 @@ namespace SmarterCombatAI.CombatExtended
     [HarmonyPatch(typeof(ProjectileCE), nameof(ProjectileCE.Launch), typeof(Thing), typeof(Vector2), typeof(Thing))]
     internal static class ProjectilePatch
     {
-        private static void Postfix(ProjectileCE __instance, Thing launcher) =>
+        private static void Postfix(ProjectileCE __instance, Thing launcher)
+        {
+            IncomingFire.Current?.Record(launcher, __instance.OriginIV3, __instance.intendedTarget);
             ReplayHooks.RecordCeProjectile(__instance, launcher, __instance.intendedTarget);
+        }
+    }
+
+    // Instant shots bypass Launch. RayCast receives the muzzle position but never sets OriginIV3.
+    [HarmonyPatch(typeof(ProjectileCE), nameof(ProjectileCE.RayCast))]
+    internal static class InstantShotPatch
+    {
+        private static void Postfix(ProjectileCE __instance, Thing launcher, Vector2 origin) =>
+            IncomingFire.Current?.Record(launcher, new IntVec3(origin), __instance.intendedTarget);
     }
 
     [HarmonyPatch(typeof(Building_TurretGunCE), nameof(Building_TurretGunCE.Tick))]

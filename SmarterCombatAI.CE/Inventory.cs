@@ -1,5 +1,7 @@
 using CombatExtended;
 using RimWorld;
+using SmarterCombatAI.Brain.Observation;
+using SmarterCombatAI.Observation;
 using Verse;
 using Verse.AI;
 
@@ -7,6 +9,31 @@ namespace SmarterCombatAI.CombatExtended
 {
     internal sealed partial class CombatExtendedAdapter
     {
+        public bool TryDescribeCePack(VerbProperties props, out ushort effects, out float effectRadius)
+        {
+            effects = 0;
+            effectRadius = 0f;
+            var verbClass = props?.verbClass;
+            if (verbClass != typeof(Verb_LaunchProjectileStaticCE) && verbClass != typeof(Verb_ShootCEOneUseStatic))
+            {
+                return false;
+            }
+
+            ThingDef projectile = props.defaultProjectile;
+            if (projectile?.projectile == null) return false;
+
+            if (typeof(ProjectileCE_SpawnsThing).IsAssignableFrom(projectile.thingClass))
+            {
+                return UsableQueries.TryDescribeSpawnedPack(projectile.projectile, out effects, out effectRadius);
+            }
+
+            if (projectile.projectile.damageDef == null) return false;
+
+            effects = EffectFamilies.Bit(EffectFamily.Damage);
+            effectRadius = projectile.projectile.explosionRadius;
+            return true;
+        }
+
         public void PrepareDemoLoadout(Pawn pawn)
         {
             // Demo kits bypass PawnWeaponGenerator, where CE normally supplies the pawn's inventory.

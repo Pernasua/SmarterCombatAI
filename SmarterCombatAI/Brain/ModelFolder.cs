@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -149,22 +148,7 @@ namespace SmarterCombatAI.Brain
         }
 
         /// <summary>Lower-case hex SHA-256 of the bytes.</summary>
-        public static string Sha256Hex(byte[] bytes)
-        {
-            byte[] hash;
-            using (SHA256 sha = SHA256.Create())
-            {
-                hash = sha.ComputeHash(bytes);
-            }
-
-            var builder = new StringBuilder(hash.Length * 2);
-            foreach (byte b in hash)
-            {
-                builder.Append(b.ToString("x2", CultureInfo.InvariantCulture));
-            }
-
-            return builder.ToString();
-        }
+        public static string Sha256Hex(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
         private static byte[] ReadVerified(string path, ModelFileEntry entry)
         {

@@ -85,17 +85,7 @@ namespace SmarterCombatAI.Observation
         public void Begin(Pawn pawn, int tick)
         {
             Buffers.Clear();
-            Self.Clear();
-            Context.Clear();
-            Verbs.Clear();
-            Teammates.Clear();
-            Enemies.Clear();
-            Structures.Clear();
-            Hazards.Clear();
-            CellTargets.Clear();
-            Candidates.Clear();
-            Abilities.Clear();
-            AbilityCells.Clear();
+            ReleaseReferences();
             RandomCandidates.Clear();
             Pawn = pawn;
             Tick = tick;

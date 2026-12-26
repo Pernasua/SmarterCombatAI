@@ -33,7 +33,7 @@ namespace SmarterCombatAI.Interface
             onlyOneOfTypeAllowed = true;
         }
 
-        internal static bool Pinned => Find.WindowStack.IsOpen(typeof(TacticsPinWindow));
+        internal static bool Pinned => Find.WindowStack.IsOpen<TacticsPinWindow>();
 
         public override Vector2 InitialSize => new Vector2(TacticsPanel.Width, WantedHeight);
 
