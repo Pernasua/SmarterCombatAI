@@ -1,0 +1,41 @@
+[Unit]
+Description=Smarter Combat AI private reports
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+User=sca-reports
+StateDirectory=sca-reports
+StateDirectoryMode=0700
+WorkingDirectory=/opt/sca-reports/current
+ExecStart=/usr/bin/dotnet ReportServer.dll
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_EnableDiagnostics=0
+Environment=DOTNET_PROCESSOR_COUNT=2
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+LockPersonality=yes
+LimitCORE=0
+TasksMax=128
+MemoryHigh=512M
+MemoryMax=768M
+CPUQuota=150%
+
+[Install]
+WantedBy=multi-user.target

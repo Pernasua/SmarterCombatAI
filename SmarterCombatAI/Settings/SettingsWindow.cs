@@ -210,6 +210,7 @@ namespace SmarterCombatAI.Settings
                 ModelHost.Reload();
                 BrainDirector.ApplySettingsNow();
             }
+            SubmitLogs.Draw(new Rect(170f + Gap, y, 170f, RowHeight));
             y += RowHeight + SectionGap;
 
             y = Caption(y, width, "SCAOverlays".Translate());

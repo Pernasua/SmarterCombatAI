@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <SCASubmitLogs>Submit Logs</SCASubmitLogs>
+  <SCASubmitLogsHint>Send error details, active mods, combat settings and your Steam ID if available to Pernasua for troubleshooting. Reports stay private on a server in the United States for up to 7 days.\n\nRight-click to choose a save to send with the logs.</SCASubmitLogsHint>
+  <SCAReportWithSave>Send logs with {0} ({1})</SCAReportWithSave>
+  <SCAReportSaveHint>Sends this entire save, including names, custom text and other mods’ data. Leave it out if it contains anyone else’s private information.</SCAReportSaveHint>
+  <SCAReportSending>Sending…</SCAReportSending>
+  <SCAReportSent>Smarter Combat AI logs sent.</SCAReportSent>
+  <SCAReportNoSaves>No saves found.</SCAReportNoSaves>
+  <SCAReportSaveError>Couldn’t read this save. Choose a RimWorld save up to 100 MiB.</SCAReportSaveError>
+  <SCAReportLimit>Too many reports. Try again in 10 minutes.</SCAReportLimit>
+  <SCAReportFailed>Couldn’t confirm delivery of the logs. Try again later.</SCAReportFailed>
+</LanguageData>

@@ -4,6 +4,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(RimWorldManagedPath)' != ''">
     <Reference Include="Assembly-CSharp" HintPath="$(RimWorldManagedPath)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="com.rlabrecque.steamworks.net" HintPath="$(RimWorldManagedPath)/com.rlabrecque.steamworks.net.dll" Private="false" />
     <Reference Include="UnityStubs" HintPath="$(RimWorldManagedPath)/UnityStubs.dll" Private="false" />
     <Reference Include="Waylith.UnityCompat" HintPath="$(RimWorldManagedPath)/Waylith.UnityCompat.dll" Private="false" />
   </ItemGroup>

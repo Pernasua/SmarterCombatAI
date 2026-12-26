@@ -22,6 +22,12 @@ Select a pawn and open **Tactics** to see its current order, other choices and i
 
 Draft a colonist or mech to take over. Undraft to resume automatic control.
 
+### Report a problem
+
+In **Mod settings → Smarter Combat AI → Model and diagnostics**, click **Submit Logs** to send diagnostics and your Steam ID if available. Right-click the same button to choose a save to send with the logs. Saves can include personal details and other mods’ data.
+
+Pernasua keeps [reports](Support/README.md) private on a US server for up to seven days to investigate bugs.
+
 ### Explore the maps
 
 Open **Demo Scenes** and choose **All maps** to browse 43 bundled [simulator maps](https://github.com/Pernasua/rimworld-combat-ml/tree/main/data/maps) alongside your local layouts. **All scenes** also includes skirmishes, manhunter packs and other special encounters. Search by title, category or filename. Click **Enlarge** to see the defenders and possible entry points before choosing a side.
