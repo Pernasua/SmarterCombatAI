@@ -518,7 +518,7 @@ namespace SmarterCombatAI.Control
             DutyControl control = ControlTable.ForPawn(pawn);
             if (!control.Controlled)
             {
-                reason = "its Lord toil or duty stays with the game";
+                reason = "its current state or duty stays with RimWorld";
                 state.CombatReason = CombatReason.None;
                 return false;
             }

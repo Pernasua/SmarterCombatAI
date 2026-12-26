@@ -350,6 +350,11 @@ namespace SmarterCombatAI.Interface
                 Tone = StandingTone.Warning;
                 return;
             }
+            if (pawn.MentalStateDef is MentalStateDef mentalState)
+            {
+                Standing = mentalState.LabelCap;
+                return;
+            }
             if (pawn.TryGetComp<CompCanBeDormant>()?.Awake == false)
             {
                 Standing = "SCADormant".Translate();

@@ -41,35 +41,36 @@ namespace SmarterCombatAI.Control
         // Safe for lock-free reads from PathGridDoorsBlockedJob worker threads.
         private static volatile Dictionary<int, HashSet<int>> activeDoorBlocks = EmptyActive;
 
-        // Thread-local depth counter used on the main thread during player right-click float menus so
-        // manual player orders can still target outdoor things without seeing "no path".
+        // RimWorld reopens the menu while validating a click. Keep the outer selection intact
+        // and let background pathfinding keep using the normal shelter rules.
         [ThreadStatic]
-        private static int uiBypassDepth;
+        private static List<Pawn> menuPawns;
 
-        internal static void PushUiBypass(List<Pawn> selectedPawns)
+        internal static List<Pawn> BeginMenu(List<Pawn> selectedPawns)
         {
-            uiBypassDepth++;
-            ClearMenuPaths(selectedPawns);
-        }
-
-        internal static void PopUiBypass(List<Pawn> selectedPawns)
-        {
-            if (uiBypassDepth == 0)
-                return;
-
-            uiBypassDepth--;
-            ClearMenuPaths(selectedPawns);
-        }
-
-        // A right-click order can cross a door that is off limits to autonomous work.
-        private static void ClearMenuPaths(List<Pawn> selectedPawns)
-        {
-            if (activeDoorBlocks.Count == 0)
-                return;
-
-            foreach (Pawn pawn in selectedPawns)
+            List<Pawn> previous = menuPawns;
+            menuPawns = activeDoorBlocks.Count == 0 ? null : selectedPawns?.FindAll(IsActive);
+            if (menuPawns != null)
             {
-                if (IsActive(pawn))
+                foreach (Pawn pawn in menuPawns)
+                    pawn.Map?.reachability.ClearCacheFor(pawn);
+            }
+
+            return previous;
+        }
+
+        internal static void EndMenu(List<Pawn> previous)
+        {
+            List<Pawn> selected = menuPawns;
+            menuPawns = previous;
+            if (selected == null)
+                return;
+
+            foreach (Pawn pawn in selected)
+            {
+                if (Actuator.PlayerOrderActive(pawn))
+                    Exit(BrainControl.StateOf(pawn), interruptJob: false);
+                else
                     pawn.Map?.reachability.ClearCacheFor(pawn);
             }
         }
@@ -93,7 +94,7 @@ namespace SmarterCombatAI.Control
         internal static bool IsDoorForbidden(Pawn pawn, Building_Door door)
         {
             Dictionary<int, HashSet<int>> table = activeDoorBlocks;
-            if (table.Count == 0 || uiBypassDepth > 0 || pawn == null || door == null)
+            if (table.Count == 0 || pawn == null || door == null || menuPawns?.Contains(pawn) == true)
                 return false;
 
             return table.TryGetValue(pawn.thingIDNumber, out HashSet<int> doors)

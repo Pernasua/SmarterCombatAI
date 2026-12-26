@@ -63,6 +63,15 @@ namespace SmarterCombatAI.Control
         }
     }
 
+    // RimWorld can queue a haul ahead of Goto for undrafted colonists. A combat move
+    // should only wait for a finalizer supplied by the previous job.
+    [HarmonyPatch(typeof(Pawn_JobTracker), nameof(Pawn_JobTracker.TryOpportunisticJob))]
+    internal static class Patch_CombatMovement
+    {
+        private static bool Prefix(Job finalizerJob, Job job) =>
+            finalizerJob != null || job.def != JobDefOf.Goto || job.jobGiver is not JobGiver_BrainIntent;
+    }
+
     // Idle is a deliberate decision to hold fire. Leave ordinary waits alone.
     [HarmonyPatch(typeof(JobDriver_Wait), "CheckForAutoAttack")]
     internal static class Patch_JobDriverWait_CheckForAutoAttack
@@ -104,15 +113,24 @@ namespace SmarterCombatAI.Control
         }
     }
 
-    /// <summary>
-    /// Lets player right-click float menus inspect outdoor work options normally while a colonist
-    /// is yielding to sheltered peacetime work (issuing a player order immediately supersedes yield).
-    /// </summary>
+    // The menu checks reachability twice. Rescue, for example, looks up the bed again
+    // when the player clicks the option.
     [HarmonyPatch(typeof(FloatMenuMakerMap), nameof(FloatMenuMakerMap.GetOptions))]
     internal static class Patch_FloatMenuMakerMap_GetOptions
     {
-        private static void Prefix(List<Pawn> selectedPawns) => ShelteredWork.PushUiBypass(selectedPawns);
-        private static void Finalizer(List<Pawn> selectedPawns) => ShelteredWork.PopUiBypass(selectedPawns);
+        private static void Prefix(List<Pawn> selectedPawns, out List<Pawn> __state) =>
+            __state = ShelteredWork.BeginMenu(selectedPawns);
+
+        private static void Finalizer(List<Pawn> __state) => ShelteredWork.EndMenu(__state);
+    }
+
+    [HarmonyPatch(typeof(FloatMenuOption), nameof(FloatMenuOption.Chosen))]
+    internal static class Patch_FloatMenuOption_Chosen
+    {
+        private static void Prefix(bool colonistOrdering, out List<Pawn> __state) =>
+            __state = ShelteredWork.BeginMenu(colonistOrdering ? Find.Selector.SelectedPawns : null);
+
+        private static void Finalizer(List<Pawn> __state) => ShelteredWork.EndMenu(__state);
     }
 
     /// <summary>

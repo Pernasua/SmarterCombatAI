@@ -115,10 +115,10 @@ namespace SmarterCombatAI.Control
             return RaidControlRules.AllowMechWorkMode(mode?.defName) ? null : mode;
         }
 
-        /// <summary>The table's row for the pawn's Lord toil and duty now. Reads only.</summary>
+        /// <summary>Whether the pawn's current state, Lord toil and duty allow combat control.</summary>
         public static DutyControl ForPawn(Pawn pawn)
         {
-            if (BlockingMechMode(pawn) != null)
+            if (pawn.InMentalState || BlockingMechMode(pawn) != null)
                 return default;
 
             var control = new DutyControl();
