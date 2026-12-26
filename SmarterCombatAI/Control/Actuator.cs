@@ -261,7 +261,8 @@ namespace SmarterCombatAI.Control
             }
 
             ThingWithComps source = verb.EquipmentSource;
-            if (source == null)
+            // MVCF reports the pawn itself as the source of its innate attacks.
+            if (source == null || source == pawn)
             {
                 return true;
             }

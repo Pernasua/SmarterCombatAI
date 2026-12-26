@@ -214,10 +214,7 @@ namespace SmarterCombatAI.Control
         }
 
         /// <summary>
-        /// Whether a pawn is an active hostile combatant to <paramref name="faction"/>: spawned,
-        /// standing, an active threat under RimWorld's hostility rules (skipping fogged, dormant,
-        /// fleeing, and penned livestock roamers), and not an unengaged peaceful colony pet or
-        /// non-combat worker mechanoid.
+        /// Applies RimWorld's threat rules, then filters out peaceful noncombatants.
         /// </summary>
         public static bool IsActiveHostileCombatant(Pawn other, Faction faction, int tick, int engagementMemoryTicks)
         {
@@ -235,12 +232,11 @@ namespace SmarterCombatAI.Control
         }
 
         /// <summary>
-        /// True for player-faction domestic animals and uncovered non-combat worker mechanoids
-        /// (such as Lifters or Agrihands) while they are not actively fighting or released.
+        /// True for peaceful colony animals, worker mechs and animals for sale in a visiting caravan.
         /// </summary>
         public static bool IsPeacefulColonyNonCombatant(Pawn pawn, int tick, int engagementMemoryTicks)
         {
-            if (pawn == null || pawn.Faction == null || !pawn.Faction.IsPlayer)
+            if (pawn?.Faction == null || (!pawn.Faction.IsPlayer && !IsAnimalForSale(pawn)))
             {
                 return false;
             }
@@ -264,6 +260,10 @@ namespace SmarterCombatAI.Control
 
             return !Engaged(pawn, tick, engagementMemoryTicks);
         }
+
+        private static bool IsAnimalForSale(Pawn pawn) =>
+            pawn.RaceProps.Animal && pawn.GetLord()?.LordJob is LordJob_TradeWithColony
+            && pawn.GetTraderCaravanRole() == TraderCaravanRole.Chattel;
 
         /// <summary>
         /// Whether a pawn fights now: drafted, holding an enemy target, running an attack job, or it
