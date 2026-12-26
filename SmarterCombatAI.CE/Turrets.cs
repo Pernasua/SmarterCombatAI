@@ -7,6 +7,8 @@ namespace SmarterCombatAI.CombatExtended
 {
     internal sealed partial class CombatExtendedAdapter
     {
+        public JobDef ReloadTurretJob => CE_JobDefOf.ReloadTurret;
+
         public Thing TurretGun(Building_Turret turret) => (turret as Building_TurretGunCE)?.Gun;
 
         public bool? ProjectileOverhead(Building_Turret turret) =>

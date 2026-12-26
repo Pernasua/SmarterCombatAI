@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using RimWorld;
 using SmarterCombatAI.Brain.Control;
@@ -43,50 +42,26 @@ namespace SmarterCombatAI.Control
     /// </summary>
     public static class ControlTable
     {
-        private static readonly Type[] GameKeptToils =
-        {
-            typeof(LordToil_PanicFlee),
-            typeof(LordToil_ExitMap),
-            typeof(LordToil_ExitMapAndDefendSelf),
-            typeof(LordToil_ExitMapAndEscortCarriers),
-            typeof(LordToil_ExitMapNear),
-            typeof(LordToil_ExitMapRandom),
-            typeof(LordToil_ExitMapTraderFighting),
-            typeof(LordToil_EnterShuttleOrLeave),
-            typeof(LordToil_PrepareCaravan_Leave),
-            typeof(LordToil_KidnapCover),
-            typeof(LordToil_StealCover),
-            typeof(LordToil_TakeWoundedGuest),
-        };
+        private static bool FightsAnywhere(DutyDef duty) =>
+            duty == DutyDefOf.AssaultColony
+            || duty == DutyDefOf.HuntEnemiesIndividual
+            || duty == DutyDefOf.HuntDownColonists;
 
-        private static readonly string[] DrivenAnywhereDuties = { "AssaultColony", "HuntEnemiesIndividual", "HuntDownColonists" };
-        private static readonly string[] DrivenInAreaDuties = { "Defend", "DefendBase", "Escort", "DefendInvoker" };
+        private static bool DefendsArea(DutyDef duty) =>
+            duty == DutyDefOf.Defend
+            || duty == DutyDefOf.DefendBase
+            || duty == DutyDefOf.Escort
+            || duty == DutyDefOf.DefendInvoker;
 
-        private static readonly Dictionary<Type, bool> gameKeptToilCache = new Dictionary<Type, bool>();
-        private static HashSet<DutyDef> drivenAnywhere;
-        private static HashSet<DutyDef> drivenInArea;
-        private static DutyDef manClosestTurret;
-        private static DutyDef buildDuty;
-
-        /// <summary>The duties whose combat-drug step the insert keeps (the simulator's kControlledDuties).</summary>
+        /// <summary>Duties that keep their combat-drug step when the brain takes over.</summary>
         public static IEnumerable<DutyDef> DrivenDuties
         {
             get
             {
-                ResolveDuties();
-                foreach (DutyDef duty in drivenAnywhere)
+                foreach (DutyDef duty in DefDatabase<DutyDef>.AllDefsListForReading)
                 {
-                    yield return duty;
-                }
-
-                foreach (DutyDef duty in drivenInArea)
-                {
-                    yield return duty;
-                }
-
-                if (manClosestTurret != null)
-                {
-                    yield return manClosestTurret;
+                    if (FightsAnywhere(duty) || DefendsArea(duty) || duty == DutyDefOf.ManClosestTurret)
+                        yield return duty;
                 }
             }
         }
@@ -166,101 +141,48 @@ namespace SmarterCombatAI.Control
                 return control;
             }
 
-            ResolveDuties();
             bool isSiegeToil = lord.CurLordToil is LordToil_Siege;
             control.DisallowManTurret = !RaidControlRules.AllowManTurretInToil(isSiegeToil);
 
             bool supportsManning = (ModelHost.Model?.Schema?.Version ?? 0) >= 10;
-            if (drivenAnywhere.Contains(duty.def) || (supportsManning && manClosestTurret != null && duty.def == manClosestTurret))
+            if (FightsAnywhere(duty.def) || (supportsManning && duty.def == DutyDefOf.ManClosestTurret))
             {
                 control.Controlled = true;
+                return control;
             }
-            else if (drivenInArea.Contains(duty.def))
-            {
-                control.Controlled = true;
-                if (duty.focus.IsValid && duty.radius >= 0f)
-                {
-                    control.HasArea = true;
-                    control.AreaCenter = duty.focus.Cell;
-                    control.AreaRadius = duty.radius;
-                }
 
-                if (!isPlayer)
-                {
-                    control.EngagementMode = LocalEngagementMode.SquadLocal;
-                    control.LocalEngageRadius = RaidControlRules.SquadEngageRadius(control.HasArea ? control.AreaRadius : 0f);
-                }
+            bool siegeBuilder = isSiegeToil && !isPlayer && duty.def == DutyDefOf.Build;
+            if (!siegeBuilder && !DefendsArea(duty.def))
+                return control;
+
+            control.Controlled = true;
+            if (duty.focus.IsValid && duty.radius >= 0f)
+            {
+                control.HasArea = true;
+                control.AreaCenter = duty.focus.Cell;
+                control.AreaRadius = duty.radius;
             }
-            else if (isSiegeToil && !isPlayer && buildDuty != null && duty.def == buildDuty)
-            {
-                control.Controlled = true;
-                if (duty.focus.IsValid && duty.radius >= 0f)
-                {
-                    control.HasArea = true;
-                    control.AreaCenter = duty.focus.Cell;
-                    control.AreaRadius = duty.radius;
-                }
 
+            if (siegeBuilder)
+            {
                 control.EngagementMode = LocalEngagementMode.CloseDefenseOnly;
                 control.LocalEngageRadius = RaidControlRules.SiegeBuilderCloseRadiusCells;
+            }
+            else if (!isPlayer)
+            {
+                control.EngagementMode = LocalEngagementMode.SquadLocal;
+                control.LocalEngageRadius = RaidControlRules.SquadEngageRadius(control.HasArea ? control.AreaRadius : 0f);
             }
 
             return control;
         }
 
-        /// <summary>Whether the game keeps the toil (fleeing, leaving, kidnapping, stealing, carrying off the wounded).</summary>
-        public static bool GameKeepsToil(LordToil toil)
-        {
-            if (toil == null)
-            {
-                return true;
-            }
-
-            Type type = toil.GetType();
-            if (!gameKeptToilCache.TryGetValue(type, out bool kept))
-            {
-                kept = false;
-                foreach (Type keptType in GameKeptToils)
-                {
-                    if (keptType.IsAssignableFrom(type))
-                    {
-                        kept = true;
-                        break;
-                    }
-                }
-
-                gameKeptToilCache[type] = kept;
-            }
-
-            return kept;
-        }
-
-        private static void ResolveDuties()
-        {
-            if (drivenAnywhere != null)
-            {
-                return;
-            }
-
-            drivenAnywhere = Resolve(DrivenAnywhereDuties);
-            drivenInArea = Resolve(DrivenInAreaDuties);
-            manClosestTurret = DefDatabase<DutyDef>.GetNamedSilentFail("ManClosestTurret");
-            buildDuty = DefDatabase<DutyDef>.GetNamedSilentFail("Build");
-        }
-
-        private static HashSet<DutyDef> Resolve(string[] names)
-        {
-            var set = new HashSet<DutyDef>();
-            foreach (string name in names)
-            {
-                DutyDef def = DefDatabase<DutyDef>.GetNamedSilentFail(name);
-                if (def != null)
-                {
-                    set.Add(def);
-                }
-            }
-
-            return set;
-        }
+        /// <summary>Leave exits, rescues, theft and other non-combat orders to the lord.</summary>
+        public static bool GameKeepsToil(LordToil toil) =>
+            toil is null or LordToil_PanicFlee
+                or LordToil_ExitMap or LordToil_ExitMapAndDefendSelf or LordToil_ExitMapAndEscortCarriers
+                or LordToil_ExitMapNear or LordToil_ExitMapRandom or LordToil_ExitMapTraderFighting
+                or LordToil_EnterShuttleOrLeave or LordToil_PrepareCaravan_Leave
+                or LordToil_KidnapCover or LordToil_StealCover or LordToil_TakeWoundedGuest;
     }
 }

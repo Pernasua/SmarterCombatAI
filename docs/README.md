@@ -25,11 +25,13 @@ RimWorld assigns the raid’s goal. Smarter Combat AI chooses what each eligible
 
 The [pawn component](../SmarterCombatAI/Control/CompBrainPawn.cs) stores the opt-in flag and current combat state. Only the flag is saved. [CombatMap](../SmarterCombatAI/Control/CombatMap.cs) keeps threat scans, shelter data and [building and item lists](../SmarterCombatAI/Observation/MapBuildingCache.cs) separate for each map. [DecisionScheduler](../SmarterCombatAI/Control/DecisionScheduler.cs) schedules decisions and checks that each order still belongs to the pawn. RimWorld calls [JobGiver_BrainIntent](../SmarterCombatAI/Control/ThinkNodes.cs) to turn the current decision into a job.
 
-[XML patches](../Patches) register the component and the Tactics tab, then add the [combat subtree](../Defs/ThinkTreeDefs/SCA_BrainControl.xml) to the mech tree. Humans use RimWorld’s `Humanlike_PostMentalState` insertion point. If a mod replaces the main tree for `Human` or `CreepJoiner` and omits that insertion point, the patch can place the combat subtree immediately before drafted work in a top-level priority list. Earlier jobs keep their priority. Undrafted colonists still use RimWorld’s emergency jobs to flee danger and find oxygen. If the pawn’s active tree has no combat hook, RimWorld keeps control and **Tactics** explains why.
+The [race patch](../Patches/SCA_BrainPawn.xml) declares the component and the Tactics tab. Its [patch operation](../SmarterCombatAI/Brain/Control/PawnDefinitionPatch.cs) follows named parents before RimWorld resolves XML inheritance. A race normally inherits both entries. If a child replaces only its component list, the patch restores the component and leaves the inherited tab alone. RimWorld creates the component when it initializes the pawn.
+
+[Separate XML patches](../Patches) add the [combat subtree](../Defs/ThinkTreeDefs/SCA_BrainControl.xml) to the mech tree. Humans use RimWorld’s `Humanlike_PostMentalState` insertion point. If a mod replaces the main tree for `Human` or `CreepJoiner` and omits that insertion point, the patch can place the combat subtree immediately before drafted work in a top-level priority list. Earlier jobs keep their priority. Undrafted colonists still use RimWorld’s emergency jobs to flee danger and find oxygen. If the pawn’s active tree has no combat hook, RimWorld keeps control and **Tactics** explains why.
 
 ### Modded equipment
 
-[PawnArmor](../SmarterCombatAI/Observation/PawnArmor.cs) reads armor from each worn item and weights it by the body parts it covers. [WeaponDescriptions](../SmarterCombatAI/Observation/WeaponDescriptions.cs) evaluates weapons the pawn can switch to or pick up. Both use the actual item, so material, quality and other modifiers count when they change a stat. [PawnStatsCache](../SmarterCombatAI/Observation/PawnStatsCache.cs) checks the item’s identity, material, quality and hit points before reusing a reading.
+[PawnArmor](../SmarterCombatAI/Observation/PawnArmor.cs) reads armor from each worn item and weights it by the body parts it covers. [WeaponDescriptions](../SmarterCombatAI/Observation/WeaponDescriptions.cs) evaluates weapons the pawn can switch to or pick up. Both use the actual item, so material, quality and other modifiers count when they change a stat. [PawnStatsCache](../SmarterCombatAI/Observation/PawnStatsCache.cs) checks equipped items for changes to identity, material, quality and hit points. When several pawns consider the same dropped weapon or outfit stand, [PawnTickCache](../SmarterCombatAI/Observation/PawnTickCache.cs) shares weapon readings for that decision batch. It clears them before orders run. Replay recording always reads the item directly.
 
 A new item, gene or health condition can change those numbers without appearing in the training data. [Usables](../SmarterCombatAI/Observation/Usables.cs) only offers abilities and pack actions the model understands. An unfamiliar ability stays out of the action list while the pawn keeps fighting.
 
@@ -140,6 +142,10 @@ CE supplies its own runtime. Leave the reference DLL out of the package.
 
 To check the build, enable only one copy of Smarter Combat AI, restart RimWorld and check the model in settings. Watch **Crossfire** and inspect a pawn in **Tactics**. Use [Dump observation](observation.md#comparing-a-dump-with-the-simulator) to check the inputs behind a decision.
 
-### Replay diagnostics
+### Checking a bug report
 
-If RimWorld cannot calculate a shot’s aim or cover chances during recording, the first failure produces a warning. The replay records the total in `outcome.shotReportFailures`. Older replays omit this count.
+The startup log prints `[SmarterCombatAI] Build` followed by the core DLL’s module ID. Compare it with `header.scaBuildId` in a [combat replay](../SmarterCombatAI/Replay/LiveCombatReplay.cs) to check that the recording came from the same build. The replay also identifies the model separately.
+
+If RimWorld cannot calculate a shot’s aim or cover chances during recording, the first failure produces a warning. The replay records the total in `outcome.shotReportFailures`. Older replays lack these fields.
+
+For tools that export a replay, `LiveCombatReplay.FinishAndWaitForPath` returns the completed archive path or `null` if recording was inactive. Write failures reach the caller. A `TimeoutException` after 30 seconds ends the wait while the writer continues in the background.

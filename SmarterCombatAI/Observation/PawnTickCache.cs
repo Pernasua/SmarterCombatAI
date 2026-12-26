@@ -5,6 +5,7 @@ using RimWorld;
 using SmarterCombatAI.Brain.Control;
 using SmarterCombatAI.Brain.Observation;
 using SmarterCombatAI.Control;
+using SmarterCombatAI.Replay;
 using Verse;
 using Verse.AI;
 
@@ -18,6 +19,7 @@ namespace SmarterCombatAI.Observation
         private static readonly Dictionary<ThingDef, bool> CauseGameConditionDefCache = new Dictionary<ThingDef, bool>(64);
 
         private readonly Dictionary<int, int> indexById = new Dictionary<int, int>(64);
+        private readonly Dictionary<Thing, WeaponValues> weapons = new(ReferenceEqualityComparer.Instance);
         private PawnSnapshot[] slots = new PawnSnapshot[64];
         private int count;
         private Map map;
@@ -99,6 +101,7 @@ namespace SmarterCombatAI.Observation
 
             count = 0;
             indexById.Clear();
+            weapons.Clear();
             map = null;
             tick = -1;
             mapHasFire = false;
@@ -415,6 +418,20 @@ namespace SmarterCombatAI.Observation
             }
 
             return ref s;
+        }
+
+        // Several pawns can evaluate the same dropped weapon or stand before any order runs.
+        internal WeaponValues DescribeWeapon(Thing weapon)
+        {
+            if (!batchActive || LiveCombatReplay.Enabled)
+                return WeaponDescriptions.Describe(weapon);
+
+            if (!weapons.TryGetValue(weapon, out WeaponValues values))
+            {
+                values = WeaponDescriptions.Describe(weapon);
+                weapons.Add(weapon, values);
+            }
+            return values;
         }
 
         internal WeaponSummary GetWeaponSummary(Pawn pawn, bool combatExtended)

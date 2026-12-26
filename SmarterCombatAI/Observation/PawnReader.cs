@@ -101,11 +101,8 @@ namespace SmarterCombatAI.Observation
 
         private const int SeverityUpdateInterval = 200;
 
-        private static StatDef meleeArmorPenetration;
         private static readonly Dictionary<ThingDef, bool> CombatDrugDefCache = new Dictionary<ThingDef, bool>();
         private static readonly Dictionary<HediffDef, bool> HediffDisappearsDefCache = new Dictionary<HediffDef, bool>();
-        private static ThingDef ceBlackSmokeDef;
-        private static bool ceBlackSmokeDefResolved;
 
         private static readonly AccessTools.FieldRef<Verb, int> BurstShotsLeftRef = AccessTools.FieldRefAccess<Verb, int>("burstShotsLeft");
         private static readonly AccessTools.FieldRef<CompShield, int> TicksToResetRef = AccessTools.FieldRefAccess<CompShield, int>("ticksToReset");
@@ -129,7 +126,7 @@ namespace SmarterCombatAI.Observation
         }
 
         /// <summary>The MeleeArmorPenetration stat (StatWorker_MeleeArmorPenetration), which StatDefOf lacks.</summary>
-        public static StatDef MeleeArmorPenetrationStat => meleeArmorPenetration ?? (meleeArmorPenetration = DefDatabase<StatDef>.GetNamed("MeleeArmorPenetration"));
+        public static StatDef MeleeArmorPenetrationStat => ScaDefOf.MeleeArmorPenetration;
 
         public static HealthSummary Health(Pawn pawn)
         {
@@ -657,32 +654,7 @@ namespace SmarterCombatAI.Observation
                 return true;
             }
 
-            if (!CeDetector.Active)
-            {
-                return false;
-            }
-
-            if (!ceBlackSmokeDefResolved)
-            {
-                ceBlackSmokeDef = DefDatabase<ThingDef>.GetNamedSilentFail("Gas_BlackSmoke");
-                ceBlackSmokeDefResolved = true;
-            }
-
-            if (ceBlackSmokeDef == null || map.listerThings.ThingsOfDef(ceBlackSmokeDef).Count == 0)
-            {
-                return false;
-            }
-
-            List<Thing> things = pawn.Position.GetThingList(map);
-            for (int i = 0; i < things.Count; i++)
-            {
-                if (things[i].def == ceBlackSmokeDef)
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return CeDetector.Api?.InBlackSmoke(pawn) == true;
         }
 
         /// <summary>

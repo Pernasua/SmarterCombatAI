@@ -32,8 +32,6 @@ namespace SmarterCombatAI.Observation
 
         private static readonly List<Apparel> NoApparel = new List<Apparel>();
         private static readonly CeArmorProfile PreviewArmor = new CeArmorProfile();
-        private static readonly List<Apparel> After = new List<Apparel>(16);
-        private static readonly List<Apparel> ToStand = new List<Apparel>(8);
 
         private static readonly Dictionary<ThingDef, ApparelDefInfo> ApparelDefCache = new Dictionary<ThingDef, ApparelDefInfo>(64);
 
@@ -325,155 +323,111 @@ namespace SmarterCombatAI.Observation
         // The pawn's worn apparel; none for a pawn without an apparel tracker (a mechanoid or an animal).
         private static List<Apparel> Worn(Pawn pawn) => pawn.apparel?.WornApparel ?? NoApparel;
 
-        private static bool Locked(Pawn pawn, Apparel worn) => pawn.apparel != null && pawn.apparel.IsLocked(worn);
-
         /// <summary>
         /// What the order at the cell would change (rwsim describe_gear): the apparel lying there worn
         /// (replacing what it cannot be worn with), else the swap at a stocked stand there. Absent
         /// otherwise. <paramref name="before"/> holds the pawn's current armor.
         /// </summary>
         internal static GearValues Describe(Pawn pawn, IntVec3 cell, bool combatExtended, in ArmorRatings before,
-            in PawnArmor.Layer natural)
+            in PawnArmor.Layer natural, PawnTickCache pawnCache)
         {
-            var values = default(GearValues);
-            Map map = pawn.Map;
+            Apparel apparel = ApparelAt(pawn.Map, cell);
+            Building_OutfitStand stand = apparel == null ? StandAt(pawn.Map, cell) : null;
+            if (apparel == null && !CanSwapAtStand(pawn, stand))
+                return default;
+
             List<Apparel> worn = Worn(pawn);
-            BodyDef body = pawn.RaceProps.body;
-            Thing standWeapon = null;
-            After.Clear();
-            Apparel apparel = ApparelAt(map, cell);
-            if (apparel != null)
+            List<Apparel> after = SimplePool<List<Apparel>>.Get();
+            try
             {
-                // JobDriver_Wear.Notify_Starting's wait, and the apparel it drops.
-                values.Apparel = true;
-                values.EquipTicks = EquipDelayTicks(apparel);
-                for (int i = 0; i < worn.Count; i++)
+                var values = new GearValues();
+                if (apparel != null)
                 {
-                    if (ApparelUtility.CanWearTogether(apparel.def, worn[i].def, body))
+                    values.Apparel = true;
+                    values.EquipTicks = PlanWear(apparel, worn, pawn.RaceProps.body, after);
+                }
+                else
+                {
+                    values.OutfitStand = true;
+                    values.EquipTicks = PlanSwap(pawn, stand, worn, after);
+                    ThingWithComps weapon = stand.HeldWeapon;
+                    if (weapon != null && PawnCanWieldWeapon(weapon, pawn))
                     {
-                        After.Add(worn[i]);
-                    }
-                    else
-                    {
-                        values.EquipTicks += EquipDelayTicks(worn[i]);
+                        ThingWithComps primary = pawn.equipment?.Primary;
+                        float current = primary != null ? pawnCache.DescribeWeapon(primary).Dps : 0f;
+                        values.StandWeaponDpsDelta = pawnCache.DescribeWeapon(weapon).Dps - current;
+                        values.StandWeaponEmp = WeaponDamage(weapon) == DamageDefOf.EMP;
                     }
                 }
 
-                After.Add(apparel);
+                ArmorRatings then = combatExtended
+                    ? CeDetector.Api.ReadArmor(pawn, after, PreviewArmor)
+                    : PawnArmor.Calculate(pawn, after, in natural);
+                values.SetArmorDeltas(then.Sharp - before.Sharp, then.Blunt - before.Blunt, then.Heat - before.Heat, combatExtended);
+                values.GivesShieldBelt = GivesShield(after) && !GivesShield(worn);
+                values.GivesUtilityPack = GivesPack(after) && !GivesPack(worn);
+                values.GivesVacsuit = VacuumOffset(after) > VacuumOffset(worn);
+                return values;
             }
-            else
+            finally
             {
-                Building_OutfitStand stand = StandAt(map, cell);
-                if (!CanSwapAtStand(pawn, stand))
-                {
-                    return values;
-                }
-
-                values.OutfitStand = true;
-                values.EquipTicks = PlanSwap(pawn, stand, ToStand, out standWeapon);
-                for (int i = 0; i < worn.Count; i++)
-                {
-                    if (!ToStand.Contains(worn[i]))
-                    {
-                        After.Add(worn[i]);
-                    }
-                }
-
-                // The swap's apparel, in the stand's order (PlanSwap left it after the kept apparel).
-                IReadOnlyList<Thing> held = stand.HeldItems;
-                for (int i = 0; i < held.Count; i++)
-                {
-                    if (held[i] is Apparel taken && TakesFromStand(pawn, taken, worn, body))
-                    {
-                        After.Add(taken);
-                    }
-                }
+                after.Clear();
+                SimplePool<List<Apparel>>.Return(after);
             }
-
-            ArmorRatings then = combatExtended
-                ? CeDetector.Api.ReadArmor(pawn, After, PreviewArmor)
-                : PawnArmor.Calculate(pawn, After, in natural);
-            values.SetArmorDeltas(then.Sharp - before.Sharp, then.Blunt - before.Blunt, then.Heat - before.Heat, combatExtended);
-            values.GivesShieldBelt = GivesShield(After) && !GivesShield(worn);
-            values.GivesUtilityPack = GivesPack(After) && !GivesPack(worn);
-            values.GivesVacsuit = VacuumOffset(After) > VacuumOffset(worn);
-            if (standWeapon != null)
-            {
-                ThingWithComps primary = pawn.equipment?.Primary;
-                float current = primary != null ? WeaponDescriptions.Describe(primary).Dps : 0f;
-                values.StandWeaponDpsDelta = WeaponDescriptions.Describe(standWeapon).Dps - current;
-                values.StandWeaponEmp = WeaponDamage(standWeapon) == DamageDefOf.EMP;
-            }
-
-            return values;
         }
 
-        // JobDriver_UseOutfitStand.Notify_Starting's plan: each held apparel the pawn can wear takes off
-        // the worn apparel it cannot be worn with, unless one of those is locked; the wait is every
-        // EquipDelay counted, the weapon is the held one PawnCanWieldWeapon accepts.
-        private static int PlanSwap(Pawn pawn, Building_OutfitStand stand, List<Apparel> toStand, out Thing weapon)
+        private static int PlanWear(Apparel apparel, List<Apparel> worn, BodyDef body, List<Apparel> after)
         {
-            toStand.Clear();
+            int duration = EquipDelayTicks(apparel);
+            foreach (Apparel item in worn)
+            {
+                if (ApparelUtility.CanWearTogether(apparel.def, item.def, body))
+                    after.Add(item);
+                else
+                    duration += EquipDelayTicks(item);
+            }
+
+            after.Add(apparel);
+            return duration;
+        }
+
+        private static int PlanSwap(Pawn pawn, Building_OutfitStand stand, List<Apparel> worn, List<Apparel> after)
+        {
             int duration = 0;
-            List<Apparel> worn = Worn(pawn);
+            after.AddRange(worn);
             BodyDef body = pawn.RaceProps.body;
             IReadOnlyList<Thing> held = stand.HeldItems;
             for (int i = 0; i < held.Count; i++)
             {
-                if (!(held[i] is Apparel apparel) || !Wearable(pawn, apparel))
-                {
+                if (held[i] is not Apparel apparel || !Wearable(pawn, apparel))
                     continue;
-                }
 
+                // The job checks each item against the original outfit. It counts each
+                // conflict up to the first locked item, even if a previous item also conflicts.
                 bool takes = true;
-                for (int w = 0; w < worn.Count; w++)
+                foreach (Apparel item in worn)
                 {
-                    if (ApparelUtility.CanWearTogether(apparel.def, worn[w].def, body))
-                    {
+                    if (ApparelUtility.CanWearTogether(apparel.def, item.def, body))
                         continue;
-                    }
 
-                    if (Locked(pawn, worn[w]))
+                    if (pawn.apparel.IsLocked(item))
                     {
                         takes = false;
                         break;
                     }
 
-                    duration += EquipDelayTicks(worn[w]);
-                    if (!toStand.Contains(worn[w]))
-                    {
-                        toStand.Add(worn[w]);
-                    }
+                    duration += EquipDelayTicks(item);
+                    after.Remove(item);
                 }
 
                 if (takes)
                 {
+                    after.Add(apparel);
                     duration += EquipDelayTicks(apparel);
                 }
             }
 
-            ThingWithComps heldWeapon = stand.HeldWeapon;
-            weapon = heldWeapon != null && PawnCanWieldWeapon(heldWeapon, pawn) ? heldWeapon : null;
             return duration;
-        }
-
-        // Whether PlanSwap's pass takes the held apparel: wearable, and no locked worn apparel in its way.
-        private static bool TakesFromStand(Pawn pawn, Apparel apparel, List<Apparel> worn, BodyDef body)
-        {
-            if (!Wearable(pawn, apparel))
-            {
-                return false;
-            }
-
-            for (int w = 0; w < worn.Count; w++)
-            {
-                if (!ApparelUtility.CanWearTogether(apparel.def, worn[w].def, body) && Locked(pawn, worn[w]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         private static bool Wearable(Pawn pawn, Apparel apparel) =>

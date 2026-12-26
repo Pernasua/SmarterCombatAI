@@ -24,7 +24,6 @@ namespace SmarterCombatAI.Interface
         private const float DebugTop = 326f;
         private const float DebugRowsTop = 388f;
         private const float DebugHeight = 580f;
-        private bool Compact => !debug && (TacticsPinWindow.Pinned || inspection.Control == TacticalControl.PausedDrafted);
 
         private static float SummaryHeight(bool compact) => compact ? CompactFooter + 42f : FooterTop + 30f;
         private static readonly string[] ActionGroups =
@@ -37,6 +36,7 @@ namespace SmarterCombatAI.Interface
         private float labelWidth;
         private Vector2 scroll;
         private bool debug;
+        private bool wasPinned;
         private int actionGroup;
         private Pawn displayed;
 
@@ -77,12 +77,17 @@ namespace SmarterCombatAI.Interface
                 return;
 
             Rect viewport = rect.ContractedBy(Padding);
+            bool pinned = TacticsPinWindow.Pinned;
+            bool compact = !debug && (pinned || inspection.Control == TacticalControl.PausedDrafted);
             int debugCount = debug ? DebugRows.Count : 0;
-            float content = debug ? DebugRowsTop + Mathf.Max(1, debugCount) * RowHeight : SummaryHeight(Compact);
+            float content = debug ? DebugRowsTop + Mathf.Max(1, debugCount) * RowHeight : SummaryHeight(compact);
             float width = viewport.width - (content > viewport.height ? 16f : 0f);
-            if (width != labelWidth || intentLabels.Count > 32 || choiceLabels.Count > 128 || noteLabels.Count > 64 || debugLabels.Count > 256)
+            // RimWorld caches truncated strings by text alone. Pinning changes the space for the tier.
+            if (width != labelWidth || pinned != wasPinned || intentLabels.Count > 32
+                || choiceLabels.Count > 128 || noteLabels.Count > 64 || debugLabels.Count > 256)
             {
                 labelWidth = width;
+                wasPinned = pinned;
                 intentLabels.Clear();
                 choiceLabels.Clear();
                 noteLabels.Clear();
@@ -91,19 +96,19 @@ namespace SmarterCombatAI.Interface
             Widgets.BeginScrollView(viewport, ref scroll, new Rect(0f, 0f, width, content));
             using (new TextBlock(GameFont.Small))
             {
-                DrawStatus(width);
+                DrawStatus(width, pinned);
                 DrawIntent(width);
-                DrawOdds(width);
-                if (!Compact)
+                DrawOdds(width, compact);
+                if (!compact)
                     DrawChoices(width);
-                DrawFooter(width);
+                DrawFooter(width, compact);
                 if (debug)
                     DrawDebug(width, viewport.height);
             }
             Widgets.EndScrollView();
         }
 
-        private void DrawStatus(float width)
+        private void DrawStatus(float width, bool pinned)
         {
             string label;
             Color color;
@@ -117,14 +122,16 @@ namespace SmarterCombatAI.Interface
                 case TacticalControl.Downed: label = "SCADowned".Translate(); color = Skin.Soft; break;
                 default: label = "SCAOutOfCombat".Translate(); color = Skin.Soft; break;
             }
+            const float toggleWidth = 66f;
+            var status = new Rect(0f, 0f, 110f, 28f);
+            var toggle = new Rect(width - toggleWidth - (pinned ? 0f : 24f), 0f, toggleWidth, status.height);
+            var tier = Rect.MinMaxRect(status.xMax + 2f, 0f, toggle.x - 8f, status.yMax);
             using (new TextBlock(TextAnchor.MiddleLeft, color))
-                Widgets.Label(new Rect(0f, 0f, 110f, 28f), label);
-            float toggleX = width - (TacticsPinWindow.Pinned ? 66f : 90f);
-            var tier = new Rect(112f, 0f, toggleX - 120f, 28f);
+                Widgets.Label(status, label);
             using (new TextBlock(null, TextAnchor.MiddleLeft, false, Skin.Soft))
                 Widgets.Label(tier, inspection.Tier.Truncate(tier.width, noteLabels));
             TooltipHandler.TipRegion(tier, inspection.Tier);
-            TacticsPinWindow.DrawToggle(new Rect(toggleX, 0f, 66f, 28f));
+            TacticsPinWindow.DrawToggle(toggle);
         }
 
         private void DrawIntent(float width)
@@ -147,37 +154,40 @@ namespace SmarterCombatAI.Interface
             TooltipHandler.TipRegion(line, standing);
         }
 
-        private void DrawOdds(float width)
+        private void DrawOdds(float width, bool compact)
         {
-            float divider = Compact ? 132f : 165f;
+            float divider = compact ? 132f : 165f;
             Widgets.DrawBoxSolid(new Rect(0f, divider, width, 1f), Skin.Track);
-            if (Compact || !inspection.WinChance.HasValue)
+            if (compact || !inspection.WinChance.HasValue)
             {
                 string text = inspection.ForecastSummary ?? inspection.ForecastStatus ?? "SCANoForecast".Translate();
                 var line = new Rect(0f, 91f, width, divider - 94f);
-                using (new TextBlock(GameFont.Small, TextAnchor.MiddleLeft, !Compact, Skin.Soft))
-                    Widgets.Label(line, Compact ? text.Truncate(width, noteLabels) : text);
+                using (new TextBlock(GameFont.Small, TextAnchor.MiddleLeft, !compact, Skin.Soft))
+                    Widgets.Label(line, compact ? text.Truncate(width, noteLabels) : text);
                 TooltipHandler.TipRegion(line, text);
                 return;
             }
 
+            var header = new Rect(0f, 90f, width, 24f);
             using (new TextBlock(TextAnchor.MiddleLeft, Skin.Soft))
-                Widgets.Label(new Rect(0f, 90f, width, 24f), "SCAEstimate".Translate());
+                Widgets.Label(header, "SCAEstimate".Translate());
             if (inspection.Delta != null)
             {
                 using (new TextBlock(TextAnchor.MiddleRight, Skin.Soft))
-                    Widgets.Label(new Rect(width - 130f, 90f, 130f, 24f), inspection.Delta);
+                    Widgets.Label(header, inspection.Delta);
             }
-            float half = width / 2f - 4f;
+            var left = new Rect(0f, header.yMax + 2f, width / 2f - 4f, 25f);
+            var right = new Rect(width - left.width, left.y, left.width, left.height);
             using (new TextBlock(TextAnchor.MiddleLeft, Skin.Teal))
-                Widgets.Label(new Rect(0f, 116f, half, 25f), inspection.LeftLabel.Truncate(half, noteLabels));
+                Widgets.Label(left, inspection.LeftLabel.Truncate(left.width, noteLabels));
             using (new TextBlock(TextAnchor.MiddleRight, Skin.Amber))
-                Widgets.Label(new Rect(width - half, 116f, half, 25f), inspection.RightLabel);
-            Widgets.DrawBoxSolid(new Rect(0f, 146f, width, 9f), Skin.Amber);
-            Widgets.DrawBoxSolid(new Rect(0f, 146f, width * Mathf.Clamp01(inspection.WinChance.Value), 9f), Skin.Teal);
-            Widgets.DrawBoxSolid(new Rect(width / 2f - 1f, 143f, 2f, 15f), Skin.Ink);
-            TooltipHandler.TipRegion(new Rect(0f, 90f, width, 68f),
-                "SCAEstimateHint".Translate());
+                Widgets.Label(right, inspection.RightLabel);
+
+            var bar = new Rect(0f, left.yMax + 5f, width, 9f);
+            var midpoint = new Rect(bar.center.x - 1f, bar.y - 3f, 2f, bar.height + 6f);
+            Skin.Bar(bar, inspection.WinChance.Value, Skin.Teal, Skin.Amber);
+            Widgets.DrawBoxSolid(midpoint, Skin.Ink);
+            TooltipHandler.TipRegion(Rect.MinMaxRect(0f, header.y, width, midpoint.yMax), "SCAEstimateHint".Translate());
         }
 
         private void DrawChoices(float width)
@@ -197,28 +207,33 @@ namespace SmarterCombatAI.Interface
                 return;
             }
 
+            const float percentWidth = 54f;
+            const float barWidth = 96f;
+            const float barHeight = 6f;
             float step = Mathf.Min(ChoiceHeight, (FooterTop - top - 2f) / choices.Count);
             for (int i = 0; i < choices.Count; i++)
             {
                 var choice = choices[i];
                 float y = top + i * step;
-                var label = new Rect(0f, y, width - 164f, step);
+                var percent = new Rect(width - percentWidth, y, percentWidth, step);
+                var bar = new Rect(percent.x - 2f - barWidth, y + (step - barHeight) / 2f, barWidth, barHeight);
+                var label = new Rect(0f, y, bar.x - 12f, step);
                 string description = choice.Description;
                 if (choice.Options > 1)
                     description = "SCAGroupedOptions".Translate(description, choice.Options);
                 using (new TextBlock(null, TextAnchor.MiddleLeft, false))
                     Widgets.Label(label, description.Truncate(label.width, choiceLabels));
                 TooltipHandler.TipRegion(label, description);
-                Skin.Bar(new Rect(width - 152f, y + step * 0.5f - 3f, 96f, 6f), choice.Probability, Skin.Soft);
+                Skin.Bar(bar, choice.Probability, Skin.Soft);
                 using (new TextBlock(TextAnchor.MiddleRight))
-                    Widgets.Label(new Rect(width - 54f, y, 54f, step), choice.Percent);
+                    Widgets.Label(percent, choice.Percent);
             }
         }
 
-        private void DrawFooter(float width)
+        private void DrawFooter(float width, bool compact)
         {
             CompBrainPawn comp = ControlTable.SeatOf(displayed) == Seat.Colonist ? displayed.GetComp<CompBrainPawn>() : null;
-            float top = Compact ? CompactFooter : FooterTop;
+            float top = compact ? CompactFooter : FooterTop;
             float buttonWidth = comp == null ? width : 185f;
             if (comp != null)
             {
@@ -234,7 +249,7 @@ namespace SmarterCombatAI.Interface
                 TooltipHandler.TipRegion(optIn, blocker ?? CompBrainPawn.OptInDescription);
             }
 
-            string action = debug ? "SCAHideDetails".Translate() : Compact ? "SCAShowDetails".Translate()
+            string action = debug ? "SCAHideDetails".Translate() : compact ? "SCAShowDetails".Translate()
                 : comp == null ? "SCAInspectTargets".Translate() : "SCAInspectActions".Translate();
             if (!Widgets.ButtonText(new Rect(width - buttonWidth, top, buttonWidth, 30f), action))
                 return;

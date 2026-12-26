@@ -21,11 +21,6 @@ namespace SmarterCombatAI.Replay
         private static readonly AccessTools.FieldRef<Hediff, bool> CausesNoPain =
             AccessTools.FieldRefAccess<Hediff, bool>("causesNoPain");
 
-        private static readonly AccessTools.FieldRef<Building_TurretGun, int> TurretWarmupTicks =
-            AccessTools.FieldRefAccess<Building_TurretGun, int>("burstWarmupTicksLeft");
-        private static readonly AccessTools.FieldRef<Building_TurretGun, int> TurretCooldownTicks =
-            AccessTools.FieldRefAccess<Building_TurretGun, int>("burstCooldownTicksLeft");
-
         internal readonly record struct MapConditions(float SkyGlow, float WeatherMoveSpeedMultiplier, float WeatherAccuracyMultiplier);
 
         internal static MapConditions ReadMapConditions(Map map) => new MapConditions(
@@ -293,8 +288,8 @@ namespace SmarterCombatAI.Replay
                 Open = door?.Open,
                 HoldOpen = door?.HoldOpen,
                 PowerOn = thing.TryGetComp<CompPowerTrader>()?.PowerOn,
-                TurretWarmupTicks = turretGun == null ? (int?)null : TurretWarmupTicks(turretGun),
-                TurretCooldownTicks = turretGun == null ? (int?)null : TurretCooldownTicks(turretGun),
+                TurretWarmupTicks = turretGun == null ? (int?)null : VanillaTurret.WarmupLeft(turretGun),
+                TurretCooldownTicks = turretGun == null ? (int?)null : VanillaTurret.CooldownLeft(turretGun),
                 Fuel = thing.TryGetComp<CompRefuelable>()?.Fuel,
                 Cover = thing.def.fillPercent,
                 Passability = thing.def.passability.ToString(),

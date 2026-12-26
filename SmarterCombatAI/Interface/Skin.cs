@@ -39,9 +39,9 @@ namespace SmarterCombatAI.Interface
         }
 
         /// <summary>A track filled from the left to the given share.</summary>
-        internal static void Bar(Rect rect, float share, Color fill)
+        internal static void Bar(Rect rect, float share, Color fill, Color? track = null)
         {
-            Widgets.DrawBoxSolid(rect, Track);
+            Widgets.DrawBoxSolid(rect, track ?? Track);
             rect.width *= Mathf.Clamp01(share);
             Widgets.DrawBoxSolid(rect, fill);
         }

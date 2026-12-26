@@ -447,6 +447,14 @@ namespace SmarterCombatAI.CombatExtended
 
         public float StandingShotHeight(Pawn pawn) => CE_Utility.GetCollisionBodyFactors(pawn).y * 0.85f;
 
+        public bool InBlackSmoke(Pawn pawn)
+        {
+            ThingDef smoke = CE_ThingDefOf.Gas_BlackSmoke;
+            Map map = pawn.Map;
+            return smoke != null && map.listerThings.ThingsOfDef(smoke).Count > 0
+                && pawn.Position.GetFirstThing(map, smoke) != null;
+        }
+
         public void Candidate(Map map, IntVec3 cell, ref CandidateValues values)
         {
             for (int i = 0; i < 8; i++)
@@ -466,7 +474,7 @@ namespace SmarterCombatAI.CombatExtended
         private static void MarkDamage(DamageDef def, ref CeVerbValues values)
         {
             values.Emp |= def == DamageDefOf.EMP;
-            values.Incendiary |= def?.armorCategory?.defName == "Heat";
+            values.Incendiary |= def?.armorCategory != null && def.armorCategory == CE_DamageArmorCategoryDefOf.Heat;
         }
     }
 }

@@ -46,6 +46,8 @@ At startup and on **Reload model**, [ModelHost](../SmarterCombatAI/Control/Model
 2. Only compatible packages for the active ruleset can load. The loader verifies file sizes, SHA-256 hashes, the schema and actor weights, then runs a warmup.
 3. If validation or observation binding fails, the mod logs the error and tries the next compatible package. If none works, RimWorld keeps control.
 
+Model JSON uses .NET 10's `System.Text.Json` reader. Duplicate members, comments, trailing commas and excessive nesting are rejected. The validation layer adds the file and member path to schema errors and requires integer fields to use integer notation.
+
 **Model and diagnostics** shows the loaded version. The folder name, input schema version and network architecture can stay the same across several releases.
 
 ## How the actors learned

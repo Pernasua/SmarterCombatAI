@@ -12,16 +12,6 @@ namespace SmarterCombatAI.Observation
     /// </summary>
     public static class WeaponDescriptions
     {
-        private const int CacheMaxEntries = 512;
-        private static StatDef meleeArmorPenetration;
-        private static readonly Dictionary<int, CachedWeaponDescription> DescriptionCache = new Dictionary<int, CachedWeaponDescription>(128);
-
-        private struct CachedWeaponDescription
-        {
-            public int HitPoints;
-            public WeaponValues Values;
-        }
-
         /// <summary>A weapon order's weapon: an item with CompEquippable (ThingDef.IsWeapon and CompEquippable in def.comps).</summary>
         public static bool IsOrderWeapon(Thing thing) => thing != null && MapBuildingCache.IsOrderWeaponDef(thing.def);
 
@@ -55,36 +45,12 @@ namespace SmarterCombatAI.Observation
         /// </summary>
         public static WeaponValues Describe(Thing weapon)
         {
-            int id = weapon.thingIDNumber;
-            int hp = weapon.HitPoints;
-            if (DescriptionCache.TryGetValue(id, out CachedWeaponDescription cached) && cached.HitPoints == hp)
-            {
-                return cached.Values;
-            }
-
-            WeaponValues values = DescribeUncached(weapon);
-            if (DescriptionCache.Count >= CacheMaxEntries)
-            {
-                DescriptionCache.Clear();
-            }
-
-            DescriptionCache[id] = new CachedWeaponDescription { HitPoints = hp, Values = values };
-            return values;
-        }
-
-        private static WeaponValues DescribeUncached(Thing weapon)
-        {
             var values = new WeaponValues { Present = true };
             ThingDef def = weapon.def;
             if (!def.IsRangedWeapon)
             {
                 values.Dps = weapon.GetStatValue(StatDefOf.MeleeWeapon_AverageDPS);
-                if (meleeArmorPenetration == null)
-                {
-                    meleeArmorPenetration = DefDatabase<StatDef>.GetNamed("MeleeWeapon_AverageArmorPenetration");
-                }
-
-                values.ArmorPenetration = weapon.GetStatValue(meleeArmorPenetration);
+                values.ArmorPenetration = weapon.GetStatValue(ScaDefOf.MeleeWeapon_AverageArmorPenetration);
                 return values;
             }
 

@@ -77,7 +77,7 @@ namespace SmarterCombatAI.Interface
 
             // The window takes the tab's place: same left edge, same bottom edge.
             float height = LiveHeight;
-            float top = Mathf.Max(0f, inspect.PaneTopY - 30f - height);
+            float top = Mathf.Max(0f, inspect.PaneTopY - HeaderHeight - height);
             Find.WindowStack.Add(new TacticsPinWindow(TacticsPanel.Shared.Pawn, new Vector2(0f, top)));
             inspect.CloseOpenTab();
         }
@@ -89,10 +89,8 @@ namespace SmarterCombatAI.Interface
         {
             base.WindowUpdate();
             if (Find.Selector.SingleSelectedThing is Pawn selected && selected != pawn && Coverage.TrackedRace(selected.def))
-            {
                 pawn = selected;
-                name = null;
-            }
+
             if (Live)
                 panel.Show(pawn, reset: false);
 
@@ -111,14 +109,15 @@ namespace SmarterCombatAI.Interface
             Rect title;
             using (new TextBlock(GameFont.Small, TextAnchor.MiddleLeft, false))
             {
-                if (name == null)
+                string currentName = pawn == null ? "SCAPawnTab".Translate() : pawn.LabelShortCap;
+                if (name != currentName)
                 {
-                    name = pawn == null ? "SCAPawnTab".Translate() : pawn.LabelShortCap;
-                    nameWidth = Mathf.Min(Text.CalcSize(name).x, area.width - 120f);
+                    name = currentName;
+                    nameWidth = Text.CalcSize(name).x;
                 }
 
                 // Only the name is a button, so the rest of the header is left to drag the window by.
-                title = new Rect(14f, 0f, nameWidth, HeaderHeight);
+                title = new Rect(14f, 0f, Mathf.Min(nameWidth, area.width - 120f), HeaderHeight);
                 Widgets.Label(title, name);
             }
 

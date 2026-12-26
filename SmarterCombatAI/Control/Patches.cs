@@ -50,7 +50,7 @@ namespace SmarterCombatAI.Control
             if (__result || key == -1 || !ThinkNode_ConditionalBrainControlled.Supports(__instance))
                 return;
 
-            ThinkTreeDef combat = DefDatabase<ThinkTreeDef>.GetNamed("SCA_BrainControl");
+            ThinkTreeDef combat = ScaDefOf.SCA_BrainControl;
             foreach (ThinkNode node in combat.thinkRoot.ChildrenRecursive)
             {
                 if (node is JobGiver_BrainIntent && node.UniqueSaveKey == key)

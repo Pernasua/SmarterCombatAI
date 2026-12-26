@@ -8,11 +8,14 @@ namespace SmarterCombatAI.Settings
         public SmarterCombatAIMod(ModContentPack content) : base(content)
         {
             Instance = this;
+            Log.Message($"[SmarterCombatAI] Build {BuildId}");
             Settings = GetSettings<BrainSettings>();
             Demos.DemoScene.PrepareLocalMaps();
         }
 
         public static SmarterCombatAIMod Instance { get; private set; }
+
+        internal static System.Guid BuildId => typeof(SmarterCombatAIMod).Module.ModuleVersionId;
 
         public static BrainSettings Settings { get; private set; }
 

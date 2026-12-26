@@ -1,40 +1,114 @@
 using System.Linq;
+using System.Xml;
 using System.Xml.Linq;
 using System.Xml.XPath;
+using SmarterCombatAI.Brain.Control;
 using Xunit;
 
 namespace SmarterCombatAI.Tests.Brain.Control
 {
     public sealed class PawnPatchTests
     {
+        private const string Brain = "comps/li[@Class='SmarterCombatAI.Control.CompProperties_BrainPawn']";
+        private const string Tab = "inspectorTabs/li[.='SmarterCombatAI.Interface.ITab_Pawn_SCA']";
+
         [Fact]
-        public void ComponentTargetsRaceDefinitionsWithoutDuplicatingInheritedComps()
+        public void RootsKeepOtherEntriesAndReceiveEachRegistrationOnce()
         {
-            var defs = XDocument.Parse("""
+            var defs = PatchRaces("""
                 <Defs>
-                  <ThingDef Name="Human"><inspectorTabs><li>ExistingTab</li></inspectorTabs><race><intelligence>Humanlike</intelligence></race><comps><li Class="Other" /></comps></ThingDef>
-                  <ThingDef ParentName="Human"><race><intelligence>Humanlike</intelligence></race><comps /></ThingDef>
+                  <ThingDef Name="Human">
+                    <race><intelligence>Humanlike</intelligence></race>
+                    <inspectorTabs><li>ExistingTab</li></inspectorTabs>
+                    <comps><li Class="Other" /></comps>
+                  </ThingDef>
                   <AlienRace.ThingDef_AlienRace><race><intelligence>Humanlike</intelligence></race></AlienRace.ThingDef_AlienRace>
                   <ThingDef Name="BaseMechanoid"><comps /></ThingDef>
-                  <ThingDef ParentName="Human"><inspectorTabs Inherit="false" /><comps Inherit="false" /></ThingDef>
-                  <ThingDef ParentName="BaseMechanoid"><comps Inherit="False" /></ThingDef>
                   <ThingDef Name="Animal"><race><intelligence>Animal</intelligence></race><comps /></ThingDef>
                 </Defs>
                 """);
 
-            var patch = XDocument.Load(TestData.PathOf("Patches/SCA_BrainPawn.xml"));
-            foreach (var op in patch.Root.Elements("Operation"))
+            foreach (XmlElement race in defs.SelectNodes("Defs/*[not(@Name='Animal')]"))
             {
-                foreach (var parent in defs.XPathSelectElements(op.Element("xpath").Value).ToArray())
-                    parent.Add(op.Element("value").Elements());
+                Assert.Equal(1, race.SelectNodes(Brain).Count);
+                Assert.Equal(1, race.SelectNodes(Tab).Count);
             }
+            XmlNode human = defs.SelectSingleNode("Defs/*[@Name='Human']");
+            Assert.Equal("Other", human.SelectSingleNode("comps/li[1]/@Class").Value);
+            Assert.Equal("ExistingTab", human.SelectSingleNode("inspectorTabs/li[1]").InnerText);
+            Assert.Equal(0, defs.SelectNodes("Defs/*[@Name='Animal']/*/li").Count);
+        }
 
-            Assert.Equal(new[] { 1, 0, 1, 1, 1, 1, 0 }, defs.Root.Elements().Select(def =>
-                def.XPathSelectElements("comps/li[@Class='SmarterCombatAI.Control.CompProperties_BrainPawn']").Count()));
-            Assert.Single(defs.Descendants("li"), li => (string)li.Attribute("Class") == "Other");
-            Assert.Equal(new[] { 1, 0, 1, 1, 1, 0, 0 }, defs.Root.Elements().Select(def =>
-                def.XPathSelectElements("inspectorTabs/li[.='SmarterCombatAI.Interface.ITab_Pawn_SCA']").Count()));
-            Assert.Equal("ExistingTab", defs.Root.Elements().First().Element("inspectorTabs").Elements().First().Value);
+        [Fact]
+        public void IndirectHumanDescendantsKeepTheInheritedBrainAndTab()
+        {
+            var defs = PatchRaces("""
+                <Defs>
+                  <ThingDef ParentName="Bridge"><race><intelligence>Humanlike</intelligence></race><comps /></ThingDef>
+                  <ThingDef Name="Bridge" Abstract="True" ParentName="Human" />
+                  <ThingDef Name="Human"><race><intelligence>Humanlike</intelligence></race></ThingDef>
+                </Defs>
+                """);
+
+            Assert.Equal(1, defs.SelectNodes("Defs/*/" + Brain).Count);
+            Assert.Equal(1, defs.SelectNodes("Defs/*/" + Tab).Count);
+            Assert.NotNull(defs.SelectSingleNode("Defs/*[@Name='Human']/" + Brain));
+            Assert.NotNull(defs.SelectSingleNode("Defs/*[@Name='Human']/" + Tab));
+        }
+
+        [Fact]
+        public void AFullDefinitionReplacementStartsItsOwnRaceFamily()
+        {
+            var defs = PatchRaces("""
+                <Defs>
+                  <ThingDef Name="Human"><race><intelligence>Humanlike</intelligence></race></ThingDef>
+                  <ThingDef ParentName="Human" Inherit="False"><race><intelligence>Humanlike</intelligence></race></ThingDef>
+                  <ThingDef ParentName="Human" Inherit="False"><race><intelligence>Animal</intelligence></race><comps Inherit="False" /></ThingDef>
+                </Defs>
+                """);
+
+            XmlNode human = defs.SelectSingleNode("Defs/*[@ParentName and race/intelligence='Humanlike']");
+            Assert.Equal(1, human.SelectNodes(Brain).Count);
+            Assert.Equal(1, human.SelectNodes(Tab).Count);
+            Assert.Null(defs.SelectSingleNode("Defs/*[race/intelligence='Animal']/*/li"));
+        }
+
+        [Theory]
+        [InlineData("False", "True", 1, 0)]
+        [InlineData("true", "false", 0, 1)]
+        [InlineData("FALSE", "FaLsE", 1, 1)]
+        public void DescendantsOnlyRestoreListsTheyReplace(string comps, string tabs, int brains, int tactics)
+        {
+            var defs = PatchRaces($"""
+                <Defs>
+                  <ThingDef Name="BaseMechanoid"><comps /></ThingDef>
+                  <ThingDef Name="Walker" ParentName="BaseMechanoid" />
+                  <ThingDef ParentName="Walker">
+                    <comps Inherit="{comps}"><li Class="Other" /></comps>
+                    <inspectorTabs Inherit="{tabs}" />
+                  </ThingDef>
+                  <ThingDef ParentName="Unrelated"><comps Inherit="False" /></ThingDef>
+                </Defs>
+                """);
+
+            XmlNode child = defs.SelectSingleNode("Defs/*[@ParentName='Walker']");
+            Assert.Equal(brains, child.SelectNodes(Brain).Count);
+            Assert.Equal(tactics, child.SelectNodes(Tab).Count);
+            Assert.NotNull(child.SelectSingleNode("comps/li[@Class='Other']"));
+            Assert.Null(defs.SelectSingleNode("Defs/*[@ParentName='Unrelated']/comps/li"));
+        }
+
+        private static XmlDocument PatchRaces(string input)
+        {
+            var defs = new XmlDocument();
+            defs.LoadXml(input);
+            var patch = new XmlDocument();
+            patch.Load(TestData.PathOf("Patches/SCA_BrainPawn.xml"));
+            XmlElement op = patch.DocumentElement["Operation"];
+            Assert.True(PawnDefinitionPatch.Apply(defs, op["xpath"].InnerText, op["value"]));
+            // Applying the patch again must leave one entry per list.
+            Assert.True(PawnDefinitionPatch.Apply(defs, op["xpath"].InnerText, op["value"]));
+            return defs;
         }
 
         [Fact]

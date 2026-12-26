@@ -230,7 +230,7 @@ namespace SmarterCombatAI.Observation.Families
                 case IntentKind.Attack:
                     return CombatSense.IsAttackJob(job) && job.targetA == intent.Target;
                 case IntentKind.ManTurret:
-                    return (def == JobDefOf.ManTurret || def.defName == "ReloadTurret") && job.targetA == intent.Target;
+                    return MountOrders.IsTurretCrewJob(job, intent.Target.Thing);
                 default:
                     return false;
             }

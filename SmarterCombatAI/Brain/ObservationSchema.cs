@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 
 namespace SmarterCombatAI.Brain
 {
@@ -438,7 +439,7 @@ namespace SmarterCombatAI.Brain
                     continue;
                 }
 
-                if (member.Value.Kind != JsonKind.Object || !member.Value.HasMember("feature_size"))
+                if (member.Value.Kind != JsonValueKind.Object || !member.Value.HasMember("feature_size"))
                 {
                     throw member.Value.Error("unknown member");
                 }

@@ -82,6 +82,49 @@ namespace SmarterCombatAI.Tests.Replay
         }
 
         [Fact]
+        public void FailedStartPreservesAnExistingObservationFile()
+        {
+            string other = Path.Combine(directory, "test.observations.partial");
+            using (var archive = new ReplayArchive(directory, "test", new { Case = "test" }))
+            {
+                File.WriteAllText(other, "other capture");
+                Assert.Throws<IOException>(() => archive.Begin(new { Tick = 600 }));
+            }
+
+            Assert.Equal("other capture", File.ReadAllText(other));
+            Assert.Single(Directory.GetFiles(directory));
+        }
+
+        [Fact]
+        public void DisposingAPublishedReplayLeavesTheNextCaptureAlone()
+        {
+            string next = Path.Combine(directory, "test.partial");
+            using (var archive = new ReplayArchive(directory, "test", new { Case = "test" }))
+            {
+                archive.Begin(new { Tick = 600 });
+                archive.Complete(new { Tick = 601 });
+                File.WriteAllText(next, "next capture");
+            }
+
+            Assert.Equal("next capture", File.ReadAllText(next));
+        }
+
+        [Fact]
+        public void FailedPublishPreservesTheExistingReplayAndCleansUpItsOwnFiles()
+        {
+            string existing = Path.Combine(directory, "test.json");
+            using (var archive = new ReplayArchive(directory, "test", new { Case = "test" }))
+            {
+                File.WriteAllText(existing, "existing replay");
+                archive.Begin(new { Tick = 600 });
+                Assert.Throws<IOException>(() => archive.Complete(new { Tick = 601 }));
+            }
+
+            Assert.Equal("existing replay", File.ReadAllText(existing));
+            Assert.Single(Directory.GetFiles(directory));
+        }
+
+        [Fact]
         public void DiscardingAFailedCaptureLeavesNoReadableArchive()
         {
             using (new ReplayArchive(directory, "test", new { Case = "test" }))

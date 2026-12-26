@@ -18,6 +18,7 @@ namespace SmarterCombatAI.CombatExtended
         WeaponSummary Weapon(Verb verb, WeaponSummary values);
         WeaponSummary ForMode(Pawn pawn, Verb verb, CeAimMode mode, WeaponSummary values, float recoil);
         float StandingShotHeight(Pawn pawn);
+        bool InBlackSmoke(Pawn pawn);
         void Candidate(Map map, IntVec3 cell, ref CandidateValues values);
 
         bool SupportsMode(Verb verb, CeAimMode mode);
@@ -49,6 +50,7 @@ namespace SmarterCombatAI.CombatExtended
         bool CanStabilize(Pawn doctor, Pawn patient);
         bool TryOrderStabilize(Pawn doctor, Pawn patient, out string refusal);
 
+        JobDef ReloadTurretJob { get; }
         Thing TurretGun(Building_Turret turret);
         bool? ProjectileOverhead(Building_Turret turret);
         bool TurretActive(Building_Turret turret);

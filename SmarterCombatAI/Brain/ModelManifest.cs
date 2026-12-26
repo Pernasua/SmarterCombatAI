@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 
 namespace SmarterCombatAI.Brain
 {
@@ -197,8 +198,8 @@ namespace SmarterCombatAI.Brain
             }
 
             JsonValue packaged = root.OptionalMember("packaged");
-            JsonValue date = packaged?.Kind == JsonKind.Object ? packaged.OptionalMember("date") : null;
-            if (date?.Kind == JsonKind.String && DateTimeOffset.TryParse(date.AsString(), CultureInfo.InvariantCulture,
+            JsonValue date = packaged?.Kind == JsonValueKind.Object ? packaged.OptionalMember("date") : null;
+            if (date?.Kind == JsonValueKind.String && DateTimeOffset.TryParse(date.AsString(), CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out DateTimeOffset timestamp))
                 manifest.PackagedAt = timestamp;
             return manifest;

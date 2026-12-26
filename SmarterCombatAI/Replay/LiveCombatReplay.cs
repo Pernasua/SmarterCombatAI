@@ -94,21 +94,15 @@ namespace SmarterCombatAI.Replay
 
         internal static void FinishMap(Map map) => map.GetComponent<LiveCombatReplay>()?.Finish("map_unloaded", finalSample: true);
 
-        /// <summary>Finalizes any active recording on the map and waits for its archive file to flush.</summary>
+        /// <summary>Return the published archive path, or null if there was no active recording.
+        /// A failed save propagates its error. A timeout leaves the writer running.</summary>
         public static string FinishAndWaitForPath(Map map, string reason)
         {
             LiveCombatReplay recorder = map?.GetComponent<LiveCombatReplay>();
             Session active = recorder?.session;
             if (active == null) return null;
             recorder.Finish(reason, finalSample: true);
-            try
-            {
-                active.WriterTask?.Wait(TimeSpan.FromSeconds(30));
-            }
-            catch (AggregateException)
-            {
-            }
-            return active.CompletedPath;
+            return active.Writer.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
         }
 
         public override void MapRemoved() => Finish("map_unloaded", finalSample: false);
@@ -166,6 +160,7 @@ namespace SmarterCombatAI.Replay
                     Difficulty = Find.Storyteller?.difficultyDef?.defName,
                     ThreatScale = Find.Storyteller?.difficulty?.threatScale,
                     ScaVersion = typeof(LiveCombatReplay).Assembly.GetName().Version?.ToString(),
+                    ScaBuildId = SmarterCombatAIMod.BuildId,
                     Model = manifest?.Name,
                     ModelFingerprint = manifest?.Weights.Sha256,
                     ObservationSchema = manifest?.Schema.Name,
@@ -270,8 +265,6 @@ namespace SmarterCombatAI.Replay
             private readonly List<object> commands = new List<object>();
             private readonly List<object> observations = new List<object>();
             private readonly Channel<ReplayBatch> batches = Channel.CreateBounded<ReplayBatch>(32);
-            private Task writer;
-            private string completedPath;
             private object outcome;
             private int sequence;
             private int shotReportFailures;
@@ -297,9 +290,8 @@ namespace SmarterCombatAI.Replay
             internal int? ApplyingDecisionSequence { get; set; }
             internal bool ApplyingBrainDecision => ApplyingDecisionSequence.HasValue;
             internal int Sequence => sequence;
-            internal bool WriterStopped => writer?.IsCompleted == true;
-            internal Task WriterTask => writer;
-            internal string CompletedPath => completedPath;
+            internal Task<string> Writer { get; private set; }
+            internal bool WriterStopped => Writer?.IsCompleted == true;
 
             internal void Collect(object command)
             {
@@ -385,7 +377,7 @@ namespace SmarterCombatAI.Replay
                 if (!side.HasValue) return false;
 
                 participants.Add(pawn, (side.Value, pawn.UpdateRateTicks));
-                if (writer != null)
+                if (Writer != null)
                 {
                     Collect(new
                     {
@@ -420,7 +412,8 @@ namespace SmarterCombatAI.Replay
                     Effects = ReplayState.Effects(map),
                 };
                 LastSampleTick = tick;
-                writer = Task.Run(() => Write(initial));
+                Writer = Task.Run(() => Write(initial));
+                _ = ReportSave();
             }
 
             internal void Observe(int tick)
@@ -508,41 +501,43 @@ namespace SmarterCombatAI.Replay
 
             internal void Abort(Exception error)
             {
-                if (writer != null)
+                if (Writer != null)
                 {
                     batches.Writer.TryComplete(error);
+                    return;
                 }
-                else
+
+                try
                 {
-                    try
-                    {
-                        Archive.Dispose();
-                    }
-                    catch (IOException)
-                    {
-                    }
-                    catch (UnauthorizedAccessException)
-                    {
-                    }
+                    Archive.Dispose();
+                }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                {
+                    Log.Warning("[SmarterCombatAI] Could not remove unfinished replay: " + cleanup.Message);
                 }
             }
 
             // The writer receives detached values only. It never reads Verse state off the game thread.
-            private async Task Write(object initial)
+            private async Task<string> Write(object initial)
+            {
+                using (Archive)
+                {
+                    Archive.Begin(initial);
+                    await foreach (ReplayBatch batch in batches.Reader.ReadAllAsync().ConfigureAwait(false))
+                    {
+                        await Archive.AppendAsync(batch.Commands, batch.Observations).ConfigureAwait(false);
+                    }
+                    return Archive.Complete(outcome);
+                }
+            }
+
+            // Normal play never waits on the writer. Observe failures even when nobody requests the path.
+            private async Task ReportSave()
             {
                 try
                 {
-                    using (Archive)
-                    {
-                        Archive.Begin(initial);
-                        await foreach (ReplayBatch batch in batches.Reader.ReadAllAsync().ConfigureAwait(false))
-                        {
-                            await Archive.AppendAsync(batch.Commands, batch.Observations).ConfigureAwait(false);
-                        }
-                        string path = Archive.Complete(outcome);
-                        completedPath = path;
-                        Log.Message("[SmarterCombatAI] Saved combat replay to " + path);
-                    }
+                    string path = await Writer.ConfigureAwait(false);
+                    Log.Message("[SmarterCombatAI] Saved combat replay to " + path);
                 }
                 catch (Exception error)
                 {

@@ -33,6 +33,7 @@ namespace SmarterCombatAI.Observation
         private readonly Dictionary<IntVec3, GearValues> gearByCell = new();
 
         private DecisionContext ctx;
+        private PawnTickCache pawnCache;
         private Map map;
         private Pawn me;
         private AbilityCellNeeds needs;
@@ -64,6 +65,7 @@ namespace SmarterCombatAI.Observation
             }
 
             ctx = context;
+            pawnCache = builder.PawnCache;
             map = context.Map;
             me = context.Pawn;
             needs = cellNeeds;
@@ -683,7 +685,7 @@ namespace SmarterCombatAI.Observation
                 hasGearNaturalArmor = true;
             }
 
-            preview = GearOrders.Describe(me, cell, combatExtended, in gearBefore, in gearNaturalArmor);
+            preview = GearOrders.Describe(me, cell, combatExtended, in gearBefore, in gearNaturalArmor, pawnCache);
             gearByCell.Add(cell, preview);
             return preview;
         }
@@ -696,7 +698,7 @@ namespace SmarterCombatAI.Observation
             Thing weapon = WeaponDescriptions.WeaponAt(map, cell);
             if (weapon != null)
             {
-                v.Weapon = WeaponDescriptions.Describe(weapon);
+                v.Weapon = pawnCache.DescribeWeapon(weapon);
             }
 
             if (supportsManning)

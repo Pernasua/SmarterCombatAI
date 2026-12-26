@@ -124,7 +124,7 @@ namespace SmarterCombatAI.Demos
                 && !AggressiveAnimalIncidentUtility.TryFindAggressiveAnimalKind(points, map, out kind)
                 && !AggressiveAnimalIncidentUtility.TryFindAggressiveAnimalKind(points, RimWorld.Planet.PlanetTile.Invalid, out kind))
             {
-                kind = DefDatabase<PawnKindDef>.GetNamed("Warg");
+                kind = ScaDefOf.Warg;
             }
 
             int count = Math.Clamp(AggressiveAnimalIncidentUtility.GetAnimalsCount(kind, points), 2, MaxManhunters);
@@ -427,7 +427,7 @@ namespace SmarterCombatAI.Demos
             if (kit.Gene != null)
             {
                 if (kit.Gene == "Coagulate")
-                    pawn.genes.AddGene(DefDatabase<GeneDef>.GetNamed("Hemogenic"), xenogene: true);
+                    pawn.genes.AddGene(GeneDefOf.Hemogenic, xenogene: true);
                 pawn.genes.AddGene(DefDatabase<GeneDef>.GetNamed(kit.Gene), xenogene: true);
             }
             return pawn;

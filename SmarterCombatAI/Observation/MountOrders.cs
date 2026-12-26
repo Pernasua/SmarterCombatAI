@@ -16,23 +16,17 @@ namespace SmarterCombatAI.Observation
     /// </summary>
     internal static class MountOrders
     {
-        private static readonly AccessTools.FieldRef<Building_TurretGun, int> VanillaWarmupLeft =
-            AccessTools.FieldRefAccess<Building_TurretGun, int>("burstWarmupTicksLeft");
-
-        private static readonly AccessTools.FieldRef<Building_TurretGun, int> VanillaCooldownLeft =
-            AccessTools.FieldRefAccess<Building_TurretGun, int>("burstCooldownTicksLeft");
-
         private static readonly AccessTools.FieldRef<CompMannable, Pawn> MannableLastPawn =
             AccessTools.FieldRefAccess<CompMannable, Pawn>("lastManPawn");
 
         private static readonly AccessTools.FieldRef<CompMannable, int> MannableLastTick =
             AccessTools.FieldRefAccess<CompMannable, int>("lastManTick");
 
-        internal static bool IsTurretCrewJob(Job job, Thing turret)
-        {
-            return job?.def != null && turret != null && job.targetA.Thing == turret
-                   && (job.def == JobDefOf.ManTurret || job.def.defName == "ReloadTurret");
-        }
+        private static bool IsCrewJob(JobDef def) =>
+            def != null && (def == JobDefOf.ManTurret || def == CeDetector.Api?.ReloadTurretJob);
+
+        internal static bool IsTurretCrewJob(Job job, Thing turret) =>
+            turret != null && IsCrewJob(job?.def) && job.targetA.Thing == turret;
 
         /// <summary>The friendly mannable turret anchored at <paramref name="cell"/> (rwsim mannable_at).</summary>
         internal static Building_Turret MannableAt(Pawn pawn, IntVec3 cell)
@@ -54,7 +48,7 @@ namespace SmarterCombatAI.Observation
         internal static Building_Turret CrewedTurret(Pawn pawn)
         {
             Job job = pawn?.CurJob;
-            if (job?.def == null || (job.def != JobDefOf.ManTurret && job.def.defName != "ReloadTurret"))
+            if (!IsCrewJob(job?.def))
             {
                 return null;
             }
@@ -141,7 +135,7 @@ namespace SmarterCombatAI.Observation
         {
             if (turret is Building_TurretGun vanilla)
             {
-                return VanillaWarmupLeft(vanilla);
+                return VanillaTurret.WarmupLeft(vanilla);
             }
 
             return CeDetector.Api?.WarmupLeft(turret) ?? 0;
@@ -151,7 +145,7 @@ namespace SmarterCombatAI.Observation
         {
             if (turret is Building_TurretGun vanilla)
             {
-                return VanillaCooldownLeft(vanilla);
+                return VanillaTurret.CooldownLeft(vanilla);
             }
 
             return CeDetector.Api?.CooldownLeft(turret) ?? 0;
@@ -200,13 +194,13 @@ namespace SmarterCombatAI.Observation
         /// <summary>Whether the crew pawn is currently running ReloadTurret or fetching a vanilla mortar shell (rwsim turret_crew_reloading).</summary>
         internal static bool TurretCrewReloading(Pawn pawn, Building_Turret turret)
         {
-            if (CrewedTurret(pawn) != turret)
+            if (turret == null || CrewedTurret(pawn) != turret)
             {
                 return false;
             }
 
             Job job = pawn.CurJob;
-            if (job.def.defName == "ReloadTurret")
+            if (job.def == CeDetector.Api?.ReloadTurretJob)
             {
                 return true;
             }

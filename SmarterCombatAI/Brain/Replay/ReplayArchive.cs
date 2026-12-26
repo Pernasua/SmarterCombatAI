@@ -46,7 +46,13 @@ namespace SmarterCombatAI.Brain.Replay
             stream.Write(",\"initial\":"u8);
             JsonSerializer.Serialize(stream, initial, Json);
             stream.Write(",\"commands\":["u8);
-            observations = new FileStream(observationsPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+            observations = new FileStream(observationsPath, new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.ReadWrite,
+                Share = FileShare.None,
+                Options = FileOptions.DeleteOnClose,
+            });
         }
 
         public async ValueTask AppendAsync(object[] commands, object[] snapshots)
@@ -79,22 +85,21 @@ namespace SmarterCombatAI.Brain.Replay
             JsonSerializer.Serialize(stream, outcome, Json);
             stream.Write("}\n"u8);
             stream.Dispose();
-            stream = null;
             observations.Dispose();
             observations = null;
-            File.Delete(observationsPath);
             File.Move(partialPath, path);
+            stream = null;
             return path;
         }
 
         public void Dispose()
         {
-            stream?.Dispose();
-            stream = null;
             observations?.Dispose();
             observations = null;
+            if (stream == null) return;
+            stream.Dispose();
+            stream = null;
             File.Delete(partialPath);
-            File.Delete(observationsPath);
         }
     }
 }

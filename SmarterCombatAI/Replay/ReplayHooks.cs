@@ -33,8 +33,6 @@ namespace SmarterCombatAI.Replay
             AccessTools.FieldRefAccess<Projectile, Vector3>("destination");
         private static readonly AccessTools.FieldRef<Projectile, int> ProjectileTicksToImpact =
             AccessTools.FieldRefAccess<Projectile, int>("ticksToImpact");
-        private static readonly AccessTools.FieldRef<SkillRecord, Pawn> SkillPawn =
-            AccessTools.FieldRefAccess<SkillRecord, Pawn>("pawn");
 
         [ThreadStatic]
         private static ShotFormulaCapture pendingShot;
@@ -455,7 +453,7 @@ namespace SmarterCombatAI.Replay
         internal static void RecordSkillLevel(SkillRecord skill, int newLevel)
         {
             if (skill == null || skill.def == null) return;
-            Pawn pawn = SkillPawn(skill);
+            Pawn pawn = skill.Pawn;
             if (pawn == null || For(pawn) is not { } recording) return;
             recording.Collect(new
             {

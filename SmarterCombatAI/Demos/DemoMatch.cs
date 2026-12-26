@@ -128,15 +128,15 @@ namespace SmarterCombatAI.Demos
             Game.ClearCaches();
             Current.Game = new Game
             {
-                Scenario = DefDatabase<ScenarioDef>.GetNamed("SCA_DemoScenario").scenario,
+                Scenario = ScaDefOf.SCA_DemoScenario.scenario,
                 InitData = new GameInitData
                 {
-                    mapGeneratorDef = DefDatabase<MapGeneratorDef>.GetNamed(orbital ? "SCA_DemoOrbit" : "SCA_DemoArena"),
+                    mapGeneratorDef = orbital ? ScaDefOf.SCA_DemoOrbit : ScaDefOf.SCA_DemoArena,
                     mapSize = blueprint?.ArenaSize ?? DemoMapBlueprint.MinArenaSize,
                     startingSeason = Season.Summer,
                     startingPawnCount = 0,
                 },
-                storyteller = new Storyteller(DefDatabase<StorytellerDef>.GetNamed("SCA_DemoStoryteller"), DifficultyDefOf.Rough),
+                storyteller = new Storyteller(ScaDefOf.SCA_DemoStoryteller, DifficultyDefOf.Rough),
             };
             DemoMatch match = Current.Game.GetComponent<DemoMatch>();
             match.scene = scene;
