@@ -17,6 +17,9 @@ namespace SmarterCombatAI.Observation
         private readonly RankedCells ranker = new();
         private readonly CandidateInputs inputs;
         private readonly SightCache sight;
+        private readonly Action<IntVec3> checkSupportLine;
+        private IntVec3 supportAlly;
+        private bool crossesAlly;
         private CandidatePool pool;
         private byte[] isDoor;
         private List<int> openableDoors;
@@ -30,6 +33,11 @@ namespace SmarterCombatAI.Observation
         {
             this.inputs = inputs;
             this.sight = sight;
+            checkSupportLine = cell =>
+            {
+                if (cell == supportAlly)
+                    crossesAlly = true;
+            };
         }
 
         public void ScoreCells(CandidatePool cells, byte[] doors, List<int> openable, CandidateInputs previous = null)
@@ -245,6 +253,22 @@ namespace SmarterCombatAI.Observation
             return true;
         }
 
+        public bool CanSupport(IntVec3 cell, MeleeFight fight)
+        {
+            // Keep the same support radius, but only vanilla can safely fire over a close ally.
+            if (VerbUtility.InterceptChanceFactorFromDistance(cell.ToVector3Shifted(), fight.AllyPos) != 0f
+                || DistSq(cell, fight.EnemyPos) <= DistSq(fight.AllyPos, fight.EnemyPos))
+                return false;
+
+            if (!fight.CombatExtended || fight.AllyPos == fight.EnemyPos)
+                return true;
+
+            supportAlly = fight.AllyPos;
+            crossesAlly = false;
+            GenSight.PointsOnLineOfSight(cell, fight.EnemyPos, checkSupportLine);
+            return !crossesAlly;
+        }
+
         private bool SupportScore(int i, out float score)
         {
             score = 0f;
@@ -252,18 +276,8 @@ namespace SmarterCombatAI.Observation
             for (int f = 0; f < inputs.Fights.Count; f++)
             {
                 MeleeFight fight = inputs.Fights[f];
-                int adx = fight.AllyPos.x - cell.x;
-                int adz = fight.AllyPos.z - cell.z;
-                // VerbUtility.InterceptChanceFactorFromDistance(cell.ToVector3Shifted(), allyPos) == 0f iff distSq <= 25.
-                if (adx * adx + adz * adz > 25)
-                {
+                if (!CanSupport(cell, fight))
                     continue;
-                }
-
-                if (DistSq(cell, fight.EnemyPos) <= DistSq(fight.AllyPos, fight.EnemyPos))
-                {
-                    continue;
-                }
 
                 if (Dist(cell, fight.EnemyPos) > inputs.MyRange || !sight.SeesFrom(fight.EnemyPos, cell))
                 {

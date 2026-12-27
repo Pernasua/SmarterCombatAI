@@ -159,7 +159,7 @@ namespace SmarterCombatAI.Observation
 
             bool reachable = (ctx != null && ctx.TravelTicks(apparel.Position) >= 0)
                 || CombatReachability.CanReach(pawn, apparel, PathEndMode.ClosestTouch);
-            if (!reachable || apparel.IsBurning())
+            if (!reachable || CombatFires.IsBurning(apparel))
             {
                 return false;
             }

@@ -112,7 +112,10 @@ namespace SmarterCombatAI.Observation.Families
                 w.Log1p(poweredDefenses, info.PoweredDefenses);
                 if (oxygenPump.Present && PawnReader.InVacuum(builder.Context.Map))
                 {
-                    bool pump = thing.TryGetComp<CompOxygenPusher>() != null;
+                    // Vanilla Gravship Expanded replaces the oxygen component on both pumps.
+                    bool pump = thing.def == ScaDefOf.OxygenPump
+                        || thing.def == ScaDefOf.VGE_IndustrialOxygenPump
+                        || thing.TryGetComp<CompOxygenPusher>() != null;
                     bool barrier = thing is Building_VacBarrier;
                     w.Flag(oxygenPump, pump);
                     w.Flag(vacuumBarrier, barrier);

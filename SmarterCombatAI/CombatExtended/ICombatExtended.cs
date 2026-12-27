@@ -15,6 +15,7 @@ namespace SmarterCombatAI.CombatExtended
         int WeaponCacheKey(Pawn pawn, Verb primary);
         int? ProjectileTicksToBlast(Thing thing);
         CePenetration Penetration(Verb verb);
+        float? WeaponOptionPenetration(ThingDef projectile, Thing weapon);
         CeVerbValues VerbState(Pawn pawn, Verb verb);
         WeaponSummary Weapon(Verb verb, WeaponSummary values);
         WeaponSummary ForMode(Pawn pawn, Verb verb, CeAimMode mode, WeaponSummary values, float recoil);

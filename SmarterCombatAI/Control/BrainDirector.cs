@@ -69,6 +69,14 @@ namespace SmarterCombatAI.Control
 
         public static BrainDirector Instance => instance;
 
+        public override void LoadedGame()
+        {
+            // RimWorld saves the queue, but combat intents are rebuilt after loading.
+            foreach (Map map in Find.Maps)
+                foreach (Pawn pawn in map.mapPawns.AllPawnsSpawned)
+                    Actuator.DiscardSuspendedIntents(pawn);
+        }
+
         /// <summary>A decision source that replaces the configured one, for the in-game tests; null lets the settings choose.</summary>
         public static IDecisionSource SourceOverride { get; set; }
 
@@ -472,6 +480,7 @@ namespace SmarterCombatAI.Control
             }
             else if (state.Controlled)
             {
+                Actuator.DiscardSuspendedIntents(pawn);
                 if (state.TierVersion != tierVersion || tick < state.TierTick || tick - state.TierTick >= TierRecheckTicks)
                 {
                     state.Tier = BrainControl.Tier(pawn, state.Tier);
@@ -626,6 +635,7 @@ namespace SmarterCombatAI.Control
             ControlledCount--;
             controlled.Remove(state);
             bool intentJob = Actuator.RunsIntentJob(pawn);
+            Actuator.DiscardSuspendedIntents(pawn);
             Building_Turret mannedTurret = state.Intent.Kind == IntentKind.ManTurret
                 ? state.Intent.Target.Thing as Building_Turret
                 : null;

@@ -31,10 +31,8 @@ namespace SmarterCombatAI.Observation
     /// its role in the fight and the cells its team fights toward. Reused between decisions.
     /// </summary>
     /// <remarks>
-    /// Teams: the game has none, so a pawn's teammates are the spawned, living humanlike pawns of its
-    /// faction or of a faction allied to it (FactionRelationKind.Ally), prisoners excluded. Enemies are
-    /// the simulator's rule: every spawned, living pawn GenHostility.HostileTo the pawn that its
-    /// psychological invisibility does not hide from it, animals and mechanoids included.
+    /// Teammates come from the pawn's faction and its allies. Enemies include visible hostile
+    /// animals and mechanoids. Peaceful noncombatants and idle hive defenders are excluded.
     /// </remarks>
     public sealed class DecisionContext : IDisposable
     {
@@ -223,7 +221,8 @@ namespace SmarterCombatAI.Observation
 
         internal static bool CanBeEnemy(Pawn pawn, int tick, int memory) =>
             !pawn.Fogged() && !pawn.IsPsychologicallyInvisible() &&
-            !CombatSense.IsPeacefulColonyNonCombatant(pawn, tick, memory);
+            !CombatSense.IsPeacefulColonyNonCombatant(pawn, tick, memory) &&
+            !CombatSense.IsIdleHiveDefender(pawn, tick, memory);
 
         /// <summary>VerbTracker.PrimaryVerb of the pawn's primary equipment, when it does not melee.</summary>
         public static VerbSlot PrimarySlot(Pawn pawn)

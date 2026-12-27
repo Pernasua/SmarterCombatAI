@@ -106,6 +106,7 @@ namespace SmarterCombatAI.Observation
 
             // These generators use current structures and RimWorld's random stream.
             Breach(cells);
+            RemoveUnavailableCells(cells);
             Random(cells);
             picks[0] = new CandidatePick
             {
@@ -116,6 +117,21 @@ namespace SmarterCombatAI.Observation
             CandidateSelection.Select(cells.Ranked, ctx.Tier.MaxCandidates, currentFrame.Candidates.Capacity,
                 picks, next, taken, BreathableRetreat(cells.Cells));
             return cells;
+        }
+
+        // Fog and player areas can change while a worker ranks cells. Read both on the game thread.
+        private bool CanOffer(IntVec3 cell) => !cell.Fogged(map) && cell.InAllowedArea(me);
+
+        private void RemoveUnavailableCells(CandidatePool cells)
+        {
+            foreach (List<int> ranked in cells.Ranked)
+            {
+                for (int i = ranked.Count - 1; i >= 0; i--)
+                {
+                    if (!CanOffer(cells.Cells[ranked[i]].Cell))
+                        ranked.RemoveAt(i);
+                }
+            }
         }
 
         private void WriteRows(CandidatePool cells)
@@ -145,7 +161,9 @@ namespace SmarterCombatAI.Observation
             int best = -1;
             for (int i = 0; i < pool.Count; i++)
             {
-                if ((best < 0 || pool[i].Travel < pool[best].Travel) && pool[i].Cell.GetVacuum(map) < 0.5f) best = i;
+                if ((best < 0 || pool[i].Travel < pool[best].Travel) && CanOffer(pool[i].Cell)
+                    && pool[i].Cell.GetVacuum(map) < 0.5f)
+                    best = i;
             }
             return best;
         }
@@ -290,7 +308,7 @@ namespace SmarterCombatAI.Observation
                 for (int draw = 0; draw < CandidateGenerators.RankedPerGenerator; draw++)
                 {
                     int index = Rand.Range(0, pool.Count);
-                    if (pool[index].Cell == me.Position)
+                    if (pool[index].Cell == me.Position || !CanOffer(pool[index].Cell))
                     {
                         continue;
                     }
@@ -433,11 +451,10 @@ namespace SmarterCombatAI.Observation
 
             foreach (MeleeFight fight in inputs.Fights)
             {
-                IntVec3 enemy = fight.EnemyPos;
-                if (VerbUtility.InterceptChanceFactorFromDistance(cell.ToVector3Shifted(), fight.AllyPos) == 0f
-                    && cell.DistanceToSquared(enemy) > fight.AllyPos.DistanceToSquared(enemy))
+                if (ranking.CanSupport(cell, fight))
                 {
                     v.FriendlyFireFree = true;
+                    break;
                 }
             }
 

@@ -67,13 +67,13 @@ namespace SmarterCombatAI.Control
                 return BrainDecision.Continue();
             }
 
-            if (pawn.stances.curStance is Stance_Warmup aim && aim.focusTarg.Thing is Pawn aimed && Standing(aimed, pawn))
+            if (pawn.stances.curStance is Stance_Warmup aim && aim.focusTarg.Thing is Pawn aimed && IsTarget(aimed, pawn))
             {
                 return BrainDecision.Continue();
             }
 
             BrainIntent intent = state.Intent;
-            if (intent.Kind == IntentKind.Attack && !state.IntentFailed && intent.Target.Thing is Pawn held && Standing(held, pawn)
+            if (intent.Kind == IntentKind.Attack && !state.IntentFailed && intent.Target.Thing is Pawn held && IsTarget(held, pawn)
                 && StillAttackable(pawn, held, intent.Verb, control))
             {
                 return BrainDecision.Continue();
@@ -106,7 +106,8 @@ namespace SmarterCombatAI.Control
             return BrainDecision.Continue();
         }
 
-        private static bool Standing(Pawn target, Pawn pawn) => target.Spawned && !target.Dead && !target.Downed && target.HostileTo(pawn);
+        private static bool IsTarget(Pawn target, Pawn pawn) =>
+            CombatSense.AttackTargetAvailable(target) && target.HostileTo(pawn);
 
         private static bool StillAttackable(Pawn pawn, Pawn target, Verb verb, DutyControl control)
         {

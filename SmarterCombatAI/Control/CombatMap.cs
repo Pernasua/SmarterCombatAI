@@ -52,6 +52,7 @@ namespace SmarterCombatAI.Control
         internal ShelteredWork.MapShelterSnapshot Shelter;
 
         internal MapBuildingCache Buildings { get; }
+        internal readonly HashSet<CompHunterDrone> HunterDrones = new();
 
         public CombatMap(Map map) : base(map)
         {
@@ -100,12 +101,20 @@ namespace SmarterCombatAI.Control
             Targets.ClearStaticCache();
         }
 
-        internal void PawnsChanged()
+        internal void PawnsChanged(Pawn pawn, bool spawned)
         {
             // Spawning and despawning can happen between two decisions in the same tick.
             uncoveredTick = -1;
             scanTick = -1;
             Shelter = null;
+
+            // Keep the hazard scan independent of the number of pawns on the map.
+            CompHunterDrone drone = pawn.GetComp<CompHunterDrone>();
+            if (drone == null) return;
+            if (spawned)
+                HunterDrones.Add(drone);
+            else
+                HunterDrones.Remove(drone);
         }
 
         private Side SideFor(Faction faction, int tick, BrainSettings settings)
@@ -331,7 +340,8 @@ namespace SmarterCombatAI.Control
             // Dormant, incapacitated and peaceful pawns do not send a squad back to vanilla.
             foreach (Pawn other in uncovered)
             {
-                if (CombatSense.IsActiveHostileCombatant(other, faction, tick, engagementMemory))
+                if (CombatSense.IsActiveHostileCombatant(other, faction, tick, engagementMemory)
+                    && !Coverage.CanObserveNative(other))
                 {
                     return other;
                 }
@@ -341,8 +351,7 @@ namespace SmarterCombatAI.Control
             {
                 foreach (Pawn other in uncovered)
                 {
-                    if (other != pawn && other.Spawned && Coverage.OwnSide(other, faction)
-                        && CombatSense.Engaged(other, tick, engagementMemory))
+                    if (other != pawn && other.Spawned && Coverage.IsUnsupportedAlly(other, faction, tick, engagementMemory))
                     {
                         return other;
                     }

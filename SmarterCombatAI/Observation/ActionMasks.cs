@@ -11,8 +11,7 @@ namespace SmarterCombatAI.Observation
     /// <list type="bullet">
     /// <item>Continue is always legal; nothing else is for a dead, downed or unspawned pawn.</item>
     /// <item>Idle is legal for a pawn that can act; a stunned pawn may only Continue or Idle.</item>
-    /// <item>Move(row) for each candidate row inside the pawn's allowed area (control's
-    /// BrainControl.TryGetAllowedArea), row 0, its own cell, always.</item>
+    /// <item>Move within the pawn's duty and player area. The current cell is always legal.</item>
     /// <item>Attack when any attack option of the Attack part (<see cref="AttackMask"/>) is legal.</item>
     /// </list>
     /// </summary>
@@ -38,11 +37,11 @@ namespace SmarterCombatAI.Observation
                 return;
             }
 
-            bool hasArea = BrainControl.TryGetAllowedArea(context.Pawn, out IntVec3 center, out float radius);
+            DutyControl control = ControlTable.ForPawn(context.Pawn);
             bool anyMove = false;
             for (int row = 0; row < frame.Candidates.Count && row < layout.MoveSize; row++)
             {
-                bool legal = row == 0 || !hasArea || frame.Candidates[row].InHorDistOf(center, radius);
+                bool legal = row == 0 || control.AreaContains(frame.Candidates[row]);
                 mask[layout.MoveOffset + row] = legal ? (byte)1 : (byte)0;
                 anyMove |= legal;
             }

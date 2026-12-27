@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using RimWorld;
 using SmarterCombatAI.Brain.Observation;
+using SmarterCombatAI.Control;
 using UnityEngine;
 using Verse;
 
@@ -63,14 +64,15 @@ namespace SmarterCombatAI.Observation
 
             // A weapon on the ground has no caster for EffectiveRange. Apply its own modifier.
             values.Range = verb.verbProps.range * weapon.GetStatValue(StatDefOf.RangedWeapon_RangeMultiplier);
-            ProjectileProperties projectile = (verb.GetProjectile() ?? verb.verbProps.defaultProjectile)?.projectile;
-            if (projectile?.damageDef == null)
+            ThingDef round = verb.GetProjectile() ?? verb.verbProps.defaultProjectile;
+            if (round?.projectile?.damageDef == null)
             {
                 return values;
             }
 
-            float perShot = projectile.GetDamageAmount(weapon);
-            values.ArmorPenetration = projectile.GetArmorPenetration(weapon);
+            float perShot = round.projectile.GetDamageAmount(weapon);
+            values.ArmorPenetration = CeDetector.Api?.WeaponOptionPenetration(round, weapon)
+                ?? round.projectile.GetArmorPenetration(weapon);
             int burst = Mathf.Max(verb.BurstShotCount, 1);
             int cycle = verb.WarmupTime.SecondsToTicks() + weapon.GetStatValue(StatDefOf.RangedWeapon_Cooldown).SecondsToTicks()
                 + (burst - 1) * verb.TicksBetweenBurstShots;

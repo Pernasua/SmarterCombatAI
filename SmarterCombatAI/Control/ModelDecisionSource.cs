@@ -215,17 +215,9 @@ namespace SmarterCombatAI.Control
         private static bool TargetsStillValid(in BrainDecision decision)
         {
             if (decision.Kind == ActionKind.Attack)
-            {
-                if (decision.Target.HasThing)
-                {
-                    Thing t = decision.Target.Thing;
-                    if (t == null || t.Destroyed || !t.Spawned || (t is Pawn p && (p.Dead || p.Downed)))
-                    {
-                        return false;
-                    }
-                }
-            }
-            else if (decision.Kind == ActionKind.UseAbility)
+                return !decision.Target.HasThing || CombatSense.AttackTargetAvailable(decision.Target.Thing);
+
+            if (decision.Kind == ActionKind.UseAbility)
             {
                 if (decision.Target.HasThing)
                 {

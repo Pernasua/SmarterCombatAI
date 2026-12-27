@@ -260,6 +260,13 @@ namespace SmarterCombatAI.Control
                 && stance.verb == null && stance.focusTarg.Thing is Building_Door;
         }
 
+        private static bool IsClosedDoor(Region region)
+        {
+            // Hostiles can enter an open door even when it will close soon and FreePassage is false.
+            Building_Door door = region.door;
+            return door != null && !door.Open && !door.FreePassage;
+        }
+
         private static MapShelterSnapshot GetOrBuildSnapshot(Map map, Faction playerFaction, int tick)
         {
             CombatMap combat = map.GetComponent<CombatMap>();
@@ -274,7 +281,6 @@ namespace SmarterCombatAI.Control
             var hostilePositions = new List<IntVec3>(16);
             int engagementMemory = BrainControl.Settings?.EngagementMemoryTicks ?? InCombatRule.DefaultEngagementMemoryTicks;
 
-            TraverseParms noPassClosed = TraverseParms.For(TraverseMode.NoPassClosedDoors, Danger.Deadly);
             var entrySeeds = new List<Region>(16);
 
             foreach (IAttackTarget target in map.attackTargetsCache.TargetsHostileToFaction(playerFaction))
@@ -322,7 +328,7 @@ namespace SmarterCombatAI.Control
 
                 RegionTraverser.BreadthFirstTraverse(
                     seed,
-                    (Region from, Region to) => to.Allows(noPassClosed, isDestination: false),
+                    (Region from, Region to) => !IsClosedDoor(to),
                     (Region r) =>
                     {
                         hostileRegions.Add(r);
@@ -337,7 +343,7 @@ namespace SmarterCombatAI.Control
             {
                 foreach (Region nb in hr.Neighbors)
                 {
-                    if (nb != null && nb.valid && nb.IsDoorway && nb.door != null && !nb.door.FreePassage)
+                    if (nb != null && nb.valid && IsClosedDoor(nb))
                     {
                         exteriorDoorIds.Add(nb.door.thingIDNumber);
                     }

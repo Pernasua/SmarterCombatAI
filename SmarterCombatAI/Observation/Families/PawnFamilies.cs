@@ -369,7 +369,7 @@ namespace SmarterCombatAI.Observation.Families
 
             w.Flag(meleeReachable, eta >= 0);
             w.Ticks(meleeEta, eta > 0 ? eta : 0);
-            w.Flag(allyInLineOfFire, lineOfFire.HasStandingTeammate(context, enemy));
+            w.Flag(allyInLineOfFire, lineOfFire.HasStandingTeammate(context, enemy, builder.UsesCombatExtended));
             if (builder.UsesCombatExtended)
             {
                 var againstThem = snap.CeArmor.DamageShares(myPenetration);
@@ -409,8 +409,8 @@ namespace SmarterCombatAI.Observation.Families
         }
 
         /// <summary>
-        /// A standing teammate on the line of sight from the pawn to the enemy (the ends left out) where a
-        /// shot could hit it (VerbUtility.InterceptChanceFactorFromDistance above 0). One visitor, reused.
+        /// Checks intervening teammates only. CE projectiles can hit a close ally inside
+        /// the distance where vanilla suppresses friendly fire.
         /// </summary>
         private sealed class LineOfFire
         {
@@ -419,6 +419,7 @@ namespace SmarterCombatAI.Observation.Families
             private IntVec3 start;
             private IntVec3 end;
             private Vector3 origin;
+            private bool combatExtended;
             private bool found;
 
             public LineOfFire()
@@ -426,7 +427,7 @@ namespace SmarterCombatAI.Observation.Families
                 visit = Visit;
             }
 
-            public bool HasStandingTeammate(DecisionContext decision, Pawn enemy)
+            public bool HasStandingTeammate(DecisionContext decision, Pawn enemy, bool combatExtended)
             {
                 List<Pawn> mates = decision.Teammates;
                 int mateCount = mates.Count;
@@ -467,6 +468,7 @@ namespace SmarterCombatAI.Observation.Families
                 start = s;
                 end = e;
                 origin = s.ToVector3Shifted();
+                this.combatExtended = combatExtended;
                 found = false;
                 GenSight.PointsOnLineOfSight(start, end, visit);
                 context = null;
@@ -483,7 +485,8 @@ namespace SmarterCombatAI.Observation.Families
                 List<Pawn> mates = context.Teammates;
                 for (int i = 0; i < mates.Count; i++)
                 {
-                    if (!mates[i].Downed && mates[i].Position == cell && VerbUtility.InterceptChanceFactorFromDistance(origin, cell) > 0f)
+                    if (!mates[i].Downed && mates[i].Position == cell
+                        && (combatExtended || VerbUtility.InterceptChanceFactorFromDistance(origin, cell) > 0f))
                     {
                         found = true;
                         return;

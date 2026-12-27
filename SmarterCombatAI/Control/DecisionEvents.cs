@@ -35,7 +35,7 @@ namespace SmarterCombatAI.Control
                 if (!state.Controlled)
                     continue;
 
-                bool walking = state.IntentJobId >= 0 && Walks(state.Intent);
+                bool walking = state.IntentJobId >= 0 && state.Intent.Walks;
                 if (walking || state.Intent.Kind == IntentKind.ManTurret)
                     Actuator.FailIntent(state);
             }
@@ -50,10 +50,16 @@ namespace SmarterCombatAI.Control
                     continue;
                 }
 
-                if (state.Intent.Kind == IntentKind.Attack && !state.IntentFailed && TargetGone(state.Intent.Target.Thing))
+                if (state.Intent.Kind == IntentKind.Attack && !state.IntentFailed
+                    && state.Intent.Target.HasThing && !CombatSense.AttackTargetAvailable(state.Intent.Target.Thing))
                 {
                     Actuator.FailIntent(state);
                     state.Notify(DecisionEvent.TargetDown, tick);
+                }
+                else if (!state.IntentFailed && state.Intent.LeavesPlayerArea(pawn))
+                {
+                    // The target can move or the player can redraw the area during a chase.
+                    Actuator.FailIntent(state);
                 }
 
                 RefreshManning(state, tick);
@@ -95,20 +101,6 @@ namespace SmarterCombatAI.Control
             }
 
             WatchExplosives(controlled, tick);
-        }
-
-        private static bool Walks(BrainIntent intent)
-        {
-            return intent.Kind == IntentKind.Move
-                || (intent.Kind == IntentKind.Attack && intent.Verb != null && intent.Verb.verbProps.IsMeleeAttack);
-        }
-
-        private static bool TargetGone(Thing target)
-        {
-            if (target == null)
-                return false;
-
-            return target.Destroyed || !target.Spawned || (target is Pawn victim && (victim.Dead || victim.Downed));
         }
 
         // Gear and hediffs can reorder or replace abilities while another one is cooling down.

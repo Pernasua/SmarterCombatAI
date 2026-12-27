@@ -13,6 +13,11 @@ namespace SmarterCombatAI
         [MayRequireOdyssey]
         public static MapGeneratorDef SCA_DemoOrbit;
 
+        [MayRequireOdyssey]
+        public static ThingDef OxygenPump;
+        [MayRequire("vanillaexpanded.gravship")]
+        public static ThingDef VGE_IndustrialOxygenPump;
+
         // These Core definitions have no field in the game's DefOf classes.
         public static StatDef MeleeArmorPenetration;
         public static StatDef MeleeWeapon_AverageArmorPenetration;

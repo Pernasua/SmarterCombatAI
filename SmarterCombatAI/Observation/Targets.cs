@@ -209,7 +209,7 @@ namespace SmarterCombatAI.Observation
             {
                 MapBuildingCache.CachedStructureEntry entry = candidates[i];
                 Building building = entry.Building;
-                if (!building.Spawned || building.Destroyed)
+                if (!IsKnownTarget(building))
                 {
                     continue;
                 }
@@ -271,7 +271,7 @@ namespace SmarterCombatAI.Observation
             {
                 Thing item = explosiveItems[i];
                 // A burning wick is a hazard even when the item cannot be attacked.
-                if (!item.Spawned || item.Destroyed || item.def.category != ThingCategory.Item
+                if (!IsKnownTarget(item) || item.def.category != ThingCategory.Item
                     || !item.def.useHitPoints || !item.def.destroyable)
                 {
                     continue;
@@ -289,6 +289,9 @@ namespace SmarterCombatAI.Observation
             Order.Origin = context.Pawn.Position;
             Structures.Sort(Order);
         }
+
+        // The map cache also contains structures in rooms nobody has explored yet.
+        private static bool IsKnownTarget(Thing thing) => thing.Spawned && !thing.Destroyed && !thing.Fogged();
 
         private StructureRelation RelationOfCached(DecisionContext context, Thing thing)
         {
@@ -371,7 +374,7 @@ namespace SmarterCombatAI.Observation
 
         private void Consider(DecisionContext context, Building building, bool hasCover, bool hasBlockers, int tick, bool skipInfraCheck)
         {
-            if (!building.Spawned || building.Destroyed)
+            if (!IsKnownTarget(building))
             {
                 return;
             }
@@ -606,7 +609,7 @@ namespace SmarterCombatAI.Observation
                     }
                 }
 
-                if (found != null && !blockers.Contains(found))
+                if (found != null && IsKnownTarget(found) && !blockers.Contains(found))
                 {
                     blockers.Add(found);
                 }

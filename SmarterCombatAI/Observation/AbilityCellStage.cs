@@ -201,7 +201,7 @@ namespace SmarterCombatAI.Observation
 
         private void Add(AbilityCellGenerator generator, IntVec3 cell)
         {
-            if (cell.InBounds(map))
+            if (cell.InBounds(map) && !cell.Fogged(map))
             {
                 lists.Add(generator, map.cellIndices.CellToIndex(cell));
             }

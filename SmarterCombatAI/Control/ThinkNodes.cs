@@ -145,6 +145,12 @@ namespace SmarterCombatAI.Control
             }
 
             BrainIntent intent = state.Intent;
+            if (intent.LeavesPlayerArea(pawn))
+            {
+                state.IntentFailed = true;
+                return Actuator.HoldJob();
+            }
+
             switch (intent.Kind)
             {
                 case IntentKind.Move:

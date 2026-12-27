@@ -214,7 +214,7 @@ namespace SmarterCombatAI.Observation
             if (pawn == null || turret == null || !pawn.Spawned || pawn.Dead || pawn.Downed
                 || !pawn.RaceProps.ToolUser || !turret.Spawned || turret.Map != pawn.Map
                 || !turret.def.hasInteractionCell || turret.Faction == null || turret.Faction != pawn.Faction
-                || turret.IsForbidden(pawn) || turret.IsBurning()
+                || turret.IsForbidden(pawn) || CombatFires.IsBurning(turret)
                 || !pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation))
             {
                 return false;
@@ -483,12 +483,7 @@ namespace SmarterCombatAI.Observation
             LocalTargetInfo order = TurretOrderTarget(pawn, target);
             if (order.HasThing)
             {
-                if (!pawn.HostileTo(order.Thing))
-                {
-                    return false;
-                }
-
-                if (order.Thing is Pawn victim && (victim.Downed || victim.Dead))
+                if (!CombatSense.AttackTargetAvailable(order.Thing) || !pawn.HostileTo(order.Thing))
                 {
                     return false;
                 }

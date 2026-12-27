@@ -33,7 +33,7 @@ namespace SmarterCombatAI.Observation
 
             // Hoist per-decision slot lookups and CE aim-mode masks outside the target loop so CE
             // evaluates AimedShot / Snapshot / SuppressFire in a single ballistic pass per target.
-            bool hasArea = BrainControl.TryGetAllowedArea(pawn, out IntVec3 areaCenter, out float areaRadius);
+            DutyControl control = ControlTable.ForPawn(pawn);
             bool ceModes = verbs == CeAimModes.Slots.Count;
             VerbSlot primary = context.Primary;
             VerbSlot melee = context.Melee;
@@ -95,7 +95,7 @@ namespace SmarterCombatAI.Observation
 
                     if (ceModes)
                     {
-                        if (ceReadyModes != CeAimMask.None && TargetAllowedBase(context, target, melee: false, hasArea, areaCenter, areaRadius)
+                        if (ceReadyModes != CeAimMask.None && TargetAllowedBase(context, target, melee: false, control)
                             && (target.HasThing || primary.CanTargetLocations))
                         {
                             bool zeroFillBlocked = target.HasThing && !(target.Thing is Pawn)
@@ -112,7 +112,7 @@ namespace SmarterCombatAI.Observation
                         }
 
                         if (meleeCol >= 0 && melee.Present && target.HasThing
-                            && TargetAllowedBase(context, target, melee: true, hasArea, areaCenter, areaRadius))
+                            && TargetAllowedBase(context, target, melee: true, control))
                         {
                             bool canMelee = FloodTouches(context, target.Thing)
                                 || CombatReachability.CanReach(pawn, target, PathEndMode.Touch);
@@ -125,7 +125,7 @@ namespace SmarterCombatAI.Observation
                         {
                             string name = layout.VerbSlots[v];
                             VerbSlot slot = context.SlotNamed(name);
-                            if (!slot.Present || !TargetAllowedBase(context, target, slot.Melee, hasArea, areaCenter, areaRadius)
+                            if (!slot.Present || !TargetAllowedBase(context, target, slot.Melee, control)
                                 || (!target.HasThing && !slot.CanTargetLocations))
                             {
                                 continue;
@@ -239,15 +239,10 @@ namespace SmarterCombatAI.Observation
                 return false;
             }
 
-            IntVec3 center = default;
-            float radius = 0f;
-            bool hasArea = melee && BrainControl.TryGetAllowedArea(pawn, out center, out radius);
-
-            return TargetAllowedBase(context, target, melee, hasArea, center, radius);
+            return TargetAllowedBase(context, target, melee, melee ? ControlTable.ForPawn(pawn) : default);
         }
 
-        private static bool TargetAllowedBase(DecisionContext context, LocalTargetInfo target, bool melee,
-            bool hasArea, IntVec3 areaCenter, float areaRadius)
+        private static bool TargetAllowedBase(DecisionContext context, LocalTargetInfo target, bool melee, DutyControl control)
         {
             if (!target.IsValid)
             {
@@ -258,14 +253,14 @@ namespace SmarterCombatAI.Observation
             Thing thing = target.Thing;
             if (thing != null)
             {
-                if (!thing.Spawned || thing.Destroyed || thing == pawn)
+                if (thing == pawn || !CombatSense.AttackTargetAvailable(thing))
                 {
                     return false;
                 }
 
                 if (thing is Pawn victim)
                 {
-                    if (victim.Downed || victim.ThreatDisabled(pawn))
+                    if (victim.ThreatDisabled(pawn))
                     {
                         return false;
                     }
@@ -283,7 +278,7 @@ namespace SmarterCombatAI.Observation
                 return false;
             }
 
-            return !melee || !hasArea || target.Cell.InHorDistOf(areaCenter, areaRadius);
+            return !melee || control.AreaContains(target.Cell);
         }
 
         private static bool CanAttackStructure(DecisionContext context, Thing thing)

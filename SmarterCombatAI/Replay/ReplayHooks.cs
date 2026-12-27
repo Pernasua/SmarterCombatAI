@@ -394,7 +394,7 @@ namespace SmarterCombatAI.Replay
                 Dead = pawn.Dead,
                 Spawned = pawn.Spawned,
                 StaggerTicks = pawn.stances?.stagger?.StaggerTicksLeft ?? 0,
-                Burning = pawn.HasAttachment(ThingDefOf.Fire),
+                Burning = CombatFires.AttachedTo(pawn) != null,
                 Hediffs = pawn.health.hediffSet.hediffs.Select(h => ReplayState.HediffState(h, pawn.RaceProps.body)).ToArray(),
                 ApparelHp = pawn.apparel?.WornApparel.Select(a => new { Id = a.thingIDNumber, Hp = a.HitPoints }).ToArray(),
             });

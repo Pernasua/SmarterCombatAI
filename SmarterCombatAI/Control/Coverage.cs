@@ -4,6 +4,8 @@ using System.Text;
 using LudeonTK;
 using RimWorld;
 using SmarterCombatAI.Brain.Control;
+using SmarterCombatAI.Brain.Observation;
+using SmarterCombatAI.Observation;
 using Verse;
 
 namespace SmarterCombatAI.Control
@@ -60,9 +62,19 @@ namespace SmarterCombatAI.Control
             return tracked;
         }
 
-        /// <summary>Vanilla organic animal races covered as hostile manhunter combatants (never brain-driven).</summary>
-        public static bool CoveredAnimalRace(ThingDef def) => def.race != null
-            && def.race.Animal && Has(CoverageKind.ManhunterRace, def.defName);
+        /// <summary>Animals the model can observe as enemies. RimWorld still controls them.</summary>
+        public static bool CoveredAnimalRace(ThingDef def)
+        {
+            if (def?.category != ThingCategory.Pawn || def.race?.Animal != true)
+                return false;
+
+            if (Has(CoverageKind.ManhunterRace, def.defName))
+                return true;
+
+            // Ordinary modded animals use the same live health, armor and melee stats as manhunters.
+            // Keep unrecognized special races and animals with additional attacks out of this path.
+            return !def.race.Insect && !def.race.Dryad && def.tools?.Count > 0 && def.Verbs.Count == 0;
+        }
 
         /// <summary>
         /// Cache the result for tracked pawns between coverage checks.
@@ -110,12 +122,58 @@ namespace SmarterCombatAI.Control
             return "";
         }
 
+        // Observation does not give the brain control of this pawn's jobs or abilities.
+        internal static bool CanObserveNative(Pawn pawn)
+        {
+            var weapon = pawn.equipment?.Primary;
+            if (pawn.IsMutant)
+            {
+                // JobGiver_ShamblerFight disables inherited abilities, including a gorehulk's spine attack.
+                if (pawn.mutant.Def == MutantDefOf.Shambler)
+                    return weapon == null && pawn.mutant.Def.tools?.Count > 0;
+
+                if (!pawn.IsGhoul)
+                    return false;
+            }
+
+            if (pawn.RaceProps.Humanlike && !pawn.DevelopmentalStage.Adult())
+                return false;
+
+            // Custom pawn classes (e.g. vehicles), secondary guns and special attacks need their own inputs.
+            if (pawn.def.thingClass != typeof(Pawn) || pawn.def.Verbs.Count != 0
+                || pawn.TryGetComp<CompTurretGun>() != null || pawn.TryGetComp<CompRevenant>() != null
+                || pawn.abilities?.AllAbilitiesForReading.Exists(UnsupportedAttack) == true)
+                return false;
+
+            if (weapon == null || weapon.def.IsMeleeWeapon)
+                return pawn.kindDef.canMeleeAttack && (pawn.def.tools?.Count > 0 || weapon != null);
+
+            if (weapon.def.Verbs.Count != 1)
+                return false;
+
+            Verb shot = pawn.equipment.PrimaryEq?.PrimaryVerb;
+            return shot?.verbProps.LaunchesProjectile == true
+                && shot.GetProjectile()?.projectile is { flyOverhead: false };
+        }
+
+        private static bool UnsupportedAttack(Ability ability)
+        {
+            AbilityDef def = ability.def;
+            return (def.hostile || def.targetRequired)
+                && !Usables.IsCovered(def, ModelHost.Source?.UsableSet ?? UsableSet.V4);
+        }
+
         /// <summary>Whether the pawn is on the side's own team: its faction, or a faction allied to it.</summary>
         public static bool OwnSide(Pawn pawn, Faction side)
         {
             Faction faction = pawn.Faction;
             return faction != null && (faction == side || faction.RelationKindWith(side) == FactionRelationKind.Ally);
         }
+
+        // Some native enemies can be observed but don't qualify for a teammate row.
+        internal static bool IsUnsupportedAlly(Pawn pawn, Faction side, int tick, int memory) =>
+            OwnSide(pawn, side) && CombatSense.Engaged(pawn, tick, memory)
+            && !(DecisionContext.CanBeTeammate(pawn) && CanObserveNative(pawn));
 
         /// <summary>A race outside coverage: what kind of pawn it is, and its def.</summary>
         public static string RaceGap(Pawn pawn)
@@ -156,12 +214,9 @@ namespace SmarterCombatAI.Control
             text.AppendLine("Smarter Combat AI coverage report");
             text.AppendLine("Simulator pack: game " + known.Meta("game_version") + ", source hash " + known.Meta("source_hash"));
             var races = DefDatabase<ThingDef>.AllDefs.Where(d => d.category == ThingCategory.Pawn && d.race != null);
-            Section(text, "Humanlike races", races.Where(d => d.race.Humanlike).Select(d => d.defName),
-                n => Has(CoverageKind.Race, n));
-            Section(text, "Mechanoid races", races.Where(d => d.race.IsMechanoid).Select(d => d.defName),
-                n => Has(CoverageKind.Race, n));
-            Section(text, "Manhunter / animal races", races.Where(d => d.race.Animal).Select(d => d.defName),
-                n => Has(CoverageKind.ManhunterRace, n));
+            Section(text, "Humanlike races", races.Where(d => d.race.Humanlike), d => Has(CoverageKind.Race, d.defName));
+            Section(text, "Mechanoid races", races.Where(d => d.race.IsMechanoid), d => Has(CoverageKind.Race, d.defName));
+            Section(text, "Manhunter / animal races", races.Where(d => d.race.Animal), CoveredAnimalRace);
             text.AppendLine("Gear, genes and health effects contribute through live stats. Unknown abilities are skipped.");
 
             Map map = Find.CurrentMap;
@@ -184,9 +239,10 @@ namespace SmarterCombatAI.Control
                 int memory = SmarterCombatAI.Settings.SmarterCombatAIMod.Settings.EngagementMemoryTicks;
                 foreach (Faction faction in combatants.Select(p => p.Faction).Where(f => f != null).Distinct())
                 {
-                    List<string> enemies = uncovered.Where(p => CombatSense.IsActiveHostileCombatant(p, faction, tick, memory))
+                    List<string> enemies = uncovered.Where(p => CombatSense.IsActiveHostileCombatant(p, faction, tick, memory)
+                                                              && !CanObserveNative(p))
                         .Select(p => p.LabelShort + " (" + GapOf(p) + ")").ToList();
-                    List<string> allies = uncovered.Where(p => OwnSide(p, faction) && CombatSense.Engaged(p, tick, memory))
+                    List<string> allies = uncovered.Where(p => IsUnsupportedAlly(p, faction, tick, memory))
                         .Select(p => p.LabelShort + " (" + GapOf(p) + ")").ToList();
                     text.AppendLine("  " + faction.Name + ": enemies " + (enemies.Count == 0 ? "covered" : "uncovered, " + string.Join(", ", enemies))
                                     + "; allies fighting " + (allies.Count == 0 ? "covered" : "uncovered, " + string.Join(", ", allies)));
@@ -202,10 +258,10 @@ namespace SmarterCombatAI.Control
             Log.Message(Report());
         }
 
-        private static void Section(StringBuilder text, string title, IEnumerable<string> names, System.Func<string, bool> covered)
+        private static void Section(StringBuilder text, string title, IEnumerable<ThingDef> races, System.Func<ThingDef, bool> covered)
         {
-            List<string> all = names.Distinct().OrderBy(n => n).ToList();
-            List<string> outside = all.Where(n => !covered(n)).ToList();
+            List<ThingDef> all = races.ToList();
+            List<string> outside = all.Where(d => !covered(d)).Select(d => d.defName).OrderBy(n => n).ToList();
             text.AppendLine(title + ": " + (all.Count - outside.Count) + " covered, " + outside.Count + " uncovered"
                             + (outside.Count > 0 ? ": " + string.Join(", ", outside) : ""));
         }

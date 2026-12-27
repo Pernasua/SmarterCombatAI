@@ -10,7 +10,7 @@ namespace SmarterCombatAI.Observation
 {
     internal readonly record struct CandidateThreat(IntVec3 Pos, float Range, float MyMinRange, bool CanBenefitFromCover);
 
-    internal readonly record struct MeleeFight(IntVec3 AllyPos, IntVec3 EnemyPos);
+    internal readonly record struct MeleeFight(IntVec3 AllyPos, IntVec3 EnemyPos, bool CombatExtended);
 
     /// <summary>Only the game thread reads pawns and verbs. Ranking uses the values captured here.</summary>
     internal sealed class CandidateInputs
@@ -84,7 +84,7 @@ namespace SmarterCombatAI.Observation
 
                 Pawn opponent = MeleeOpponent(ally, context.Enemies);
                 if (opponent != null && !opponent.Downed)
-                    Fights.Add(new MeleeFight(ally.Position, opponent.Position));
+                    Fights.Add(new MeleeFight(ally.Position, opponent.Position, ce));
             }
 
             CollectCrossfire(context, ranged, nearest, builder.TeammateAims);

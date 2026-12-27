@@ -72,7 +72,7 @@ namespace SmarterCombatAI.Observation
                 return false;
             }
 
-            return EquipOptionLegal(pawn, weapon, weapon.Position, weapon.IsBurning(), ctx);
+            return EquipOptionLegal(pawn, weapon, weapon.Position, CombatFires.IsBurning(weapon), ctx);
         }
 
         /// <summary>

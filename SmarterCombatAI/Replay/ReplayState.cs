@@ -133,7 +133,7 @@ namespace SmarterCombatAI.Replay
                 Verb = VerbName(verb),
                 PrimaryVerb = VerbName(primary),
                 VerbState = verb?.state.ToString(),
-                Burning = pawn.HasAttachment(ThingDefOf.Fire),
+                Burning = CombatFires.AttachedTo(pawn) != null,
                 Hediffs = pawn.health.hediffSet.hediffs.Select(hediff => HediffState(hediff, pawn.RaceProps.body)).ToArray(),
                 Psyfocus = pawn.psychicEntropy?.CurrentPsyfocus,
                 Entropy = pawn.psychicEntropy?.EntropyValue,
@@ -199,9 +199,9 @@ namespace SmarterCombatAI.Replay
                         explosion.damAmount,
                     });
                 }
-                else if (thing is Fire fire)
+                else if (CombatFires.TryGetSize(thing, out float fireSize))
                 {
-                    fires.Add(new { Id = fire.thingIDNumber, fire.PositionHeld.x, fire.PositionHeld.z, Size = Finite(fire.fireSize) });
+                    fires.Add(new { Id = thing.thingIDNumber, thing.PositionHeld.x, thing.PositionHeld.z, Size = Finite(fireSize) });
                 }
 
                 if (thing is ThingWithComps withComps && withComps.GetComp<CompProjectileInterceptor>() is { } interceptor)

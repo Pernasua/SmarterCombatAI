@@ -207,7 +207,7 @@ namespace SmarterCombatAI.Control
     {
         private static void Postfix(Pawn __instance, Map map, bool respawningAfterLoad)
         {
-            map.GetComponent<CombatMap>()?.PawnsChanged();
+            map.GetComponent<CombatMap>()?.PawnsChanged(__instance, spawned: true);
             if (BrainDirector.Flying.Remove(__instance) || respawningAfterLoad)
             {
                 return;
@@ -224,7 +224,7 @@ namespace SmarterCombatAI.Control
     {
         private static void Prefix(Pawn __instance)
         {
-            __instance.MapHeld?.GetComponent<CombatMap>()?.PawnsChanged();
+            __instance.MapHeld?.GetComponent<CombatMap>()?.PawnsChanged(__instance, spawned: false);
             BrainDirector.NotifyEnemiesOf(__instance, __instance.MapHeld, DecisionEvent.EnemyLeft);
         }
     }

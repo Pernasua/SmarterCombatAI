@@ -100,6 +100,13 @@ namespace SmarterCombatAI.Control
         public CeAimMode AimMode;
         public int ChangedTick;
 
+        internal bool Walks => Kind == IntentKind.Move ||
+            (Kind == IntentKind.Attack && Verb != null && Verb.verbProps.IsMeleeAttack);
+
+        internal bool LeavesPlayerArea(Pawn pawn) =>
+            Walks && pawn.playerSettings != null && Target.IsValid && Target.Cell.InBounds(pawn.Map)
+            && !Target.Cell.InAllowedArea(pawn);
+
         public static BrainIntent None => new BrainIntent { Kind = IntentKind.Native, Target = LocalTargetInfo.Invalid, ChangedTick = -1 };
 
         /// <summary>The same intent as the simulator compares them: kind, target and verb.</summary>

@@ -22,6 +22,7 @@ namespace SmarterCombatAI.Control
     public struct DutyControl
     {
         public bool Controlled;
+        internal Area PlayerArea;
         public bool HasArea;
         public IntVec3 AreaCenter;
         public float AreaRadius;
@@ -31,7 +32,8 @@ namespace SmarterCombatAI.Control
 
         public bool AllowManTurret => !DisallowManTurret;
 
-        public bool AreaContains(IntVec3 cell) => !HasArea || cell.InHorDistOf(AreaCenter, AreaRadius);
+        public bool AreaContains(IntVec3 cell) =>
+            (!HasArea || cell.InHorDistOf(AreaCenter, AreaRadius)) && (PlayerArea == null || PlayerArea[cell]);
     }
 
     /// <summary>
@@ -126,7 +128,15 @@ namespace SmarterCombatAI.Control
             Lord lord = pawn.GetLord();
             if (lord == null)
             {
-                control.Controlled = isPlayer;
+                if (!isPlayer)
+                    return control;
+
+                // Let RimWorld bring an out-of-area pawn back before issuing combat orders.
+                Area area = pawn.Spawned ? pawn.playerSettings?.EffectiveAreaRestrictionInPawnCurrentMap : null;
+                if (area != null && area.TrueCount > 0)
+                    control.PlayerArea = area;
+
+                control.Controlled = control.AreaContains(pawn.Position);
                 return control;
             }
 

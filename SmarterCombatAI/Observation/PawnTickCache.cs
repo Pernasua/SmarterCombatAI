@@ -232,11 +232,11 @@ namespace SmarterCombatAI.Observation
 
             if (!mapFireChecked && map != null)
             {
-                mapHasFire = map.listerThings.ThingsOfDef(ThingDefOf.Fire).Count > 0;
+                mapHasFire = CombatFires.Any(map);
                 mapFireChecked = true;
             }
 
-            s.OnFire = mapHasFire && pawn.GetAttachment(ThingDefOf.Fire) != null;
+            s.OnFire = mapHasFire && CombatFires.AttachedTo(pawn) != null;
             s.AimTarget = PawnReader.AimTarget(pawn);
 
             if (builder.UsesCombatExtended)

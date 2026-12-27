@@ -151,6 +151,9 @@ namespace SmarterCombatAI.Observation.Families
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "ticksToExplode")]
         private static extern ref readonly int BatteryTicksToExplode(Building_Battery battery);
 
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "wickTicks")]
+        private static extern ref readonly int DroneTicksToBlast(CompHunterDrone drone);
+
         private readonly List<Hazard> hazards = new List<Hazard>(64);
         private readonly List<Thing> rocks = new List<Thing>();
         private readonly List<int> group = new List<int>();
@@ -274,7 +277,8 @@ namespace SmarterCombatAI.Observation.Families
 
         private void ScanWicks()
         {
-            MapBuildingCache cache = MapBuildingCache.For(map);
+            CombatMap combat = map.GetComponent<CombatMap>();
+            MapBuildingCache cache = combat.Buildings;
             foreach (Thing item in cache.ExplosiveItems())
             {
                 if (item.Spawned && !item.Destroyed)
@@ -300,6 +304,21 @@ namespace SmarterCombatAI.Observation.Families
                     }
                 }
             }
+
+            // Hunter drones carry their own fuse, separate from CompExplosive.
+            foreach (CompHunterDrone drone in combat.HunterDrones)
+            {
+                int ticks = DroneTicksToBlast(drone);
+                if (ticks <= 0 || !drone.parent.Spawned)
+                    continue;
+
+                var props = (CompProperties_HunterDrone)drone.props;
+                Hazard hazard = V1(drone.parent, 1);
+                hazard.Radius = props.explosionRadius;
+                hazard.TicksToBlast = ticks;
+                hazard.Damage = DamageKind(props.explosionDamageType);
+                hazards.Add(hazard);
+            }
         }
 
         private void AddBurningWick(Thing thing)
@@ -317,17 +336,22 @@ namespace SmarterCombatAI.Observation.Families
 
         private void ScanFires()
         {
-            List<Thing> fires = map.listerThings.ThingsInGroup(ThingRequestGroup.Fire);
+            AddFires(map.listerThings.ThingsInGroup(ThingRequestGroup.Fire));
+            if (CombatFires.Astrofires(map) is { Count: > 0 } astrofires)
+                AddFires(astrofires);
+        }
+
+        private void AddFires(List<Thing> fires)
+        {
             for (int i = 0; i < fires.Count; i++)
             {
-                if (!(fires[i] is Fire fire) || !fire.Spawned || fire.Destroyed)
-                {
+                Thing fire = fires[i];
+                if (!fire.Spawned || !CombatFires.TryGetSize(fire, out float size))
                     continue;
-                }
 
                 Hazard hazard = V1(fire, 2);
                 hazard.Damage = 1;
-                hazard.FireSize = fire.fireSize;
+                hazard.FireSize = size;
                 hazards.Add(hazard);
             }
         }

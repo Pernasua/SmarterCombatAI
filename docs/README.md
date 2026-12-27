@@ -37,7 +37,7 @@ Teammate and enemy rows count ready actions once per pawn in that batch. [Usable
 
 A new item, gene or health condition can change those numbers without appearing in the training data. [Usables](../SmarterCombatAI/Observation/Usables.cs) only offers abilities and pack actions the model understands. An unfamiliar ability stays out of the action list while the pawn keeps fighting.
 
-Unsupported races, mutants and non-adult humanlikes can still trigger fallback for a pawn or side. Supported animals can be targets while RimWorld controls them. Check **Tactics** to see why a pawn is sitting out.
+[Coverage](../SmarterCombatAI/Control/Coverage.cs) checks control and observation separately. For example, an unarmed shambler keeps its RimWorld jobs while the model reads its melee stats. An enemy with a single direct-fire weapon can contribute its projectile damage and blast radius. An ally must also qualify for a teammate row. A child, an extra turret or an unrecognized targeted attack can still trigger fallback. Check **Tactics** for the reason.
 
 ## Decision timing
 

@@ -32,7 +32,7 @@ namespace SmarterCombatAI.Observation
             {
                 Pawn mate = teammates[i];
                 needsTending = needsTending || mate.health.HasHediffsNeedingTend();
-                burning = burning || mate.IsBurning();
+                burning = burning || CombatFires.AttachedTo(mate) != null;
                 downed = downed || mate.Downed;
             }
 
@@ -170,7 +170,7 @@ namespace SmarterCombatAI.Observation
 
         internal static bool BeatFireLegal(Pawn pawn, Pawn target, DecisionContext ctx)
         {
-            if (!BeatFireReady(pawn) || target == null || target == pawn || !target.Spawned || target.Dead || !target.IsBurning())
+            if (!BeatFireReady(pawn) || target == null || target == pawn || !target.Spawned || target.Dead || CombatFires.AttachedTo(target) == null)
             {
                 return false;
             }
@@ -182,9 +182,8 @@ namespace SmarterCombatAI.Observation
                 return false;
             }
 
-            bool reachable = (ctx != null && AttackMask.FloodTouches(ctx, target))
+            return (ctx != null && AttackMask.FloodTouches(ctx, target))
                 || CombatReachability.CanReach(pawn, target, PathEndMode.Touch);
-            return reachable && target.GetAttachment(ThingDefOf.Fire) != null;
         }
 
         // ---- carrying a downed teammate --------------------------------------------------------------
@@ -223,8 +222,9 @@ namespace SmarterCombatAI.Observation
         /// own, that the carrier can walk to, whose ordered goto cell is not the carrier's own. They
         /// read no takee.
         /// </summary>
-        public static bool CarryDestinationLegal(Pawn carrier, IntVec3 cell)
+        public static bool TryGetCarryDestination(Pawn carrier, IntVec3 cell, out IntVec3 goal)
         {
+            goal = IntVec3.Invalid;
             Map map = carrier.Map;
             if (!cell.InBounds(map))
             {
@@ -237,7 +237,8 @@ namespace SmarterCombatAI.Observation
                 return false;
             }
 
-            return RCellFinder.BestOrderedGotoDestNear(standable, carrier) != carrier.Position;
+            goal = RCellFinder.BestOrderedGotoDestNear(standable, carrier);
+            return goal != carrier.Position && goal.InBounds(map) && goal.InAllowedArea(carrier);
         }
 
         // FloatMenuOptionProvider_DraftedMove.PawnCanGoto without its message text.

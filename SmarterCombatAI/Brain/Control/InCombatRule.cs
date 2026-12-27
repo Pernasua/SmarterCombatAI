@@ -23,7 +23,7 @@ namespace SmarterCombatAI.Brain.Control
         /// <summary>Recent blows can keep an active fighter engaged, but a brawl cannot enlist an idle colonist.</summary>
         public bool RequiresActiveThreat;
 
-        /// <summary>Cells to the nearest hostile active threat that is not downed; infinity when none.</summary>
+        /// <summary>Cells to the nearest active threat, or infinity when none exists.</summary>
         public float NearestThreatDistance;
 
         /// <summary>A hostile active threat is aiming at, attacking or moving to attack the pawn, from any distance.</summary>
@@ -41,7 +41,7 @@ namespace SmarterCombatAI.Brain.Control
     /// <summary>
     /// "In combat" (the brain overrides only while the pawn is in combat). The brain may take a
     /// pawn only when its seat's gate holds and one of these does:
-    ///   - any hostile, non-downed active threat is on the map (at any distance);
+    ///   - any active threat is on the map (at any distance);
     ///   - a hostile active threat targets the pawn;
     ///   - the pawn can rely on recent combat and was harmed or attacked something other than peaceful prey.
     /// Leaving combat hands the pawn back to the vanilla AI.

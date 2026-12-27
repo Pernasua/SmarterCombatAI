@@ -30,10 +30,8 @@ namespace SmarterCombatAI.Control
         }
 
         /// <summary>
-        /// The in-combat rule's signals for the pawn: the nearest hostile active threat that is not
-        /// downed (GenHostility.IsActiveThreatTo over the map's AttackTargetsCache, which skips
-        /// fogged and threat-disabled targets), whether any such threat targets the pawn, and the
-        /// ticks since violence harmed it or it attacked.
+        /// Reports the nearest active threat, whether a threat targets the pawn, and how
+        /// recently the pawn attacked or took damage.
         /// </summary>
         public static CombatSignals Gather(Pawn pawn, bool seatGate, int tick,
             int engagementMemoryTicks = InCombatRule.DefaultEngagementMemoryTicks)
@@ -72,9 +70,7 @@ namespace SmarterCombatAI.Control
         }
 
         /// <summary>
-        /// Fast O(1)-early-exit check: whether any hostile, standing, active combat threat exists on
-        /// <paramref name="map"/> for <paramref name="faction"/> (matches the NearestThreatDistance &lt; inf
-        /// condition of <see cref="Gather"/> without scanning every hostile for every pawn).
+        /// Stops at the first active threat to the faction.
         /// </summary>
         public static bool HasActiveThreat(Map map, Faction faction, int tick,
             int engagementMemoryTicks = InCombatRule.DefaultEngagementMemoryTicks)
@@ -96,7 +92,7 @@ namespace SmarterCombatAI.Control
         }
 
         /// <summary>
-        /// Collects every hostile, standing, active combat threat on <paramref name="map"/> for
+        /// Collects every active combat threat on <paramref name="map"/> for
         /// <paramref name="faction"/> into <paramref name="dest"/> using the exact filter of
         /// <see cref="HasActiveThreat"/>.
         /// </summary>
@@ -126,7 +122,7 @@ namespace SmarterCombatAI.Control
                 return null;
             }
 
-            if (thing is Pawn pawn && (pawn.Downed || IsPeacefulColonyNonCombatant(pawn, tick, engagementMemoryTicks)))
+            if (thing is Pawn pawn && IsPeacefulColonyNonCombatant(pawn, tick, engagementMemoryTicks))
             {
                 return null;
             }
@@ -134,7 +130,18 @@ namespace SmarterCombatAI.Control
             return thing;
         }
 
-        /// <summary>The nearest hostile pawn that is an active threat and not downed, or null.</summary>
+        // A downed shambler can still attack while crawling. Use the same threat check
+        // RimWorld uses for the faction when validating an attack between decisions.
+        internal static bool AttackTargetAvailable(Thing target)
+        {
+            if (target == null || !target.Spawned || target.Destroyed)
+                return false;
+            if (target is Pawn pawn)
+                return !pawn.Dead && (!pawn.Downed || !pawn.ThreatDisabled(null));
+            return true;
+        }
+
+        /// <summary>The nearest hostile pawn that is an active threat, or null.</summary>
         public static Pawn NearestStandingEnemy(Pawn pawn)
         {
             Faction faction = pawn.Faction;
@@ -148,7 +155,7 @@ namespace SmarterCombatAI.Control
             float nearestSquared = float.PositiveInfinity;
             foreach (IAttackTarget target in map.attackTargetsCache.TargetsHostileToFaction(faction))
             {
-                if (!(target.Thing is Pawn other) || !other.Spawned || other.Downed || !GenHostility.IsActiveThreatTo(target, faction))
+                if (!(target.Thing is Pawn other) || !other.Spawned || !GenHostility.IsActiveThreatTo(target, faction))
                 {
                     continue;
                 }
@@ -218,17 +225,8 @@ namespace SmarterCombatAI.Control
         /// </summary>
         public static bool IsActiveHostileCombatant(Pawn other, Faction faction, int tick, int engagementMemoryTicks)
         {
-            if (other == null || faction == null || !other.Spawned || other.Dead || other.Downed)
-            {
-                return false;
-            }
-
-            if (!GenHostility.IsActiveThreatTo(other, faction))
-            {
-                return false;
-            }
-
-            return !IsPeacefulColonyNonCombatant(other, tick, engagementMemoryTicks);
+            return other != null && faction != null && !other.Dead
+                && ActiveThreat(other, faction, tick, engagementMemoryTicks) != null;
         }
 
         /// <summary>
@@ -264,6 +262,13 @@ namespace SmarterCombatAI.Control
         private static bool IsAnimalForSale(Pawn pawn) =>
             pawn.RaceProps.Animal && pawn.GetLord()?.LordJob is LordJob_TradeWithColony
             && pawn.GetTraderCaravanRole() == TraderCaravanRole.Chattel;
+
+        // A raid elsewhere should not provoke a hive. Keep defenders in the fight
+        // if they engage locally before their lord switches to an assault.
+        internal static bool IsIdleHiveDefender(Pawn pawn, int tick, int engagementMemoryTicks) =>
+            pawn.GetLord()?.LordJob is LordJob_DefendAndExpandHive
+            && pawn.mindState?.duty?.def != DutyDefOf.AssaultColony
+            && !Engaged(pawn, tick, engagementMemoryTicks);
 
         /// <summary>
         /// Whether a pawn fights now: drafted, holding an enemy target, running an attack job, or it

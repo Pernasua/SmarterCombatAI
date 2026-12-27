@@ -458,6 +458,31 @@ namespace SmarterCombatAI.Observation
 
         // ---- legality past the user's checks ---------------------------------------------------------
 
+        // Ranged abilities can target cells outside the area while the pawn stays inside.
+        internal static bool WithinAllowedArea(Pawn pawn, BrainUsable usable, LocalTargetInfo target)
+        {
+            if (pawn.playerSettings == null)
+                return true;
+
+            switch (usable.Kind)
+            {
+                case UsableKind.Ability when usable.Ability?.verb is Verb_CastAbilityJump:
+                case UsableKind.Pack when usable.Verb is Verb_Jump:
+                case UsableKind.FieldTend:
+                case UsableKind.BeatFire:
+                case UsableKind.Carry:
+                case UsableKind.WearApparel:
+                case UsableKind.Pickup:
+                case UsableKind.PickupToInventory:
+                    return target.Cell.InBounds(pawn.Map) && target.Cell.InAllowedArea(pawn);
+                case UsableKind.UseOutfitStand:
+                    Building_OutfitStand stand = GearOrders.StandAt(pawn.Map, target.Cell);
+                    return stand != null && stand.InteractionCell.InAllowedArea(pawn);
+                default:
+                    return true;
+            }
+        }
+
         /// <summary>
         /// Whether a use of a ready ability, pack or drug at the target is legal now; for a dual-target
         /// ability, whether the first target passes every check that reads no destination.

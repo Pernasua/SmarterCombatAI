@@ -294,7 +294,7 @@ namespace SmarterCombatAI.Observation
             for (int slot = first; slot < end; slot++)
             {
                 LocalTargetInfo target = slotTargets[slot];
-                if (!target.IsValid)
+                if (!target.IsValid || !UsableQueries.WithinAllowedArea(pawn, usable, target))
                 {
                     continue;
                 }
@@ -331,7 +331,7 @@ namespace SmarterCombatAI.Observation
                 // The drafted move's checks read no takee: one pass over the cells serves every takee.
                 for (int c = 0; c < cellCount; c++)
                 {
-                    if (DraftedOrders.CarryDestinationLegal(pawn, frame.AbilityCells[c]))
+                    if (DraftedOrders.TryGetCarryDestination(pawn, frame.AbilityCells[c], out _))
                     {
                         carryCells |= 1u << c;
                     }
@@ -341,7 +341,7 @@ namespace SmarterCombatAI.Observation
             for (int slot = first; slot < end; slot++)
             {
                 LocalTargetInfo target = slotTargets[slot];
-                if (!target.IsValid)
+                if (!target.IsValid || !UsableQueries.WithinAllowedArea(pawn, usable, target))
                 {
                     continue;
                 }

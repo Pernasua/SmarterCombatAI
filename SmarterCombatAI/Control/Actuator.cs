@@ -45,6 +45,23 @@ namespace SmarterCombatAI.Control
         /// <summary>Whether the pawn runs a job the brain's intent gave.</summary>
         public static bool RunsIntentJob(Pawn pawn) => pawn.CurJob != null && pawn.CurJob.jobGiver is JobGiver_BrainIntent;
 
+        // CE reloads can suspend an attack. Our think node will issue the current intent
+        // again, so a queued copy can only replay an old order. Turret reloads need their seat.
+        internal static void DiscardSuspendedIntents(Pawn pawn)
+        {
+            Pawn_JobTracker jobs = pawn.jobs;
+            if (jobs == null)
+                return;
+
+            JobQueue queue = jobs.jobQueue;
+            for (int i = queue.Count - 1; i >= 0; i--)
+            {
+                Job job = queue[i].job;
+                if (job.jobGiver is JobGiver_BrainIntent && !job.playerForced && job.def != JobDefOf.ManTurret)
+                    jobs.EndCurrentOrQueuedJob(job, JobCondition.InterruptForced);
+            }
+        }
+
         /// <summary>
         /// Whether the pawn runs a job the brain keeps when it takes the pawn (rwsim runs_insert_job):
         /// its intent's, or a combat-drug step's Ingest, the brain's or the duty's own. The Lord's
@@ -139,7 +156,7 @@ namespace SmarterCombatAI.Control
                 {
                     if (job.def == JobDefOf.DropEquipment && !job.targetA.HasThing)
                         continue;
-                    if (job.def == JobDefOf.BeatFire && job.targetA.Thing?.Spawned != true)
+                    if (CombatFires.IsBeatJob(job.def) && job.targetA.Thing?.Spawned != true)
                         continue;
                 }
 
@@ -221,9 +238,7 @@ namespace SmarterCombatAI.Control
         }
 
         /// <summary>
-        /// The Attack intent can still run (rwsim attack_runnable): its target is there to attack
-        /// (not destroyed, spawned on the pawn's map, not a dead or downed pawn) and the pawn still
-        /// has the verb and it is available.
+        /// Checks that the target is still available on this map and the pawn can use the attack.
         /// </summary>
         public static bool AttackRunnable(Pawn pawn, BrainIntent intent)
         {
@@ -233,17 +248,9 @@ namespace SmarterCombatAI.Control
             }
 
             Thing thing = intent.Target.Thing;
-            if (thing != null)
+            if (thing != null && (!CombatSense.AttackTargetAvailable(thing) || thing.Map != pawn.Map))
             {
-                if (thing.Destroyed || !thing.Spawned || thing.Map != pawn.Map)
-                {
-                    return false;
-                }
-
-                if (thing is Pawn victim && (victim.Dead || victim.Downed))
-                {
-                    return false;
-                }
+                return false;
             }
 
             return HasVerb(pawn, intent.Verb)

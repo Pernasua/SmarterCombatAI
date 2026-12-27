@@ -178,9 +178,9 @@ The model skips abilities it can’t use. New mechanics may need dedicated suppo
 
 ### When does RimWorld take over?
 
-The model controls adult humanlikes and combat mechs on its [supported race list](SmarterCombatAI/Resources/rwsim-coverage.txt). RimWorld handles children, mutants such as ghouls, and unsupported Anomaly entities and modded races.
+The model controls adult humanlikes and combat mechs on its [supported race list](SmarterCombatAI/Resources/rwsim-coverage.txt). It can fight a wider range of enemies, including shamblers, ghouls, ordinary melee animals and many modded enemies with a single direct-fire weapon. RimWorld still controls those enemies. A friendly ghoul can fight alongside your colonists while the model directs them.
 
-One unsupported enemy can switch an entire side back to RimWorld AI. For example, if RimWorld counts an awake child in your colony as a threat to raiders, the whole raid can switch back. Open **Tactics** to see why a pawn is using RimWorld AI.
+One active threat the model can't represent can switch an entire side back to RimWorld AI. Examples include a devourer's leap, a war queen's separate turret and a child RimWorld considers a threat. Open **Tactics** to see why a pawn is using RimWorld AI.
 
 An unsupported ally who joins the fight can have the same effect. **Fight beside unsupported allies (experimental)** lets the model keep directing supported teammates. It only changes how allies are handled.
 

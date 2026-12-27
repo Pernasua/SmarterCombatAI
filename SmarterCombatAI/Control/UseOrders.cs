@@ -19,6 +19,9 @@ namespace SmarterCombatAI.Control
         public static string Use(BrainPawnState state, BrainUsable usable, LocalTargetInfo target, LocalTargetInfo destination)
         {
             Pawn pawn = state.Pawn;
+            if (!UsableQueries.WithinAllowedArea(pawn, usable, target))
+                return "the destination is outside the allowed area";
+
             if (usable.Kind == UsableKind.ManTurret)
             {
                 return ManTurret(state, target);
@@ -203,13 +206,15 @@ namespace SmarterCombatAI.Control
         // FloatMenuOptionProvider_PutOutFireOnPawn: BeatFire on the fire attached to the teammate.
         private static string BeatFire(Pawn pawn, Pawn burning)
         {
-            Thing fire = burning?.GetAttachment(ThingDefOf.Fire);
+            Thing fire = burning == null ? null : CombatFires.AttachedTo(burning);
             if (fire == null)
-            {
                 return "no fire burns on the target";
-            }
 
-            return pawn.jobs.TryTakeOrderedJob(JobMaker.MakeJob(JobDefOf.BeatFire, fire), JobTag.Misc) ? null : "the beat was refused";
+            JobDef job = CombatFires.BeatJob(fire);
+            if (job == null)
+                return "no firefighting job for this fire";
+
+            return pawn.jobs.TryTakeOrderedJob(JobMaker.MakeJob(job, fire), JobTag.Misc) ? null : "the beat was refused";
         }
 
         // FloatMenuOptionProvider_CarryPawn, then the drafted move to the cell shift-queued behind it
@@ -224,11 +229,8 @@ namespace SmarterCombatAI.Control
                 return "a carry needs a downed teammate and a cell";
             }
 
-            IntVec3 standable = CellFinder.StandableCellNear(destination, carrier.Map, 2.9f);
-            if (!standable.IsValid)
-            {
-                return "no standable cell near " + destination;
-            }
+            if (!DraftedOrders.TryGetCarryDestination(carrier, destination, out IntVec3 goal))
+                return "no reachable carry destination near " + destination;
 
             Job carry = JobMaker.MakeJob(JobDefOf.CarryDownedPawnDrafted, takee);
             carry.count = 1;
@@ -237,7 +239,6 @@ namespace SmarterCombatAI.Control
                 return "the carry was refused";
             }
 
-            IntVec3 goal = RCellFinder.BestOrderedGotoDestNear(standable, carrier);
             Job move = JobMaker.MakeJob(JobDefOf.Goto, goal);
             carrier.jobs.TryTakeOrderedJob(move, JobTag.Misc, requestQueueing: true);
             state.CarryTakee = takee;

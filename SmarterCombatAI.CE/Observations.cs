@@ -336,6 +336,16 @@ namespace SmarterCombatAI.CombatExtended
             return new CePenetration(props.armorPenetrationSharp * multiplier, props.armorPenetrationBlunt * multiplier);
         }
 
+        public float? WeaponOptionPenetration(ThingDef projectile, Thing weapon)
+        {
+            if (projectile.projectile is not ProjectilePropertiesCE props) return null;
+
+            // The switch and pickup rows carry one value per weapon (rwsim describe_weapon).
+            CePenetration penetration = RoundPenetration(projectile, weapon);
+            return props.damageDef.armorCategory?.armorRatingStat == StatDefOf.ArmorRating_Sharp
+                ? penetration.Sharp : penetration.Blunt;
+        }
+
         public CePenetration Penetration(Verb verb)
         {
             if (verb == null) return default;
