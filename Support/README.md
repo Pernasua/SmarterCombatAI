@@ -1,10 +1,12 @@
 # Submit Logs
 
-The mod contacts [the report server](https://sca.genericproject.xyz/) only when a player clicks **Submit Logs** or selects a save from its right-click menu. It uses one HTTPS request. Combat works offline.
+Click **Submit Logs + Save** to send diagnostics and a fresh copy of the current game together in one HTTPS request. At the main menu or while RimWorld disables saving, **Submit Logs** sends diagnostics alone. The mod only contacts [the report server](https://sca.genericproject.xyz/) when a player clicks the button.
 
 Each report includes game and model versions, combat settings, active mod IDs and versions, combat counters and up to 12 recent error or warning summaries. The mod extracts exception types and method names from memory. It skips raw messages, local paths and Player.log. It includes the numeric Steam ID when available through [Steamworks](https://partner.steamgames.com/doc/api/ISteamUser#GetSteamID).
 
-An optional save goes to the server unchanged under a fixed filename. It may contain names, custom text, colony history and other mods’ data. Leave out any save containing another person's private information.
+The game writes a temporary snapshot outside the Saves folder, including unsaved changes. Sending a report leaves existing saves and the unsaved progress warning alone. The temporary copy is removed when the request finishes or fails. If creating the save fails or it exceeds 100 MiB, the mod sends nothing.
+
+The snapshot may contain names, custom text, colony history and other mods’ data. Do not send anyone else's private information.
 
 Pernasua uses the reports for troubleshooting. They stay private on a US server for up to seven days. Network addresses are used temporarily to limit requests.
 

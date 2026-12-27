@@ -24,9 +24,9 @@ Draft a colonist or mech to take over. Undraft to resume automatic control.
 
 ### Report a problem
 
-In **Mod settings → Smarter Combat AI → Model and diagnostics**, click **Submit Logs** to send diagnostics and your Steam ID if available. Right-click the same button to choose a save to send with the logs. Saves can include personal details and other mods’ data.
+In **Mod settings → Smarter Combat AI → Model and diagnostics**, click **Submit Logs + Save** to send diagnostics and a copy of your current game, including unsaved progress. At the main menu or when saving is disabled, **Submit Logs** sends diagnostics alone.
 
-Pernasua keeps [reports](Support/README.md) private on a US server for up to seven days to investigate bugs.
+Reports include your Steam ID when available. Saves can include personal details and other mods’ data. Pernasua keeps [reports](Support/README.md) private on a US server for up to seven days to investigate bugs.
 
 ### Explore the maps
 

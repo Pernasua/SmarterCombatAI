@@ -1,5 +1,3 @@
-using System;
-using System.IO;
 using SmarterCombatAI.Brain.Reporting;
 using Xunit;
 
@@ -45,31 +43,6 @@ namespace SmarterCombatAI.Tests.Brain.Reporting
         public void TechnicalIdentifiersExcludePathsAndAccountDetails(string value, bool keep)
         {
             Assert.Equal(keep, ReportLog.Identifier(value) == value);
-        }
-
-        [Fact]
-        public void ASelectionIsCheckedAgainBeforeSending()
-        {
-            var saves = Directory.CreateTempSubdirectory();
-            try
-            {
-                var file = new FileInfo(Path.Combine(saves.FullName, "My game.rws"));
-                File.WriteAllText(file.FullName, "<savegame><meta/><game/></savegame>");
-                var selected = new ReportSave(file);
-                using (var stream = selected.Open())
-                    Assert.Equal('<', (char)stream.ReadByte());
-
-                File.WriteAllText(file.FullName, "changed");
-                Assert.Throws<IOException>(() => selected.Open());
-                var other = new ReportSave(file);
-                Assert.Throws<System.Xml.XmlException>(() => other.Open());
-                file.Delete();
-                Assert.Throws<IOException>(() => selected.Open());
-            }
-            finally
-            {
-                saves.Delete(true);
-            }
         }
     }
 }

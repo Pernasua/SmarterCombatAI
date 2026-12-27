@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
-using System.Xml;
 using RimWorld;
 using SmarterCombatAI.Brain.Reporting;
 using UnityEngine;
@@ -27,55 +25,52 @@ namespace SmarterCombatAI.Settings
                 upload = null;
             }
 
-            TooltipHandler.TipRegionByKey(rect, "SCASubmitLogsHint");
-            string label = upload == null ? "SCASubmitLogs" : "SCAReportSending";
-            if (!Widgets.ButtonText(rect, label.Translate(), active: upload == null))
-                return;
-            if (Event.current.button == 0)
-                Send();
-            else if (Event.current.button == 1)
-                ChooseSave();
-        }
-
-        private static void ChooseSave()
-        {
-            var options = new List<FloatMenuOption>();
-            try
-            {
-                foreach (var file in GenFilePaths.AllSavedGameFiles)
-                {
-                    string label = "SCAReportWithSave".Translate(file.Name, file.LastWriteTime.ToString("g"));
-                    options.Add(new FloatMenuOption(label, () => Send(file))
-                    {
-                        tooltip = "SCAReportSaveHint".Translate()
-                    });
-                }
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                ShowError(error);
-                return;
-            }
-
-            if (options.Count == 0)
-                Messages.Message("SCAReportNoSaves".Translate(), MessageTypeDefOf.RejectInput, false);
-            else
-                Find.WindowStack.Add(new FloatMenu(options));
-        }
-
-        private static void Send(FileInfo file = null)
-        {
+            bool includeSave = CanSave();
+            TooltipHandler.TipRegionByKey(rect, includeSave ? "SCAReportSaveHint" : "SCASubmitLogsHint");
+            string label = includeSave ? "SCAReportWithSave" : "SCASubmitLogs";
             if (upload != null)
+                label = "SCAReportSending";
+            bool ready = upload == null && !LongEventHandler.AnyEventNowOrWaiting;
+            if (!Widgets.ButtonText(rect, label.Translate(), active: ready) || Event.current.button != 0)
                 return;
+
+            if (includeSave)
+            {
+                var game = Current.Game;
+                LongEventHandler.QueueLongEvent(() => Send(game), "SavingLongEvent", doAsynchronously: false, ShowError);
+            }
+            else
+                Send(null);
+        }
+
+        private static bool CanSave() => Current.ProgramState == ProgramState.Playing && Current.Game != null
+            && Scribe.mode == LoadSaveMode.Inactive && !GameDataSaveLoader.SavingIsTemporarilyDisabled;
+
+        private static void Send(Game game)
+        {
+            if (game != null && (game != Current.Game || !CanSave()))
+            {
+                Messages.Message("SCAReportSaveError".Translate(), MessageTypeDefOf.RejectInput, false);
+                return;
+            }
+
             try
             {
-                string report = CombatReport.Capture();
-                var save = file == null ? null : new ReportSave(file);
-                upload = Task.Run(() => ReportClient.Inbox.SubmitAsync(report, save));
+                upload = ReportClient.Inbox.SubmitAsync(CombatReport.Capture(), game == null ? null : WriteSave);
             }
             catch (Exception error)
             {
                 ShowError(error);
+            }
+
+            // GameDataSaveLoader.SaveGame would mark the player's progress as saved.
+            void WriteSave(string path)
+            {
+                SafeSaver.Save(path, GameDataSaveLoader.SavedGameParentNodeName, () =>
+                {
+                    ScribeMetaHeaderUtility.WriteMetaHeader();
+                    Scribe_Deep.Look(ref game, GameDataSaveLoader.GameNodeName);
+                });
             }
         }
 
@@ -84,7 +79,7 @@ namespace SmarterCombatAI.Settings
             string key = error switch
             {
                 HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests } => "SCAReportLimit",
-                IOException or UnauthorizedAccessException or XmlException => "SCAReportSaveError",
+                IOException or UnauthorizedAccessException => "SCAReportSaveError",
                 _ => "SCAReportFailed"
             };
             Messages.Message(key.Translate(), MessageTypeDefOf.RejectInput, false);

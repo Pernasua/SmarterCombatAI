@@ -34,7 +34,7 @@ public sealed class ReportTests : IDisposable
     }
 
     [Fact]
-    public async Task OnePostDeliversTheLogWithoutASaveOrAccountSession()
+    public async Task WithNoGameLoadedOnlyTheLogIsSent()
     {
         await new ReportClient(http).SubmitAsync(Report);
         var folder = Assert.Single(inbox.GetDirectories());
@@ -45,17 +45,64 @@ public sealed class ReportTests : IDisposable
     }
 
     [Fact]
-    public async Task OnlyAnExplicitAttachmentIsStoredWithTheLog()
+    public async Task OneSubmissionSendsTheCurrentGameWithItsLogAndRemovesTheTemporarySave()
     {
-        var selection = new FileInfo(Path.Combine(inbox.FullName, "Personal colony name.rws"));
-        File.WriteAllText(selection.FullName, Save);
-        await new ReportClient(http).SubmitAsync(Report, new ReportSave(selection));
-        selection.Delete();
+        string snapshot = null;
+        await new ReportClient(http).SubmitAsync(Report, path =>
+        {
+            snapshot = path;
+            File.WriteAllText(path, Save);
+        });
+        Assert.NotNull(snapshot);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(snapshot)));
         var folder = Assert.Single(inbox.GetDirectories());
         Assert.Equal(2, folder.GetFiles().Length);
         Assert.Equal(Save, File.ReadAllText(Path.Combine(folder.FullName, "save.rws")));
         Assert.Equal(Report, File.ReadAllText(Path.Combine(folder.FullName, "report.txt")));
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/{folder.Name}/save.rws")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AFailedSnapshotLeavesNoCopyAndSendsNoPartialReport()
+    {
+        string snapshot = null;
+        await Assert.ThrowsAsync<IOException>(() => new ReportClient(http).SubmitAsync(Report, path =>
+        {
+            snapshot = path;
+            File.WriteAllText(path, "<savegame>");
+            throw new IOException("Saving interrupted");
+        }));
+        Assert.NotNull(snapshot);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(snapshot)));
+        Assert.Empty(inbox.GetFileSystemInfos());
+    }
+
+    [Fact]
+    public async Task AnOversizedGameIsRemovedBeforeUploading()
+    {
+        string snapshot = null;
+        await Assert.ThrowsAsync<IOException>(() => new ReportClient(http).SubmitAsync(Report, path =>
+        {
+            snapshot = path;
+            using var save = File.Create(path);
+            save.SetLength(ReportProtocol.MaxSaveBytes + 1L);
+        }));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(snapshot)));
+        Assert.Empty(inbox.GetFileSystemInfos());
+    }
+
+    [Fact]
+    public async Task ARejectedUploadStillRemovesTheSnapshot()
+    {
+        string snapshot = null;
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => new ReportClient(http).SubmitAsync(Report, path =>
+        {
+            snapshot = path;
+            File.WriteAllText(path, "<savegame/>");
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, error.StatusCode);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(snapshot)));
+        Assert.Empty(inbox.GetFileSystemInfos());
     }
 
     [Fact]

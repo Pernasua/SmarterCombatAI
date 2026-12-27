@@ -49,10 +49,11 @@ app.UseRateLimiter();
 app.MapGet("/", () => Results.Text($"""
     Smarter Combat AI bug reports
 
-    Submit Logs sends diagnostic details and your Steam ID if available.
-    Right-click the button to choose a save to send with the report.
+    Submit Logs + Save sends a copy of your current game with diagnostic details.
+    When saving is unavailable, Submit Logs sends diagnostics alone.
+    Reports include your Steam ID when available.
     Saves can contain names, custom text and other mods' data.
-    Leave out saves containing anyone else's private information.
+    Do not send anyone else's private information.
 
     Pernasua uses these reports to investigate bugs. They stay private on a US
     server for up to {ReportProtocol.RetentionDays} days. Network addresses are used temporarily to limit uploads.
