@@ -63,9 +63,21 @@ For other fields, the schema’s `transform` tells you how to reproduce the numb
 
 ## What fits in the frame
 
-[DecisionContext](../SmarterCombatAI/Observation/DecisionContext.cs) sorts teammates by distance, excluding prisoners and the deciding pawn. Teammates include allied humanlikes and supported mechanoids. The pawn knows a teammate’s intent only when the AI controls that teammate and the tier allows sharing.
+[DecisionContext](../SmarterCombatAI/Observation/DecisionContext.cs) sorts teammates by distance, excluding prisoners and the deciding pawn. Teammates include allied humanlikes, combat mechs and other allies engaged in the fight. The pawn knows a teammate’s intent only when the AI controls that teammate and the tier allows sharing.
 
-RimWorld's `HostileTo` determines hostility for each pair of pawns. Fog, psychological invisibility and peaceful, unengaged colony animals or worker mechs can exclude an enemy. A blocked shot alone does not. The nearest standing enemies come first, followed by downed enemies. Thing ID breaks distance ties. Standing counts include pawns beyond the row limits, while health share uses the retained rows.
+RimWorld's `HostileTo` determines hostility for each pair of pawns. Fog, psychological invisibility and peaceful, unengaged colony animals or worker mechs can exclude an enemy. A blocked shot alone does not. Active threats come first, including a shambler that can still fight while crawling. Other downed pawns follow. Thing ID breaks distance ties. Standing counts include pawns beyond the row limits, while health share uses the retained rows.
+
+### Special attacks
+
+The [weapon reader](../SmarterCombatAI/Observation/PawnReader.cs) uses the equipped weapon or a natural attack first. A pawn with no ordinary ranged attack can still have a mounted gun or an ability that launches a projectile. Those attacks contribute range, damage, penetration, timing and hit chance. RimWorld fires an independent gun itself. The model cannot aim it as a second primary weapon.
+
+The shipped Gear models receive these summaries and a count of ready abilities. For example, a devourer has a melee attack and a leap. Its leap can contribute to the count even though the job belongs to the creature. A shambler uses its mutant attacks, including when it was raised from a creature that previously fired spines.
+
+The [DLC layouts](../SmarterCombatAI/Observation/Families/NativeAttackFields.cs) for future models add separate enemy fields for mounted guns, innate shots, sprays, jumps, pulses and roars. They distinguish a devourer digesting an ally from one ready to leap, report hypnosis and flight, and show how many times a cultist can still refuse death. They also report how many reinforcements a war queen can release and how many charges an apocriton has left to revive mechs. The current weights use the original Gear layouts. A new model must train on the additional fields before it can use them.
+
+With Vanilla Factions Expanded - Insectoids 2, the ready count includes the Patriarch's burrow calls and the Fuelmite, Gigamite and Hellbeetle sprays. The DLC layouts also read the sprays' live cast ranges and cooldowns, including Combat Extended adjustments. The game runs the attacks and spawns reinforcements. The model sees the new insects when they enter the fight. It has no timer for the next wave from a burrow.
+
+### Incoming fire and movement
 
 The self row points toward the origin of the last [hostile shot](../SmarterCombatAI/Observation/IncomingFire.cs) aimed at this pawn for 300 ticks. This includes Combat Extended projectiles and instant shots. Friendly fire and shots aimed at a cell do not replace that direction.
 

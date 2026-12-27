@@ -328,7 +328,7 @@ namespace SmarterCombatAI.Control
             uncovered.Clear();
             foreach (Pawn other in map.mapPawns.AllPawnsSpawned)
             {
-                if (Coverage.ControlGap(other).HasValue)
+                if (Coverage.CheckAttacks(other))
                     uncovered.Add(other);
             }
             uncoveredTick = tick;

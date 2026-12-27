@@ -435,7 +435,7 @@ namespace SmarterCombatAI.Observation
 
             for (int i = 0; i < context.Teammates.Count; i++)
             {
-                if (!context.Teammates[i].Downed)
+                if (CombatSense.AttackTargetAvailable(context.Teammates[i]))
                 {
                     AddCoverAround(map, context.Teammates[i].Position);
                 }
@@ -443,7 +443,7 @@ namespace SmarterCombatAI.Observation
 
             for (int i = 0; i < context.Enemies.Count; i++)
             {
-                if (!context.Enemies[i].Downed)
+                if (CombatSense.AttackTargetAvailable(context.Enemies[i]))
                 {
                     AddCoverAround(map, context.Enemies[i].Position);
                 }
@@ -631,7 +631,7 @@ namespace SmarterCombatAI.Observation
             List<Pawn> enemies = context.Enemies;
             for (int i = 0; i < enemies.Count && Cells.Count < MaxCellTargets; i++)
             {
-                if (enemies[i].Downed || HasCell(enemies[i].Position))
+                if (!CombatSense.AttackTargetAvailable(enemies[i]) || HasCell(enemies[i].Position))
                 {
                     continue;
                 }
@@ -660,7 +660,7 @@ namespace SmarterCombatAI.Observation
             var target = new CellTarget { Cell = cell };
             foreach (Pawn enemy in context.Enemies)
             {
-                if (!enemy.Downed && enemy.Position.InHorDistOf(cell, CellBlastRadius))
+                if (CombatSense.AttackTargetAvailable(enemy) && enemy.Position.InHorDistOf(cell, CellBlastRadius))
                 {
                     target.EnemiesInBlast++;
                 }

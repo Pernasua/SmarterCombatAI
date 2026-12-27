@@ -15,7 +15,8 @@ namespace SmarterCombatAI.Observation.Families
         public static PawnSuite Suite(ObservationBuilder builder, Pawn other, ref PawnSnapshot snap)
         {
             // Pack charges and ammo can change between orders in the same tick.
-            snap.ReadyAbilities ??= Usables.CountReady(other, builder.UsableScratch, builder.UsesCombatExtended);
+            snap.ReadyAbilities ??= other.IsShambler ? 0 :
+                Usables.CountReady(other, builder.UsableScratch, builder.UsesCombatExtended) + NativeAttacks.CountReady(other);
             return new PawnSuite
             {
                 Invisible = snap.Invisible,
@@ -169,7 +170,7 @@ namespace SmarterCombatAI.Observation.Families
         {
             for (int i = 0; i < context.Enemies.Count; i++)
             {
-                if (!context.Enemies[i].Downed)
+                if (CombatSense.AttackTargetAvailable(context.Enemies[i]))
                 {
                     return PawnRows.PawnCoverFrom(builder.Sight, context.Map, mate, context.Enemies[i].Position);
                 }
@@ -206,6 +207,7 @@ namespace SmarterCombatAI.Observation.Families
         private readonly FieldSlot theirCover;
         private readonly FieldSlot myDps;
         private readonly FieldSlot theirDps;
+        private readonly NativeAttackFields attacks;
         private readonly FieldSlot meleeReachable;
         private readonly FieldSlot meleeEta;
         private readonly FieldSlot allyInLineOfFire;
@@ -244,6 +246,7 @@ namespace SmarterCombatAI.Observation.Families
             theirCover = f.Linear("their_cover");
             myDps = f.Log1p("my_dps");
             theirDps = f.Log1p("their_dps");
+            attacks = new NativeAttackFields(f);
             meleeReachable = f.Flag("melee_reachable");
             meleeEta = f.Ticks("melee_eta");
             allyInLineOfFire = f.Flag("ally_in_line_of_fire");
@@ -299,7 +302,7 @@ namespace SmarterCombatAI.Observation.Families
             health.Write(w, snap.Health);
             w.Flag(downed, enemy.Downed);
             w.Flag(fleeing, snap.Fleeing);
-            Verb theirVerb = snap.PrimarySlot.Verb;
+            Verb theirVerb = snap.RangedVerb;
             WeaponSummary theirWeapon = snap.Weapon;
             ArmorRatings armor = snap.Armor;
             if (builder.UsesCombatExtended)
@@ -355,7 +358,27 @@ namespace SmarterCombatAI.Observation.Families
             w.Linear(myCover, myCov);
             w.Linear(theirCover, theirCov);
             w.Log1p(myDps, DpsAfterArmor(builder.MyWeapon, mine, armor));
-            w.Log1p(theirDps, DpsAfterArmor(theirWeapon, theirs, builder.MyArmor));
+            float damage = DpsAfterArmor(theirWeapon, theirs, builder.MyArmor);
+            Verb turret = NativeAttacks.MountedGun(enemy);
+            WeaponSummary gun = default;
+            float gunHit = 0f;
+            if (turret != null && turret == theirVerb)
+            {
+                gun = theirWeapon;
+                gunHit = theirs;
+            }
+            else if (turret != null)
+            {
+                // A diabolus can keep firing its mounted blaster while the main cannon warms up.
+                gun = PawnReader.RangedWeapon(enemy, turret);
+                if (builder.UsesCombatExtended)
+                    gun = CeDetector.Api.Weapon(turret, gun);
+                CellShots.ShooterProfile profile = default;
+                gunHit = CellShots.CurrentHitChance(enemy, turret, pawn, myCov, ref profile, gun, useWeaponAcc);
+                damage += DpsAfterArmor(gun, gunHit, builder.MyArmor);
+            }
+            attacks.Write(w, pawn, enemy, gun, gunHit);
+            w.Log1p(theirDps, damage);
 
             int eta = -1;
             for (int i = 0; i < GenAdj.AdjacentCellsAndInside.Length; i++)

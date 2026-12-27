@@ -28,11 +28,10 @@ namespace SmarterCombatAI.Brain
 
             // These schemas include the Combat Extended observation and action contract.
             string schema = manifest.Schema.Name;
-            if (wanted == ModelRuleset.CombatExtended && schema != "v4_ce" && schema != "v4_ce_power" && schema != "v4_ce_space"
-                && schema != "v4_ce_mount" && schema != "v4_ce_gear")
+            if (wanted == ModelRuleset.CombatExtended && (schema == "v3_ce" || OfSchema(schema) != wanted))
             {
                 return "The model " + manifest.Name + " uses " + schema
-                    + ". Combat Extended requires v4_ce, v4_ce_power, v4_ce_space, v4_ce_mount, or v4_ce_gear.";
+                    + ". Combat Extended requires v4_ce or a later Combat Extended schema.";
             }
 
             return null;
@@ -59,6 +58,7 @@ namespace SmarterCombatAI.Brain
                 case "v4_space":
                 case "v4_mount":
                 case "v4_gear":
+                case "v4_dlc":
                     return ModelRuleset.Vanilla;
                 case "v3_ce":
                 case "v4_ce":
@@ -66,6 +66,7 @@ namespace SmarterCombatAI.Brain
                 case "v4_ce_space":
                 case "v4_ce_mount":
                 case "v4_ce_gear":
+                case "v4_ce_dlc":
                     return ModelRuleset.CombatExtended;
                 default:
                     return null;

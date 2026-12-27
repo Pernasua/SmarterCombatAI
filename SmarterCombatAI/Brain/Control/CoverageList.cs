@@ -133,9 +133,9 @@ namespace SmarterCombatAI.Brain.Control
             return Has(kind, name);
         }
 
-        // A targeted utility or player-only ability cannot add an enemy attack.
-        internal bool MissingAttack(string name, UsableSet set, bool hostile, bool aiCanUse) =>
-            hostile && aiCanUse && !SupportsAbility(name, set);
+        // A native attack can be visible to the model without being a cast it can order.
+        internal bool MissingAttack(string name, UsableSet set, bool hostile, bool aiCanUse, bool observable) =>
+            hostile && aiCanUse && !observable && !SupportsAbility(name, set);
 
         public int Count(CoverageKind kind) => sets[(int)kind].Count;
 

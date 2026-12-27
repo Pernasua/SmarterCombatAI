@@ -36,7 +36,9 @@ namespace SmarterCombatAI.Control
             text.AppendLine("Individual control:");
             foreach (Pawn pawn in combatants)
             {
-                if ((Coverage.ControlGap(pawn) ?? Coverage.HookGap(pawn)) is { } gap)
+                if (Coverage.NativeRole(pawn))
+                    text.AppendLine($"  {pawn.LabelShort} #{pawn.thingIDNumber}: native jobs");
+                else if ((Coverage.ControlGap(pawn) ?? Coverage.HookGap(pawn)) is { } gap)
                     text.AppendLine($"  {gap.Diagnostic}");
                 else
                     text.AppendLine($"  {pawn.LabelShort} #{pawn.thingIDNumber} ({ControlTable.SeatOf(pawn)}): compatible");
@@ -54,7 +56,7 @@ namespace SmarterCombatAI.Control
             var settings = BrainControl.Settings;
             var combat = map.GetComponent<CombatMap>();
             int memory = settings.EngagementMemoryTicks;
-            var native = pawns.Where(p => Coverage.ControlGap(p).HasValue).ToList();
+            var native = pawns.Where(Coverage.CheckAttacks).ToList();
             text.AppendLine("Side handoffs:");
             foreach (Faction side in combatants.Select(p => p.Faction).Where(f => f != null).Distinct())
             {

@@ -2,9 +2,10 @@
 # Written by tools/coverage/make_coverage_list.py; do not edit by hand.
 @game_version 1.7.5028 rev893
 @assembly_version 1.7.9833.26819
-@source_hash 75a58a3ac7e6b3dc7e13735ca01480d0b9ed0bd28ba4d2e3a8ce27cceb186df8
+@source_hash 29efaf362314de7a5812e8df4cae75dd94e6794e1506a19b848728a14eda2eb8
 @mods ludeon.rimworld ludeon.rimworld.royalty ludeon.rimworld.ideology ludeon.rimworld.biotech ludeon.rimworld.anomaly ludeon.rimworld.odyssey ceteam.combatextended
 [races]
+[manhunter_races]
 [things]
 AmmoBench
 Ammo_100x695mmRCannonShell_HE

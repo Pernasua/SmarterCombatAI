@@ -2,7 +2,7 @@
 # Written by tools/coverage/make_coverage_list.py; do not edit by hand.
 @game_version 1.7.5028 rev893
 @assembly_version 1.7.9833.26819
-@source_hash c2963745a80d64b844fbacf5336bccbc4021378cb7aa53db8750155321d810ad
+@source_hash 4399718e81c6ea76653b99e826785b3b78e8173b2c16f8181d4a6d98c58e4f77
 @mods ludeon.rimworld ludeon.rimworld.royalty ludeon.rimworld.ideology ludeon.rimworld.biotech ludeon.rimworld.anomaly ludeon.rimworld.odyssey
 [races]
 CreepJoiner
@@ -2608,6 +2608,7 @@ WoundHealing_SuperFast
 XenogermReimplanter
 [covered_abilities]
 AcidSpray
+AgonyPulse
 Beckon
 Berserk
 BerserkPulse
@@ -2616,6 +2617,9 @@ BulletShield
 Burden
 ChaosSkip
 CorrosiveSpray
+EMPPulse
+EggSpew
+EntitySkip
 FireBurst
 FireSpew
 FoamSpray
@@ -2638,13 +2642,16 @@ Painblock
 PiercingSpine
 RevenantInvisibility
 Skip
+SludgeSpew
 Smokepop
 SmokepopMech
 Stun
+UnnaturalCorpseSkip
 VertigoPulse
 Wallraise
 [covered_abilities_v4]
 AcidSpray
+AgonyPulse
 Beckon
 Berserk
 BerserkPulse
@@ -2654,6 +2661,9 @@ Burden
 ChaosSkip
 Coagulate
 CorrosiveSpray
+EMPPulse
+EggSpew
+EntitySkip
 FireBurst
 FireSpew
 FoamSpray
@@ -2676,8 +2686,10 @@ Painblock
 PiercingSpine
 RevenantInvisibility
 Skip
+SludgeSpew
 Smokepop
 SmokepopMech
 Stun
+UnnaturalCorpseSkip
 VertigoPulse
 Wallraise

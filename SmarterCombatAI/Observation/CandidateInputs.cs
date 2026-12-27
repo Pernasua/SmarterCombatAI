@@ -51,7 +51,7 @@ namespace SmarterCombatAI.Observation
             Pawn nearest = null;
             foreach (Pawn enemy in context.Enemies)
             {
-                if (enemy.Downed)
+                if (!CombatSense.AttackTargetAvailable(enemy))
                     continue;
 
                 nearest ??= enemy;
@@ -83,7 +83,7 @@ namespace SmarterCombatAI.Observation
                     continue;
 
                 Pawn opponent = MeleeOpponent(ally, context.Enemies);
-                if (opponent != null && !opponent.Downed)
+                if (CombatSense.AttackTargetAvailable(opponent))
                     Fights.Add(new MeleeFight(ally.Position, opponent.Position, ce));
             }
 
@@ -123,7 +123,7 @@ namespace SmarterCombatAI.Observation
 
             foreach (Pawn enemy in enemies)
             {
-                if (!enemy.Downed && enemy.Position.AdjacentTo8WayOrInside(ally.Position))
+                if (CombatSense.AttackTargetAvailable(enemy) && enemy.Position.AdjacentTo8WayOrInside(ally.Position))
                     return enemy;
             }
 
@@ -138,7 +138,7 @@ namespace SmarterCombatAI.Observation
             int best = 0;
             foreach (Pawn enemy in context.Enemies)
             {
-                if (enemy.Downed)
+                if (!CombatSense.AttackTargetAvailable(enemy))
                     continue;
 
                 int aimed = 0;

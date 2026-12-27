@@ -41,7 +41,7 @@ namespace SmarterCombatAI.Observation
 
         private readonly int[] mateDistSq = new int[MaxTeammates];
         private readonly int[] mateId = new int[MaxTeammates];
-        private readonly bool[] enemyDowned = new bool[MaxEnemies];
+        private readonly bool[] enemyActive = new bool[MaxEnemies];
         private readonly int[] enemyDistSq = new int[MaxEnemies];
         private readonly int[] enemyId = new int[MaxEnemies];
 
@@ -62,7 +62,7 @@ namespace SmarterCombatAI.Observation
         public List<Pawn> Teammates { get; } = new List<Pawn>(64);
 
         /// <summary>
-        /// The pawn's enemies, standing ones nearest first, then downed ones nearest first (ties by
+        /// The pawn's enemies, active threats nearest first, then incapacitated pawns (ties by
         /// thingIDNumber), the first the tier's attention allows (at most 16): the enemy rows.
         /// </summary>
         public List<Pawn> Enemies { get; } = new List<Pawn>(64);
@@ -152,7 +152,7 @@ namespace SmarterCombatAI.Observation
             {
                 for (int i = 0; i < Enemies.Count; i++)
                 {
-                    if (!Enemies[i].Downed)
+                    if (CombatSense.AttackTargetAvailable(Enemies[i]))
                     {
                         Objectives.Add(Enemies[i].Position);
                         break;
@@ -203,11 +203,17 @@ namespace SmarterCombatAI.Observation
             return pawn.Faction == owner || !pawn.HostileTo(owner) ? TeamRole.Defender : TeamRole.Attacker;
         }
 
-        public static bool IsTeammate(Pawn pawn, Pawn other) =>
-            other != pawn && other.Spawned && !other.Dead && CanBeTeammate(other) && Allied(pawn.Faction, other.Faction);
+        public static bool IsTeammate(Pawn pawn, Pawn other)
+        {
+            int tick = Find.TickManager?.TicksGame ?? 0;
+            int memory = BrainControl.Settings?.EngagementMemoryTicks ?? InCombatRule.DefaultEngagementMemoryTicks;
+            return other != pawn && other.Spawned && !other.Dead
+                && CanBeTeammate(other, tick, memory) && Allied(pawn.Faction, other.Faction);
+        }
 
-        internal static bool CanBeTeammate(Pawn pawn) =>
-            pawn.Faction != null && Coverage.TrackedRace(pawn.def) && !pawn.IsPrisoner;
+        internal static bool CanBeTeammate(Pawn pawn, int tick, int memory) =>
+            pawn.Faction != null && !pawn.IsPrisoner &&
+            (Coverage.TrackedRace(pawn.def) || CombatSense.Engaged(pawn, tick, memory));
 
         private static bool Allied(Faction mine, Faction theirs) =>
             mine != null && (mine == theirs || mine.RelationKindWith(theirs) == FactionRelationKind.Ally);
@@ -324,7 +330,7 @@ namespace SmarterCombatAI.Observation
                 if (!other.Downed)
                     StandingEnemies++;
                 if (attention > 0)
-                    OfferEnemy(other, other.Downed, distance, other.thingIDNumber, attention);
+                    OfferEnemy(other, CombatSense.AttackTargetAvailable(other), distance, other.thingIDNumber, attention);
             }
         }
 
@@ -363,13 +369,13 @@ namespace SmarterCombatAI.Observation
             mateId[pos] = id;
         }
 
-        private void OfferEnemy(Pawn enemy, bool downed, int distSq, int id, int limit)
+        private void OfferEnemy(Pawn enemy, bool active, int distSq, int id, int limit)
         {
             int count = Enemies.Count;
             if (count == limit)
             {
                 int last = count - 1;
-                if (!EnemyBefore(downed, distSq, id, enemyDowned[last], enemyDistSq[last], enemyId[last]))
+                if (!EnemyBefore(active, distSq, id, enemyActive[last], enemyDistSq[last], enemyId[last]))
                 {
                     return;
                 }
@@ -385,26 +391,26 @@ namespace SmarterCombatAI.Observation
                 pos = count - 1;
             }
 
-            while (pos > 0 && EnemyBefore(downed, distSq, id, enemyDowned[pos - 1], enemyDistSq[pos - 1], enemyId[pos - 1]))
+            while (pos > 0 && EnemyBefore(active, distSq, id, enemyActive[pos - 1], enemyDistSq[pos - 1], enemyId[pos - 1]))
             {
                 Enemies[pos] = Enemies[pos - 1];
-                enemyDowned[pos] = enemyDowned[pos - 1];
+                enemyActive[pos] = enemyActive[pos - 1];
                 enemyDistSq[pos] = enemyDistSq[pos - 1];
                 enemyId[pos] = enemyId[pos - 1];
                 pos--;
             }
 
             Enemies[pos] = enemy;
-            enemyDowned[pos] = downed;
+            enemyActive[pos] = active;
             enemyDistSq[pos] = distSq;
             enemyId[pos] = id;
         }
 
-        private static bool EnemyBefore(bool aDowned, int aDistSq, int aId, bool bDowned, int bDistSq, int bId)
+        private static bool EnemyBefore(bool aActive, int aDistSq, int aId, bool bActive, int bDistSq, int bId)
         {
-            if (aDowned != bDowned)
+            if (aActive != bActive)
             {
-                return !aDowned;
+                return aActive;
             }
 
             return aDistSq != bDistSq ? aDistSq < bDistSq : aId < bId;

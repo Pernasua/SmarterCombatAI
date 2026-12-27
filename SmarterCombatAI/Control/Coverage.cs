@@ -43,7 +43,7 @@ namespace SmarterCombatAI.Control
             if (def?.category != ThingCategory.Pawn || def.race?.Animal != true)
                 return false;
 
-            if (Has(CoverageKind.ManhunterRace, def.defName))
+            if (def.modContentPack?.IsOfficialMod == true || Has(CoverageKind.ManhunterRace, def.defName))
                 return true;
 
             // Ordinary modded animals use the same live health, armor and melee stats as manhunters.
@@ -71,19 +71,29 @@ namespace SmarterCombatAI.Control
             return null;
         }
 
-        internal static bool SupportsRace(ThingDef def) => !RaceLimit(def).HasValue;
+        internal static bool SupportsRace(ThingDef def) =>
+            def.modContentPack?.IsOfficialMod == true || !RaceLimit(def).HasValue;
+
+        // Entities have their own duties and job trees. They can be threats or allies
+        // without being candidates for orders from a humanlike or combat mech seat.
+        internal static bool ScriptedMutant(Pawn pawn) => pawn.IsMutant &&
+            (pawn.mutant.Def == MutantDefOf.Shambler || pawn.mutant.Def == MutantDefOf.Ghoul
+                || pawn.mutant.Def == MutantDefOf.AwokenCorpse);
+
+        internal static bool NativeRole(Pawn pawn) =>
+            !TrackedRace(pawn.def) || ScriptedMutant(pawn) || !pawn.DevelopmentalStage.Adult();
+
+        internal static bool CheckAttacks(Pawn pawn) => NativeRole(pawn) || ControlGap(pawn).HasValue;
 
         internal static CoverageGap? ControlGap(Pawn pawn)
         {
             ThingDef def = pawn.def;
-            if (pawn.IsMutant)
+            if (pawn.IsMutant && !ScriptedMutant(pawn))
                 return new CoverageGap(pawn, pawn.mutant.Def, "SCAGapMutant");
-            if (pawn.RaceProps.Humanlike && !pawn.DevelopmentalStage.Adult())
-                return new CoverageGap(pawn, def, "SCAGapNotAdult");
-            if (RaceLimit(def) is { } limit && !CoveredAnimalRace(def))
+            if (def.modContentPack?.IsOfficialMod != true && RaceLimit(def) is { } limit && !CoveredAnimalRace(def))
                 return new CoverageGap(pawn, def, limit.Reason, limit.Detail);
 
-            return SpecialComponent(pawn);
+            return null;
         }
 
         // A later XML patch can remove the component or replace the active tree.
@@ -108,19 +118,15 @@ namespace SmarterCombatAI.Control
             Thing weapon = pawn.equipment?.Primary;
             if (pawn.IsMutant)
             {
-                // Shambler combat disables inherited abilities, including a gorehulk's spine attack.
-                if (pawn.mutant.Def == MutantDefOf.Shambler && weapon == null && pawn.mutant.Def.tools?.Count > 0)
+                // Shamblers replace the original pawn's attacks, even on a dead gorehulk.
+                if (pawn.mutant.Def == MutantDefOf.Shambler)
                     return null;
-
-                if (!pawn.IsGhoul)
+                if (!ScriptedMutant(pawn))
                     return new CoverageGap(pawn, pawn.mutant.Def, "SCAGapMutantAttack");
             }
 
             if (pawn.def.thingClass != typeof(Pawn))
                 return new CoverageGap(pawn, pawn.def, "SCAGapCustomPawn", pawn.def.thingClass.FullName);
-
-            if (SpecialComponent(pawn) is { } special)
-                return special;
 
             if (pawn.abilities != null)
             {
@@ -128,7 +134,7 @@ namespace SmarterCombatAI.Control
                 foreach (Ability ability in pawn.abilities.AllAbilitiesForReading)
                 {
                     AbilityDef def = ability.def;
-                    if (List.MissingAttack(def.defName, set, def.hostile, def.aiCanUse))
+                    if (List.MissingAttack(def.defName, set, def.hostile, def.aiCanUse, NativeAttacks.KindOf(ability) != NativeAttack.None))
                         return new CoverageGap(pawn, def, "SCAGapAbility");
                 }
             }
@@ -149,7 +155,7 @@ namespace SmarterCombatAI.Control
             {
                 if (weapon != null && !weapon.def.IsMeleeWeapon)
                     return new CoverageGap(pawn, weapon.def, "SCAGapWeapon");
-                if (pawn.kindDef.canMeleeAttack && (pawn.def.tools?.Count > 0 || weapon != null))
+                if (pawn.def.modContentPack?.IsOfficialMod == true || pawn.kindDef.canMeleeAttack && (pawn.def.tools?.Count > 0 || weapon != null))
                     return null;
                 return new CoverageGap(pawn, pawn.kindDef, "SCAGapNoAttack");
             }
@@ -177,16 +183,6 @@ namespace SmarterCombatAI.Control
             return null;
         }
 
-        private static CoverageGap? SpecialComponent(Pawn pawn)
-        {
-            var turret = pawn.TryGetComp<CompTurretGun>();
-            if (turret?.gun != null && !turret.TurretDestroyed)
-                return new CoverageGap(pawn, turret.gun.def, "SCAGapTurret");
-            if (pawn.TryGetComp<CompRevenant>() != null)
-                return new CoverageGap(pawn, pawn.def, "SCAGapRevenant");
-            return null;
-        }
-
         public static bool OwnSide(Pawn pawn, Faction side)
         {
             Faction faction = pawn.Faction;
@@ -204,14 +200,10 @@ namespace SmarterCombatAI.Control
 
         internal static CoverageGap? AllyGap(Pawn pawn, Faction side, int tick, int memory)
         {
-            if (!OwnSide(pawn, side) || !pawn.Spawned || !CombatSense.Engaged(pawn, tick, memory))
+            if (!pawn.Spawned || !OwnSide(pawn, side) || !DecisionContext.CanBeTeammate(pawn, tick, memory)
+                || !CombatSense.Engaged(pawn, tick, memory))
                 return null;
-            if (ObservationGap(pawn) is { } attack)
-                return attack;
-            if (!DecisionContext.CanBeTeammate(pawn))
-                return new CoverageGap(pawn, pawn.def, "SCAGapAlly");
-
-            return null;
+            return ObservationGap(pawn);
         }
 
         public static string Report() => CoverageReport.Build();

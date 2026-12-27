@@ -36,7 +36,19 @@ namespace SmarterCombatAI.Observation
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "selectedTarget")]
         private static extern ref readonly LocalTargetInfo SelectedTarget(CompAbilityEffect_WithDest comp);
 
-        private static readonly Dictionary<Type, AbilityComp> CompKinds = new Dictionary<Type, AbilityComp>();
+        private static readonly Dictionary<Type, EffectFamily> SimpleEffects = new()
+        {
+            [typeof(CompAbilityEffect_Stun)] = EffectFamily.Stun,
+            [typeof(CompAbilityEffect_GiveMentalState)] = EffectFamily.Berserk,
+            [typeof(CompAbilityEffect_ForceJob)] = EffectFamily.Debuff,
+            [typeof(CompAbilityEffect_Wallraise)] = EffectFamily.Wallraise,
+            [typeof(CompAbilityEffect_Smokepop)] = EffectFamily.Smoke,
+            [typeof(CompAbilityEffect_Flashstorm)] = EffectFamily.Damage,
+            [typeof(CompAbilityEffect_LaunchProjectile)] = EffectFamily.Damage,
+            [typeof(CompAbilityEffect_FireSpew)] = EffectFamily.Damage,
+            [typeof(CompAbilityEffect_FireBurst)] = EffectFamily.Damage,
+            [typeof(CompAbilityEffect_Coagulate)] = EffectFamily.HealOrTend,
+        };
 
         private static Func<TVerb, LocalTargetInfo, bool, bool> BindBaseTargetValidator<TVerb>() where TVerb : Verb
         {
@@ -44,23 +56,6 @@ namespace SmarterCombatAI.Observation
             return AccessTools.MethodDelegate<Func<TVerb, LocalTargetInfo, bool, bool>>(
                 AccessTools.Method(typeof(TVerb), nameof(Verb.ValidateTarget), new[] { typeof(LocalTargetInfo), typeof(bool) }),
                 virtualCall: false, delegateArgs: new[] { typeof(TVerb), typeof(LocalTargetInfo), typeof(bool) });
-        }
-
-        private enum AbilityComp : byte
-        {
-            Other,
-            Stun,
-            GiveHediff,
-            GiveMentalState,
-            Teleport,
-            ForceJob,
-            Wallraise,
-            Smokepop,
-            Spawn,
-            Damage,
-            SprayLiquid,
-            HemogenCost,
-            Coagulate,
         }
 
         // ---- rows ----------------------------------------------------------------------------------
@@ -89,7 +84,7 @@ namespace SmarterCombatAI.Observation
                 MaxCharges = ability.maxCharges,
                 WarmupTicks = PawnReader.WarmupTicks(ability.verb, pawn),
                 Range = ability.verb.EffectiveRange,
-                EffectRadius = def.EffectRadius,
+                EffectRadius = BlastRadius(def, def.EffectRadius),
                 NeedsLineOfSight = def.verbProperties.requireLineOfSight,
                 PsyfocusCost = ability.FinalPsyfocusCost(LocalTargetInfo.Invalid),
                 EntropyGain = def.EntropyGain,
@@ -99,7 +94,7 @@ namespace SmarterCombatAI.Observation
             };
             foreach (AbilityCompProperties comp in def.comps)
             {
-                if (comp is CompProperties_AbilityHemogenCost cost && Kind(comp) == AbilityComp.HemogenCost)
+                if (comp is CompProperties_AbilityHemogenCost cost && comp.compClass == typeof(CompAbilityEffect_HemogenCost))
                 {
                     values.HemogenCost += cost.hemogenCost;
                 }
@@ -270,14 +265,18 @@ namespace SmarterCombatAI.Observation
 
         // ---- the effect families and target modes of an ability --------------------------------------
 
-        /// <summary>
-        /// The ability's effect families from its comps (rwsim usable.cpp ability_effects, every family):
-        /// stun; a given hediff's invisibility, else debuff for a bad one, else buff; a forced mental state's
-        /// berserk; a teleport, which also stuns with stunTicks; a forced job's debuff; wallraise; smoke; a
-        /// spawned interceptor's shield bubble or turret; flashstorm, projectiles, fire spew and fire burst as
-        /// damage; a liquid spray's firefoam when its projectile extinguishes, else damage; Coagulate's
-        /// heal_or_tend; and a jump verb's teleport_or_jump.
-        /// </summary>
+        // CE increases the EMP pulser's blast radius without changing its verb range.
+        internal static float BlastRadius(AbilityDef def, float ordinaryRadius)
+        {
+            foreach (AbilityCompProperties comp in def.comps)
+            {
+                if (comp is CompProperties_AbilityExplosion explosion)
+                    return explosion.explosionRadius;
+            }
+            return ordinaryRadius;
+        }
+
+        /// <summary>The same effect families as rwsim's ability_effects, including compound abilities.</summary>
         public static ushort EffectsOf(AbilityDef def)
         {
             ushort effects = def.verbProperties != null && def.verbProperties.verbClass == typeof(Verb_CastAbilityJump)
@@ -285,26 +284,30 @@ namespace SmarterCombatAI.Observation
                 : (ushort)0;
             foreach (AbilityCompProperties comp in def.comps)
             {
-                switch (Kind(comp))
+                switch (comp)
                 {
-                    case AbilityComp.Stun: effects |= EffectFamilies.Bit(EffectFamily.Stun); break;
-                    case AbilityComp.GiveHediff: effects |= HediffEffect(((CompProperties_AbilityGiveHediff)comp).hediffDef); break;
-                    case AbilityComp.GiveMentalState: effects |= EffectFamilies.Bit(EffectFamily.Berserk); break;
-                    case AbilityComp.Teleport:
-                        effects |= EffectFamilies.Bit(EffectFamily.TeleportOrJump);
-                        if (((CompProperties_AbilityTeleport)comp).stunTicks.max > 0)
-                        {
-                            effects |= EffectFamilies.Bit(EffectFamily.Stun);
-                        }
-
+                    case CompProperties_AbilityGiveHediff give when comp.compClass == typeof(CompAbilityEffect_GiveHediff)
+                        || comp.compClass == typeof(CompAbilityEffect_GiveHediffPsychic):
+                        effects |= HediffEffect(give.hediffDef);
                         break;
-                    case AbilityComp.ForceJob: effects |= EffectFamilies.Bit(EffectFamily.Debuff); break;
-                    case AbilityComp.Wallraise: effects |= EffectFamilies.Bit(EffectFamily.Wallraise); break;
-                    case AbilityComp.Smokepop: effects |= EffectFamilies.Bit(EffectFamily.Smoke); break;
-                    case AbilityComp.Spawn: effects |= SpawnEffect(((CompProperties_AbilitySpawn)comp).thingDef); break;
-                    case AbilityComp.Damage: effects |= EffectFamilies.Bit(EffectFamily.Damage); break;
-                    case AbilityComp.SprayLiquid: effects |= SprayEffect(((CompProperties_AbilitySprayLiquid)comp).projectileDef); break;
-                    case AbilityComp.Coagulate: effects |= EffectFamilies.Bit(EffectFamily.HealOrTend); break;
+                    case CompProperties_AbilityTeleport teleport:
+                        effects |= EffectFamilies.Bit(EffectFamily.TeleportOrJump);
+                        if (teleport.stunTicks.max > 0)
+                            effects |= EffectFamilies.Bit(EffectFamily.Stun);
+                        break;
+                    case CompProperties_AbilityExplosion explosion when explosion.damageDef == DamageDefOf.EMP:
+                        effects |= EffectFamilies.Bit(EffectFamily.Stun);
+                        break;
+                    case CompProperties_AbilitySpawn spawn:
+                        effects |= SpawnEffect(spawn.thingDef);
+                        break;
+                    case CompProperties_AbilitySprayLiquid spray:
+                        effects |= SprayEffect(spray.projectileDef);
+                        break;
+                    default:
+                        if (comp.compClass != null && SimpleEffects.TryGetValue(comp.compClass, out EffectFamily family))
+                            effects |= EffectFamilies.Bit(family);
+                        break;
                 }
             }
 
@@ -412,48 +415,6 @@ namespace SmarterCombatAI.Observation
             return damage != null && damage.workerClass == typeof(DamageWorker_Extinguish)
                 ? EffectFamilies.Bit(EffectFamily.Firefoam)
                 : EffectFamilies.Bit(EffectFamily.Damage);
-        }
-
-        // The comp by its exact class name, as the simulator's data reads it (rwsim AbilityCompClass).
-        private static AbilityComp Kind(AbilityCompProperties comp)
-        {
-            Type type = comp.compClass;
-            if (type == null)
-            {
-                return AbilityComp.Other;
-            }
-
-            if (!CompKinds.TryGetValue(type, out AbilityComp kind))
-            {
-                kind = KindOfName(type.Name);
-                CompKinds[type] = kind;
-            }
-
-            return kind;
-        }
-
-        private static AbilityComp KindOfName(string name)
-        {
-            switch (name)
-            {
-                case "CompAbilityEffect_Stun": return AbilityComp.Stun;
-                case "CompAbilityEffect_GiveHediff": return AbilityComp.GiveHediff;
-                case "CompAbilityEffect_GiveMentalState": return AbilityComp.GiveMentalState;
-                case "CompAbilityEffect_Teleport": return AbilityComp.Teleport;
-                case "CompAbilityEffect_ForceJob": return AbilityComp.ForceJob;
-                case "CompAbilityEffect_Wallraise": return AbilityComp.Wallraise;
-                case "CompAbilityEffect_Smokepop": return AbilityComp.Smokepop;
-                case "CompAbilityEffect_Spawn": return AbilityComp.Spawn;
-                case "CompAbilityEffect_Flashstorm":
-                case "CompAbilityEffect_LaunchProjectile":
-                case "CompAbilityEffect_FireSpew":
-                case "CompAbilityEffect_FireBurst":
-                    return AbilityComp.Damage;
-                case "CompAbilityEffect_SprayLiquid": return AbilityComp.SprayLiquid;
-                case "CompAbilityEffect_HemogenCost": return AbilityComp.HemogenCost;
-                case "CompAbilityEffect_Coagulate": return AbilityComp.Coagulate;
-                default: return AbilityComp.Other;
-            }
         }
 
         // ---- legality past the user's checks ---------------------------------------------------------

@@ -180,7 +180,7 @@ namespace SmarterCombatAI.Observation
                 if (isSelf && builder.UsesCombatExtended && !slots[idx].HasCeSelf)
                 {
                     ref PawnSnapshot existing = ref slots[idx];
-                    existing.CeState = CeDetector.Api.PawnState(pawn, existing.PrimarySlot.Verb, true, existing.Armor);
+                    existing.CeState = CeDetector.Api.PawnState(pawn, existing.RangedVerb, true, existing.Armor);
                     existing.HasCeSelf = true;
                 }
 
@@ -200,7 +200,7 @@ namespace SmarterCombatAI.Observation
             List<Hediff> hediffs = pawn.health.hediffSet.hediffs;
             int hediffCount = hediffs.Count;
             s.Health = PawnReader.Health(pawn);
-            s.PrimarySlot = DecisionContext.PrimarySlot(pawn);
+            s.RangedVerb = PawnReader.RangedVerb(pawn);
             s.Stance = PawnReader.Stance(pawn);
 
             Stats.Read(pawn, builder.UsesCombatExtended, hediffs, ref s);
@@ -241,7 +241,7 @@ namespace SmarterCombatAI.Observation
 
             if (builder.UsesCombatExtended)
             {
-                s.CeState = CeDetector.Api.PawnState(pawn, s.PrimarySlot.Verb, isSelf, s.Armor);
+                s.CeState = CeDetector.Api.PawnState(pawn, s.RangedVerb, isSelf, s.Armor);
                 s.HasCeSelf = isSelf;
             }
 
@@ -284,7 +284,7 @@ namespace SmarterCombatAI.Observation
             public SpawnedPawnEntry(Pawn pawn, int tick, int memory)
             {
                 Pawn = pawn;
-                CanBeTeammate = DecisionContext.CanBeTeammate(pawn);
+                CanBeTeammate = DecisionContext.CanBeTeammate(pawn, tick, memory);
                 CanBeEnemy = DecisionContext.CanBeEnemy(pawn, tick, memory);
             }
         }
@@ -293,7 +293,7 @@ namespace SmarterCombatAI.Observation
     internal struct PawnSnapshot
     {
         public HealthSummary Health;
-        public VerbSlot PrimarySlot;
+        public Verb RangedVerb;
         public WeaponSummary Weapon;
         public CePenetration CePenetration;
         public ArmorRatings Armor;

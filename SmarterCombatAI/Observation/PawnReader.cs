@@ -268,20 +268,16 @@ namespace SmarterCombatAI.Observation
             PawnArmor.SingleStat(pawn, stat, worn);
 
         /// <summary>rwsim detail::weapon_summary for the vanilla ruleset.</summary>
-        public static WeaponSummary Weapon(Pawn pawn)
+        public static WeaponSummary Weapon(Pawn pawn) => Weapon(pawn, RangedVerb(pawn));
+
+        internal static WeaponSummary Weapon(Pawn pawn, Verb verb)
         {
             ReadMeleeStats(pawn, out float meleeDps, out float meleeAp);
-            return Weapon(pawn, meleeDps, meleeAp);
-        }
-
-        internal static WeaponSummary Weapon(Pawn pawn, float meleeDps, float meleeAp)
-        {
             var row = new WeaponSummary
             {
                 MeleeDps = meleeDps,
                 MeleeArmorPenetration = meleeAp,
             };
-            Verb verb = RangedVerb(pawn);
             if (verb == null)
             {
                 // The melee hit of a pawn without a ranged main attack: the melee slot's verb.
@@ -296,6 +292,11 @@ namespace SmarterCombatAI.Observation
                 return row;
             }
 
+            return RangedWeapon(pawn, verb, row);
+        }
+
+        internal static WeaponSummary RangedWeapon(Pawn pawn, Verb verb, WeaponSummary row = default)
+        {
             VerbProperties props = verb.verbProps;
             Thing equipment = verb.EquipmentSource;
             row.Ranged = true;
@@ -303,6 +304,8 @@ namespace SmarterCombatAI.Observation
             row.MinRange = props.EffectiveMinRange(LocalTargetInfo.Invalid, pawn);
             row.WarmupTicks = WarmupTicks(verb, pawn);
             row.CooldownTicks = props.AdjustedCooldownTicks(verb, pawn);
+            if (verb is IAbilityVerb shot)
+                row.CooldownTicks = Mathf.Max(row.CooldownTicks, (int)shot.Ability.def.cooldownTicksRange.Average);
             row.BurstShots = verb.BurstShotCount;
             row.BurstIntervalTicks = verb.TicksBetweenBurstShots;
             ThingDef round = verb.GetProjectile();
@@ -418,8 +421,10 @@ namespace SmarterCombatAI.Observation
         internal static Verb RangedVerb(Pawn pawn)
         {
             Verb verb = PrimaryAttack(pawn);
-            // RimWorld also treats beams, fire breath and sprays as ranged attacks.
-            return verb?.verbProps.Ranged == true ? verb : null;
+            if (verb?.verbProps.Ranged == true)
+                return verb;
+
+            return NativeAttacks.MountedGun(pawn) ?? NativeAttacks.Projectile(pawn);
         }
 
         /// <summary>The verb's warmup if a use started now: warmupTime times AimingDelayFactor, in ticks.</summary>

@@ -516,6 +516,13 @@ namespace SmarterCombatAI.Control
                 return false;
             }
 
+            if (Coverage.NativeRole(pawn))
+            {
+                reason = "its jobs are managed by RimWorld";
+                state.CombatReason = CombatReason.None;
+                return false;
+            }
+
             if (!ThinkNode_ConditionalBrainControlled.Supports(pawn.thinker?.MainThinkTree))
             {
                 reason = "its job tree has no combat hook";

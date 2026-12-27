@@ -454,6 +454,11 @@ namespace SmarterCombatAI.Interface
                 }
             }
 
+            if (Coverage.ScriptedMutant(selected))
+                return "SCANativeMutant".Translate();
+            if (!selected.DevelopmentalStage.Adult())
+                return "SCANativeYoung".Translate();
+
             own = Coverage.HookGap(selected);
             if (own.HasValue)
                 return own.Value.Reason;

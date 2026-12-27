@@ -84,7 +84,7 @@ namespace SmarterCombatAI.Observation
             threats.Clear();
             foreach (Pawn enemy in context.Enemies)
             {
-                if (enemy.Downed)
+                if (!CombatSense.AttackTargetAvailable(enemy))
                 {
                     continue;
                 }

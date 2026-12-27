@@ -156,10 +156,11 @@ namespace SmarterCombatAI.Observation
             if (enabled)
             {
                 Thing primary = pawn.equipment?.Primary;
-                int ceWeaponKey = combatExtended ? CeDetector.Api.WeaponCacheKey(pawn, snapshot.PrimarySlot.Verb) : 0;
+                int ceWeaponKey = combatExtended ? CeDetector.Api.WeaponCacheKey(pawn, snapshot.RangedVerb) : 0;
                 fingerprint = new WeaponFingerprint
                 {
                     Primary = ItemCondition.Of(primary),
+                    RangedVerb = snapshot.RangedVerb,
                     CeWeaponKey = ceWeaponKey,
                     Key = key,
                     ManipBits = BitConverter.SingleToInt32Bits(snapshot.Health.Manipulation),
@@ -177,11 +178,11 @@ namespace SmarterCombatAI.Observation
                 }
             }
 
-            snapshot.Weapon = PawnReader.Weapon(pawn);
+            snapshot.Weapon = PawnReader.Weapon(pawn, snapshot.RangedVerb);
             if (combatExtended)
             {
-                snapshot.Weapon = CeDetector.Api.Weapon(snapshot.PrimarySlot.Verb, snapshot.Weapon);
-                snapshot.CePenetration = CeDetector.Api.Penetration(snapshot.PrimarySlot.Verb ?? DecisionContext.FirstMeleeVerb(pawn));
+                snapshot.Weapon = CeDetector.Api.Weapon(snapshot.RangedVerb, snapshot.Weapon);
+                snapshot.CePenetration = CeDetector.Api.Penetration(snapshot.RangedVerb ?? DecisionContext.FirstMeleeVerb(pawn));
             }
 
             if (enabled)
@@ -215,14 +216,15 @@ namespace SmarterCombatAI.Observation
 
         internal WeaponSummary WeaponForPrep(Pawn pawn, bool combatExtended)
         {
+            Verb verb = PawnReader.RangedVerb(pawn);
             int id = pawn.thingIDNumber;
             if (enabled && weaponCache.TryGetValue(id, out CachedPawnWeapon cached)
                 && tick >= cached.Tick && tick - cached.Tick < MaxAgeTicks)
             {
                 Thing primary = pawn.equipment?.Primary;
-                if (cached.Fingerprint.Primary == ItemCondition.Of(primary))
+                if (cached.Fingerprint.Primary == ItemCondition.Of(primary) && cached.Fingerprint.RangedVerb == verb)
                 {
-                    int ceWeaponKey = combatExtended ? CeDetector.Api.WeaponCacheKey(pawn, DecisionContext.PrimarySlot(pawn).Verb) : 0;
+                    int ceWeaponKey = combatExtended ? CeDetector.Api.WeaponCacheKey(pawn, verb) : 0;
                     if (cached.Fingerprint.CeWeaponKey == ceWeaponKey)
                     {
                         return cached.Weapon;
@@ -230,14 +232,8 @@ namespace SmarterCombatAI.Observation
                 }
             }
 
-            WeaponSummary weapon = PawnReader.Weapon(pawn);
-            if (combatExtended)
-            {
-                Verb primaryVerb = DecisionContext.PrimarySlot(pawn).Verb;
-                weapon = CeDetector.Api.Weapon(primaryVerb, weapon);
-            }
-
-            return weapon;
+            WeaponSummary weapon = PawnReader.Weapon(pawn, verb);
+            return combatExtended ? CeDetector.Api.Weapon(verb, weapon) : weapon;
         }
 
         private static PsychicState ReadDynamicPsychic(Pawn pawn, float sensitivity, int psylinkLevel)
@@ -339,6 +335,7 @@ namespace SmarterCombatAI.Observation
         private record struct WeaponFingerprint
         {
             public ItemCondition Primary;
+            public Verb RangedVerb;
             public int CeWeaponKey;
             public BodyKey Key;
             public int ManipBits;

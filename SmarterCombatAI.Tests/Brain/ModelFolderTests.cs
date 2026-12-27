@@ -544,6 +544,14 @@ namespace SmarterCombatAI.Tests.Brain
             Assert.Equal(ManifestPath + ": $.ruleset: expected vanilla or combat_extended, found ce", LoadError());
         }
 
+        [Theory]
+        [InlineData("v4_dlc", ModelRuleset.Vanilla)]
+        [InlineData("v4_ce_dlc", ModelRuleset.CombatExtended)]
+        public void DlcModelsAreBoundToTheirCombatRules(string name, ModelRuleset ruleset)
+        {
+            Assert.Equal(ruleset, ModelRulesets.OfSchema(name));
+        }
+
         [Fact]
         public void AModelOnlyPlaysTheGameItIsLabelledFor()
         {
@@ -563,7 +571,7 @@ namespace SmarterCombatAI.Tests.Brain
                 ModelRulesets.Refusal(vanilla, ModelRuleset.CombatExtended));
             Assert.Equal("The model test-model is a Combat Extended model. This game does not run Combat Extended.",
                 ModelRulesets.Refusal(combatExtended, ModelRuleset.Vanilla));
-            Assert.Equal("The model test-model uses v3_ce. Combat Extended requires v4_ce, v4_ce_power, v4_ce_space, v4_ce_mount, or v4_ce_gear.",
+            Assert.Equal("The model test-model uses v3_ce. Combat Extended requires v4_ce or a later Combat Extended schema.",
                 ModelRulesets.Refusal(earlierCombatExtended, ModelRuleset.CombatExtended));
         }
 

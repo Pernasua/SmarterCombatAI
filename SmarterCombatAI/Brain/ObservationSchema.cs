@@ -281,7 +281,7 @@ namespace SmarterCombatAI.Brain
 
     /// <summary>
     /// An observation schema as the simulator publishes it (<c>rwsim_env_schema_json</c>;
-    /// rwsim-obs-schema-2 to -13): the feature buffer's token families
+    /// rwsim-obs-schema-2 to -15): the feature buffer's token families
     /// and every field's column, width, transform and scale, the token mask and the action mask layouts.
     /// </summary>
     /// <remarks>

@@ -176,15 +176,17 @@ Most gear that uses RimWorld’s standard combat stats works without a patch. A 
 
 An item can be partly supported. For example, the model can use a rifle’s normal shot and skip an unfamiliar ability on the same pawn. A mod that replaces how combat works may need its own integration. [Combat Extended](docs/README.md#combat-extended) has one for ammunition, penetration, armor and other combat rules.
 
-### When does RimWorld take over?
+### Who gets orders?
 
 Combat Brain can direct adult humanlikes and combat mechs on its [supported race list](SmarterCombatAI/Resources/rwsim-coverage.txt). It also recognizes new humanlike races that use the standard human body, jobs and attacks.
 
-RimWorld keeps control of children, shamblers and ghouls. Other fighters can still react to them. For example, the model can read a child’s rifle or a shambler’s melee damage. It can also read a creature’s single natural shot, such as a toxiguana’s acid spit.
+Children, animals, mutants and worker mechs keep their own jobs. A colonist can still shoot at a crawling shambler, react to a gorehulk’s spines or fight alongside a worker mech. A war queen can fire her turret and release war urchins while Combat Brain keeps directing the other fighters.
 
-A devourer’s leap or a war queen’s separate turret can still put a whole side under RimWorld’s control. The model has no way to track that attack alongside the fighter’s regular attacks. Utility abilities and powers only a player can use don’t cause this handoff.
+### What can interrupt combat control?
 
-Open **Tactics** on an affected fighter to see who triggered the handoff, the reason and the mod or DLC that supplied the definition. Hover for the pawn ID and internal names. Combat Brain resumes when the fight is supported again.
+A modded attack can force a handoff if the game’s AI can use it and the model has no way to read it. Utility abilities and player-only powers don’t trigger this check. [How the model reads special attacks](docs/observation.md#special-attacks)
+
+Open **Tactics** on an affected fighter to see who triggered the handoff, the reason and the source of the definition. Hover for the pawn ID and internal names. Combat Brain resumes when the fight is supported again.
 
 An unsupported ally who joins the fight can have the same effect. **Fight beside unsupported allies (experimental)** lets the model keep directing supported teammates. It only changes how allies are handled.
 

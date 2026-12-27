@@ -43,8 +43,9 @@
   <SCAResumeAlly>RimWorld controls this side while this ally is fighting.</SCAResumeAlly>
   <SCAUnknownOrigin>Source unknown</SCAUnknownOrigin>
   <SCAGapComponent>This pawn is missing the component that runs Combat Brain orders.</SCAGapComponent>
-  <SCAGapNotAdult>Combat Brain only directs adults. Other fighters can still see this pawn.</SCAGapNotAdult>
-  <SCAGapMutant>RimWorld handles this mutant's special jobs. Combat Brain checks its attacks separately.</SCAGapMutant>
+  <SCANativeYoung>RimWorld handles this pawn's jobs until adulthood.</SCANativeYoung>
+  <SCANativeMutant>This pawn uses its own combat jobs. Other fighters can react to it.</SCANativeMutant>
+  <SCAGapMutant>This modded mutant has its own jobs. Combat Brain checks its attacks separately.</SCAGapMutant>
   <SCAGapRace>RimWorld controls this race. Combat Brain checks its attacks separately.</SCAGapRace>
   <SCAGapBody>This race uses a different body. Combat Brain can read its stats but can't direct it.</SCAGapBody>
   <SCAGapTree>This race has its own job tree. RimWorld keeps control of its jobs.</SCAGapTree>
@@ -57,9 +58,6 @@
   <SCAGapWeapon>The model can't read this weapon's primary attack.</SCAGapWeapon>
   <SCAGapSecondAttack>The model can read the main shot but can't track the weapon's other ranged attack.</SCAGapSecondAttack>
   <SCAGapOverhead>This weapon fires overhead. The model can't track its trajectory as a direct shot.</SCAGapOverhead>
-  <SCAGapTurret>This pawn has a separate turret. The model can only track one weapon per fighter.</SCAGapTurret>
-  <SCAGapRevenant>The model can't track how a revenant hides and attacks.</SCAGapRevenant>
-  <SCAGapAlly>This ally is fighting but the model can't include it as a teammate.</SCAGapAlly>
   <SCAUnsupportedTree>This pawn's job tree has no place to run Combat Brain orders.</SCAUnsupportedTree>
 
   <SCAModelPending>No model loaded yet.</SCAModelPending>

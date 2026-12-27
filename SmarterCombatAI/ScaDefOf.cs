@@ -18,6 +18,14 @@ namespace SmarterCombatAI
         [MayRequire("vanillaexpanded.gravship")]
         public static ThingDef VGE_IndustrialOxygenPump;
 
+        private const string Insectoids = "oskarpotocki.vfe.insectoid2";
+        [MayRequire(Insectoids)] public static AbilityDef VFEI2_ChemfuelSpew;
+        [MayRequire(Insectoids)] public static AbilityDef VFEI2_LargeAcidSpew;
+        [MayRequire(Insectoids)] public static AbilityDef VFEI2_FlameSpew;
+        [MayRequire(Insectoids)] public static AbilityDef VFEI2_CreateSmallBurrow;
+        [MayRequire(Insectoids)] public static AbilityDef VFEI2_CreateMediumBurrow;
+        [MayRequire(Insectoids)] public static AbilityDef VFEI2_CreateLargeBurrow;
+
         // These Core definitions have no field in the game's DefOf classes.
         public static StatDef MeleeArmorPenetration;
         public static StatDef MeleeWeapon_AverageArmorPenetration;

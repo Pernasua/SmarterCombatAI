@@ -11,13 +11,15 @@ namespace SmarterCombatAI.Tests.Brain.Control
         [Theory]
         [InlineData("ConversionRitual", false, true, false)]
         [InlineData("AnimalWarcall", true, false, false)]
-        [InlineData("SpineLaunch_Gorehulk", true, true, true)]
+        [InlineData("SpineLaunch_Gorehulk", true, true, false, true)]
+        [InlineData("ConsumeLeap_Devourer", true, true, false, true)]
+        [InlineData("ModdedProjectile", true, true, false, true)]
         [InlineData("ModdedAcidSpit", true, true, true)]
         [InlineData("LongjumpMech", true, true, false)]
         public void OnlyUnrepresentedAttacksAvailableToNativeAiInterruptCombat(
-            string ability, bool hostile, bool aiCanUse, bool handoff)
+            string ability, bool hostile, bool aiCanUse, bool handoff, bool observable = false)
         {
-            Assert.Equal(handoff, CoverageList.Embedded.MissingAttack(ability, UsableSet.V4, hostile, aiCanUse));
+            Assert.Equal(handoff, CoverageList.Embedded.MissingAttack(ability, UsableSet.V4, hostile, aiCanUse, observable));
         }
 
         [Fact]
@@ -89,6 +91,10 @@ namespace SmarterCombatAI.Tests.Brain.Control
             Assert.True(list.Has(CoverageKind.CoveredAbility, "Skip"));
             Assert.True(list.Has(CoverageKind.CoveredAbility, "Longjump"));
             Assert.True(list.Has(CoverageKind.CoveredAbility, "HellcatBurner"));
+            Assert.True(list.SupportsAbility("EMPPulse", UsableSet.V4));
+            Assert.True(list.SupportsAbility("SludgeSpew", UsableSet.V4));
+            Assert.True(list.SupportsAbility("EggSpew", UsableSet.V4));
+            Assert.False(list.SupportsAbility("ConsumeLeap_Devourer", UsableSet.V4));
             Assert.False(list.Has(CoverageKind.CoveredAbility, "Farskip"));
             Assert.False(list.Has(CoverageKind.CoveredAbility, "SolarPinhole"));
 

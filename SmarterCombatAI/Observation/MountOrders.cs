@@ -405,7 +405,7 @@ namespace SmarterCombatAI.Observation
             for (int i = 0; i < pawns.Count; i++)
             {
                 Pawn enemy = pawns[i];
-                if (enemy == crew || enemy.Downed || enemy.Dead)
+                if (enemy == crew || !CombatSense.AttackTargetAvailable(enemy))
                 {
                     continue;
                 }

@@ -44,7 +44,7 @@ RimWorld classifies beam, fire and spray attacks as ranged even when they launch
 [Coverage](../SmarterCombatAI/Control/Coverage.cs) checks two things separately.
 
 - **Can Combat Brain issue orders?** An unlisted adult humanlike can qualify if it uses the standard `Pawn` class, human body and main job tree, with no extra race verbs. The component, job hook, duty and player settings still apply. Children and mutants keep their RimWorld jobs.
-- **Can the model follow the fight?** A shambler can contribute melee stats and a child can contribute weapon stats. A single natural shot uses the same live attack for damage, range, targeting and CE penetration. An ally must also fit the teammate list. Unsupported utilities and player-only abilities are skipped. A separate turret or an unrepresented hostile ability available to RimWorld’s AI can hand the side back to RimWorld.
+- **Can the model follow the fight?** A natural shot, a mounted gun or an attack from an ability can supply the [weapon and threat inputs](observation.md#special-attacks). Combat Brain can keep directing fighters around children, mutants, workers and bosses. A mod that adds an attack the model cannot read can still interrupt control. This check only considers visible hostile combatants and engaged allies who can appear as teammates.
 
 **Tactics** shows the current cause. The game log records changes with the affected faction, pawn ID, definition and source. In developer mode, **Log coverage report** lists [all current causes](../SmarterCombatAI/Control/CoverageReport.cs) and separates skipped actions from handoffs. The source identifies the mod or DLC that defined the item or ability. Other mods can patch that definition later.
 
