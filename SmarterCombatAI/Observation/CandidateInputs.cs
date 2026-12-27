@@ -55,7 +55,7 @@ namespace SmarterCombatAI.Observation
                     continue;
 
                 nearest ??= enemy;
-                Verb verb = RangedVerb(enemy);
+                Verb verb = PawnReader.RangedVerb(enemy);
                 float reach = verb == null ? ShootTuning.MeleeRange : RangeOf(verb, ce);
                 float minRange = HasRanged ? ranged.verbProps.EffectiveMinRange(enemy, pawn) : 0f;
                 Threats[ThreatCount++] = new CandidateThreat(enemy.Position, reach, minRange, enemy.def.CanBenefitFromCover);
@@ -90,12 +90,6 @@ namespace SmarterCombatAI.Observation
             CollectCrossfire(context, ranged, nearest, builder.TeammateAims);
             Objectives.Clear();
             Objectives.AddRange(context.Objectives);
-        }
-
-        public static Verb RangedVerb(Pawn pawn)
-        {
-            Verb verb = pawn.equipment?.PrimaryEq?.PrimaryVerb;
-            return verb != null && !verb.verbProps.IsMeleeAttack && verb.verbProps.LaunchesProjectile ? verb : null;
         }
 
         private static float RangeOf(Verb verb, bool ce) => ce ? CeDetector.Api.EffectiveRange(verb) : verb.EffectiveRange;

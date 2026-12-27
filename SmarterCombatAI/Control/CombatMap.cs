@@ -28,8 +28,11 @@ namespace SmarterCombatAI.Control
                 Threats.Clear();
                 ThreatsCollected = false;
                 HasThreat = null;
-                GapChecked = false;
-                Gap = null;
+                // A leap temporarily removes the attacker from AllPawnsSpawned.
+                // Keep the same handoff until it lands, when SpawnSetup refreshes the scan.
+                GapChecked = Gap != null && !Gap.Dead && !Gap.Destroyed && BrainDirector.Flying.Contains(Gap);
+                if (!GapChecked)
+                    Gap = null;
             }
         }
 

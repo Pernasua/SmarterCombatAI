@@ -90,7 +90,7 @@ namespace SmarterCombatAI.Observation
                     continue;
 
                 if (standing.Count < inputs.ThreatCount)
-                    threatVerbs[standing.Count] = CandidateInputs.RangedVerb(enemy);
+                    threatVerbs[standing.Count] = PawnReader.RangedVerb(enemy);
                 standing.Add(enemy);
             }
         }

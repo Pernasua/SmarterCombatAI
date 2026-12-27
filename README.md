@@ -172,9 +172,9 @@ In the 218-raider fight, the average stayed under the normal-speed budget, but t
 
 ## Compatibility with other mods
 
-Modded gear works through RimWorld’s live stats. The model can compare two coats made of different materials or judge a new weapon by its range, damage and firing speed. Material and quality matter whenever they change those stats.
+Most gear that uses RimWorld’s standard combat stats works without a patch. A new rifle can use its own range, damage, armor penetration and firing speed. Two coats with the same name can provide different protection because of their material or quality. Genes and health conditions count when they change a stat the model reads.
 
-The model skips abilities it can’t use. New mechanics may need dedicated support, as [Combat Extended](docs/README.md#combat-extended) does.
+An item can be partly supported. For example, the model can use a rifle’s normal shot and skip an unfamiliar ability on the same pawn. A mod that replaces how combat works may need its own integration. [Combat Extended](docs/README.md#combat-extended) has one for ammunition, penetration, armor and other combat rules.
 
 ### When does RimWorld take over?
 

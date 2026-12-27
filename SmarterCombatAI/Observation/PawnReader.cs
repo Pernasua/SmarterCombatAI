@@ -281,8 +281,8 @@ namespace SmarterCombatAI.Observation
                 MeleeDps = meleeDps,
                 MeleeArmorPenetration = meleeAp,
             };
-            Verb verb = pawn.equipment?.PrimaryEq?.PrimaryVerb;
-            if (!Shoots(verb))
+            Verb verb = RangedVerb(pawn);
+            if (verb == null)
             {
                 // The melee hit of a pawn without a ranged main attack: the melee slot's verb.
                 Verb melee = pawn.kindDef.canMeleeAttack ? DecisionContext.FirstMeleeVerb(pawn) : null;
@@ -305,21 +305,14 @@ namespace SmarterCombatAI.Observation
             row.CooldownTicks = props.AdjustedCooldownTicks(verb, pawn);
             row.BurstShots = verb.BurstShotCount;
             row.BurstIntervalTicks = verb.TicksBetweenBurstShots;
-            ThingDef projectile = verb.GetProjectile();
-            if (projectile?.projectile != null && projectile.projectile.damageDef != null)
-            {
-                row.Damage = projectile.projectile.GetDamageAmount(equipment);
-                row.ArmorPenetration = projectile.projectile.GetArmorPenetration(equipment);
-            }
-
-            if (projectile?.projectile != null)
-            {
-                row.StoppingPower = projectile.projectile.stoppingPower;
-                row.ExplosionRadius = projectile.projectile.explosionRadius;
-                row.HitDamageDef = projectile.projectile.damageDef;
-                row.ArmorStat = projectile.projectile.damageDef?.armorCategory?.armorRatingStat;
-            }
-
+            ThingDef round = verb.GetProjectile();
+            var hit = WeaponDescriptions.RangedHit(verb, equipment, round);
+            row.Damage = hit.Damage;
+            row.ArmorPenetration = hit.Penetration;
+            row.HitDamageDef = hit.Type;
+            row.ArmorStat = hit.Type?.armorCategory?.armorRatingStat;
+            row.StoppingPower = round?.projectile?.stoppingPower ?? 0f;
+            row.ExplosionRadius = round?.projectile?.explosionRadius ?? 0f;
             row.HitDamage = row.Damage;
             row.HitArmorPenetration = row.ArmorPenetration;
             row.CanTargetLocations = props.targetParams.canTargetLocations;
@@ -403,10 +396,14 @@ namespace SmarterCombatAI.Observation
             apStat.Worker.FinalizeValue(req, ref meleeAp, applyPostProcess: true);
         }
 
-        /// <summary>Whether the pawn's main attack shoots (rwsim WeaponSummary.ranged): its primary weapon's primary verb launches projectiles.</summary>
-        public static bool MainAttackShoots(Pawn pawn) => Shoots(pawn.equipment?.PrimaryEq?.PrimaryVerb);
+        public static bool MainAttackShoots(Pawn pawn) => RangedVerb(pawn) != null;
 
-        private static bool Shoots(Verb verb) => verb != null && !verb.IsMeleeAttack && verb.verbProps.LaunchesProjectile;
+        internal static Verb RangedVerb(Pawn pawn)
+        {
+            Verb verb = pawn.equipment?.PrimaryEq?.PrimaryVerb;
+            // RimWorld also treats beams, fire breath and sprays as ranged attacks.
+            return verb?.verbProps.Ranged == true ? verb : null;
+        }
 
         /// <summary>The verb's warmup if a use started now: warmupTime times AimingDelayFactor, in ticks.</summary>
         public static int WarmupTicks(Verb verb, Pawn pawn)

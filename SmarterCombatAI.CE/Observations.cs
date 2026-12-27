@@ -338,7 +338,7 @@ namespace SmarterCombatAI.CombatExtended
 
         public float? WeaponOptionPenetration(ThingDef projectile, Thing weapon)
         {
-            if (projectile.projectile is not ProjectilePropertiesCE props) return null;
+            if (projectile?.projectile is not ProjectilePropertiesCE props) return null;
 
             // The switch and pickup rows carry one value per weapon (rwsim describe_weapon).
             CePenetration penetration = RoundPenetration(projectile, weapon);

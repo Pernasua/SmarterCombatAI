@@ -36,14 +36,34 @@ namespace SmarterCombatAI.Observation
             return null;
         }
 
-        /// <summary>
-        /// Whether the weapon is ranged (ThingDef.IsRangedWeapon), its primary verb's range, and its
-        /// damage per second and armor penetration: a gun's projectile's for the weapon
-        /// (ProjectileProperties.GetDamageAmount and GetArmorPenetration) times its burst, over the
-        /// verb's warmup, the weapon's RangedWeapon_Cooldown and the burst's intervals; a melee
-        /// weapon's MeleeWeapon_AverageDPS and MeleeWeapon_AverageArmorPenetration, which read no
-        /// wielder for a weapon nobody holds or wears.
-        /// </summary>
+        // Held and spare weapons use the same base hit. CE supplies its own penetration values.
+        internal static (DamageDef Type, float Damage, float Penetration) RangedHit(Verb verb, Thing weapon, ThingDef round)
+        {
+            ProjectileProperties projectile = round?.projectile;
+            if (projectile?.damageDef != null)
+            {
+                // Firefoam's damage value measures extinguishing power.
+                if (projectile.damageDef.workerClass == typeof(DamageWorker_Extinguish))
+                    return default;
+
+                return (projectile.damageDef, projectile.GetDamageAmount(weapon), projectile.GetArmorPenetration(weapon));
+            }
+
+            DamageDef damage = verb switch
+            {
+                Verb_ShootBeam => verb.verbProps.beamDamageDef,
+                Verb_SpewFire => DamageDefOf.Flame,
+                _ => null
+            };
+            if (damage == null)
+                return default;
+
+            // A fixed total is split over the beam's path. There is no per-cell amount until it fires.
+            float amount = verb.verbProps.beamTotalDamage > 0f ? 0f : Mathf.Max(0, damage.defaultDamage);
+            return (damage, amount, Mathf.Max(0f, damage.defaultArmorPenetration));
+        }
+
+        /// <summary>Compare a weapon's stats before applying a wielder's modifiers.</summary>
         public static WeaponValues Describe(Thing weapon)
         {
             var values = new WeaponValues { Present = true };
@@ -65,18 +85,15 @@ namespace SmarterCombatAI.Observation
             // A weapon on the ground has no caster for EffectiveRange. Apply its own modifier.
             values.Range = verb.verbProps.range * weapon.GetStatValue(StatDefOf.RangedWeapon_RangeMultiplier);
             ThingDef round = verb.GetProjectile() ?? verb.verbProps.defaultProjectile;
-            if (round?.projectile?.damageDef == null)
-            {
+            var hit = RangedHit(verb, weapon, round);
+            if (hit.Type == null)
                 return values;
-            }
 
-            float perShot = round.projectile.GetDamageAmount(weapon);
-            values.ArmorPenetration = CeDetector.Api?.WeaponOptionPenetration(round, weapon)
-                ?? round.projectile.GetArmorPenetration(weapon);
+            values.ArmorPenetration = CeDetector.Api?.WeaponOptionPenetration(round, weapon) ?? hit.Penetration;
             int burst = Mathf.Max(verb.BurstShotCount, 1);
             int cycle = verb.WarmupTime.SecondsToTicks() + weapon.GetStatValue(StatDefOf.RangedWeapon_Cooldown).SecondsToTicks()
                 + (burst - 1) * verb.TicksBetweenBurstShots;
-            values.Dps = cycle > 0 ? perShot * burst * (float)GenTicks.TicksPerRealSecond / cycle : 0f;
+            values.Dps = cycle > 0 ? hit.Damage * burst * GenTicks.TicksPerRealSecond / cycle : 0f;
             return values;
         }
     }

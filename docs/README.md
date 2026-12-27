@@ -37,6 +37,8 @@ Teammate and enemy rows count ready actions once per pawn in that batch. [Usable
 
 A new item, gene or health condition can change those numbers without appearing in the training data. [Usables](../SmarterCombatAI/Observation/Usables.cs) only offers abilities and pack actions the model understands. An unfamiliar ability stays out of the action list while the pawn keeps fighting.
 
+RimWorld classifies beam, fire and spray attacks as ranged even when they launch no projectile. The reader uses their effective range and timing. For a beam graser or a Scorcher's flame attack, it also reads base damage and penetration from the damage definition. A beam that divides a fixed total across a path has no known per-cell damage before targeting. Firefoam's extinguishing power contributes no combat damage.
+
 [Coverage](../SmarterCombatAI/Control/Coverage.cs) checks control and observation separately. For example, an unarmed shambler keeps its RimWorld jobs while the model reads its melee stats. An enemy with a single direct-fire weapon can contribute its projectile damage and blast radius. An ally must also qualify for a teammate row. A child, an extra turret or an unrecognized targeted attack can still trigger fallback. Check **Tactics** for the reason.
 
 ## Decision timing
