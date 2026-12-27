@@ -31,12 +31,20 @@ namespace SmarterCombatAI.CombatExtended
             return modes.AvailableAimModes.Contains(requested) ? requested : null;
         }
 
-        public bool SupportsMode(Verb verb, CeAimMode mode) => GameMode(verb, mode).HasValue;
+        // CE keeps some RimWorld verbs, including the Tesseron's beam. They
+        // have a single ranged action and no CompFireModes to configure.
+        private static bool NativeRanged(Verb verb) =>
+            verb is not Verb_LaunchProjectileCE && verb?.verbProps.Ranged == true;
+
+        public bool SupportsMode(Verb verb, CeAimMode mode) =>
+            NativeRanged(verb) ? mode == CeAimMode.Snapshot : GameMode(verb, mode).HasValue;
 
         // Availability can change between decisions in the same tick, even when geometry is unchanged.
         public CeAimMask AvailableModes(Verb verb)
         {
-            if (verb is not Verb_LaunchProjectileCE || verb.EquipmentSource?.TryGetComp<CompAmmoUser>()?.CanBeFiredNow == false)
+            if (verb is not Verb_LaunchProjectileCE)
+                return NativeRanged(verb) && verb.Available() ? CeAimMask.Snapshot : CeAimMask.None;
+            if (verb.EquipmentSource?.TryGetComp<CompAmmoUser>()?.CanBeFiredNow == false)
                 return CeAimMask.None;
 
             CompFireModes modes = Modes(verb);
@@ -69,10 +77,10 @@ namespace SmarterCombatAI.CombatExtended
 
         public CeAimMask CanHitModes(Verb verb, IntVec3 origin, LocalTargetInfo target, CeAimMask supported)
         {
-            if (supported == CeAimMask.None || verb is not Verb_LaunchProjectileCE launchVerb)
-            {
-                return CeAimMask.None;
-            }
+            if (supported == CeAimMask.None) return CeAimMask.None;
+            if (verb is not Verb_LaunchProjectileCE launchVerb)
+                return NativeRanged(verb) && verb.CanHitTargetFrom(origin, target)
+                    ? supported & CeAimMask.Snapshot : CeAimMask.None;
 
             int tick = Find.TickManager?.TicksGame ?? -1;
             CeVerbProfile info = CeVerbCache.Profile(launchVerb, tick);
@@ -266,6 +274,7 @@ namespace SmarterCombatAI.CombatExtended
         public bool ApplyMode(Verb verb, CeAimMode mode)
         {
             if (mode == CeAimMode.None) return true;
+            if (NativeRanged(verb)) return mode == CeAimMode.Snapshot;
             if (GameMode(verb, mode) is not AimMode selection) return false;
 
             var modes = Modes(verb);

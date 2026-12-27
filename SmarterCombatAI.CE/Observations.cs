@@ -147,33 +147,6 @@ namespace SmarterCombatAI.CombatExtended
             return projectile.ticksToImpact + projectile.def.projectile.explosionDelay;
         }
 
-        public int WeaponCacheKey(Pawn pawn, Verb primary)
-        {
-            CompAmmoUser ammo = Ammo(pawn);
-            CompFireModes modes = Modes(primary);
-            unchecked
-            {
-                int h = 17;
-                if (ammo != null)
-                {
-                    h = h * 31 ^ (ammo.CurrentAmmo?.shortHash ?? 0);
-                    h = h * 31 ^ (ammo.SelectedAmmo?.shortHash ?? 0);
-                }
-
-                if (modes != null)
-                {
-                    h = h * 31 ^ ((int)modes.CurrentFireMode * 16 + (int)modes.CurrentAimMode);
-                }
-
-                if (primary is Verb_LaunchProjectileCE ranged)
-                {
-                    h = h * 31 ^ (ranged.Projectile?.shortHash ?? 0);
-                }
-
-                return h;
-            }
-        }
-
         // CE's IsHunkering getter can clear a job and reset counters after suppression ends.
         // Reading the pawn for an observation or replay must leave those transitions to CE.
         private static bool? Hunkering(CompSuppressable suppression)
@@ -326,144 +299,6 @@ namespace SmarterCombatAI.CombatExtended
             return new ArmorRatings { Sharp = profile.Sharp, Blunt = profile.Blunt, Heat = profile.Heat };
         }
 
-        private static ThingDef Projectile(Verb verb) =>
-            (verb as Verb_LaunchProjectileCE)?.Projectile ?? verb?.verbProps.defaultProjectile;
-
-        private static CePenetration RoundPenetration(ThingDef projectile, Thing weapon)
-        {
-            if (projectile?.projectile is not ProjectilePropertiesCE props) return default;
-            float multiplier = weapon?.GetStatValue(StatDefOf.RangedWeapon_ArmorPenetrationMultiplier) ?? 1f;
-            return new CePenetration(props.armorPenetrationSharp * multiplier, props.armorPenetrationBlunt * multiplier);
-        }
-
-        public float? WeaponOptionPenetration(ThingDef projectile, Thing weapon)
-        {
-            if (projectile?.projectile is not ProjectilePropertiesCE props) return null;
-
-            // The switch and pickup rows carry one value per weapon (rwsim describe_weapon).
-            CePenetration penetration = RoundPenetration(projectile, weapon);
-            return props.damageDef.armorCategory?.armorRatingStat == StatDefOf.ArmorRating_Sharp
-                ? penetration.Sharp : penetration.Blunt;
-        }
-
-        public CePenetration Penetration(Verb verb)
-        {
-            if (verb == null) return default;
-            if (verb is Verb_MeleeAttackCE melee)
-                return new CePenetration(melee.ArmorPenetrationSharp, melee.ArmorPenetrationBlunt);
-            return verb.verbProps.IsMeleeAttack ? default : RoundPenetration(Projectile(verb), verb.EquipmentSource);
-        }
-
-        public CeVerbValues VerbState(Pawn pawn, Verb verb)
-        {
-            var values = new CeVerbValues { Penetration = Penetration(verb), HasAmmoForBurst = true, Pellets = 1 };
-            if (verb.verbProps.IsMeleeAttack) return values;
-            ThingDef projectile = Projectile(verb);
-            var props = projectile?.projectile as ProjectilePropertiesCE;
-            int shots = Shots(verb);
-            if (props != null)
-            {
-                values.Pellets = Math.Max(props.pelletCount, 1);
-                float amount = props.GetDamageAmount(1f, null) * props.suppressionFactor * props.airborneSuppressionFactor;
-                if (props.explosionRadius == 0f && projectile.comps != null)
-                {
-                    foreach (CompProperties comp in projectile.comps)
-                    {
-                        if (comp is CompProperties_ExplosiveCE explosive) amount = explosive.damageAmountBase;
-                    }
-                }
-
-                values.SuppressionPower = Math.Max(0f, amount) * 2f * values.Pellets * shots;
-                MarkDamage(props.damageDef, ref values);
-                if (props.secondaryDamage != null)
-                {
-                    foreach (var damage in props.secondaryDamage) MarkDamage(damage.def, ref values);
-                }
-                if (projectile.comps != null)
-                {
-                    for (int i = 0; i < projectile.comps.Count; i++)
-                    {
-                        if (projectile.comps[i] is CompProperties_Fragments)
-                        {
-                            values.Shrapnel = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            var verbProps = verb.verbProps as VerbPropertiesCE;
-            float recoilFactor = (verb.EquipmentSource?.GetStatValue(CE_StatDefOf.CE_RangedWeapon_RecoilMultiplier) ?? 1f)
-                + (props?.recoilMultiplier ?? 1f) - 1f;
-            values.Recoil = Math.Max(0f, (verbProps?.recoilAmount ?? 0f) * recoilFactor + (props?.recoilOffset ?? 0f));
-            if (verbProps?.useEquipmentStatValues == true)
-            {
-                float recoil = verb.EquipmentSource?.GetStatValue(CE_StatDefOf.Recoil) ?? 0f;
-                if (recoil > 0f) values.Recoil = recoil;
-            }
-
-            var ammo = Ammo(pawn);
-            if (ammo?.UseAmmo == true)
-            {
-                int perShot = ammo.CurAmmoSet.ammoConsumedPerShot * (verbProps?.ammoConsumedPerShotCount ?? 1);
-                values.AmmoCost = shots * (ammo.HasMagazine ? Math.Max(1, perShot) : 1);
-                values.HasAmmoForBurst = (ammo.HasMagazine ? ammo.CurMagCount : Reserve(ammo)) >= values.AmmoCost;
-            }
-            return values;
-        }
-
-        public WeaponSummary ForMode(Pawn pawn, Verb verb, CeAimMode mode, WeaponSummary values,
-            float recoil)
-        {
-            if (verb is not Verb_LaunchProjectileCE ranged || GameMode(verb, mode) is not AimMode selection)
-                return values;
-
-            var shooter = verb as Verb_ShootCE;
-            int aim = shooter?.ShouldAimFor(selection) == true ? (int)Mathf.Lerp(30f, 240f, EffectiveRange(verb) / 200f) : 0;
-            float sway = shooter?.SwayAmplitudeFor(selection) ?? ranged.SwayAmplitude;
-            var props = Projectile(verb)?.projectile as ProjectilePropertiesCE;
-            bool spreads = props != null && (!props.isInstant || !props.damageFalloff);
-            float spread = spreads ? (verb.EquipmentSource?.GetStatValue(CE_StatDefOf.ShotSpread) ?? 0f) * props.spreadMult : 0f;
-            var shots = new CeShotNumbers(sway, spread, recoil, ranged.ShootingAccuracy, values.BurstShots);
-            float share = shooter == null || Ammo(pawn)?.HasMagazine == false
-                ? 1f : shots.WarmupShare(mode == CeAimMode.SuppressFire);
-            int effectiveWarmup = (int)(values.WarmupTicks * share) + (int)(aim * share);
-            values.WarmupTicks += aim;
-            values.RangedDps = values.RangedDpsFor(effectiveWarmup);
-            values.AccuracyTouch = shots.Accuracy(3f);
-            values.AccuracyShort = shots.Accuracy(12f);
-            values.AccuracyMedium = shots.Accuracy(25f);
-            values.AccuracyLong = shots.Accuracy(40f);
-            return values;
-        }
-
-        public WeaponSummary Weapon(Verb verb, WeaponSummary values)
-        {
-            if (verb is not Verb_LaunchProjectileCE) return values;
-            ThingDef projectile = Projectile(verb);
-            ProjectileProperties props = projectile?.projectile;
-            Thing gun = verb.EquipmentSource;
-            CePenetration penetration = RoundPenetration(projectile, gun);
-            values.BurstShots = Shots(verb);
-            if (props != null)
-            {
-                values.Damage = props.GetDamageAmount(gun);
-                values.StoppingPower = props.stoppingPower;
-                values.ExplosionRadius = props.explosionRadius;
-                values.HitDamageDef = props.damageDef;
-                values.ArmorStat = props.damageDef?.armorCategory?.armorRatingStat;
-                values.HitDamage = values.Damage;
-                values.ArmorPenetration = values.ArmorStat == StatDefOf.ArmorRating_Blunt
-                    ? penetration.Blunt : penetration.Sharp;
-                values.HitArmorPenetration = values.ArmorPenetration;
-            }
-            values.RangedDps = values.RangedDpsFor(values.WarmupTicks);
-            return values;
-        }
-
-        private static int Shots(Verb verb) =>
-            verb is Verb_LaunchProjectileCE ranged ? ranged.ShotsPerBurst : verb.verbProps.burstShotCount;
-
         public float StandingShotHeight(Pawn pawn) => CE_Utility.GetCollisionBodyFactors(pawn).y * 0.85f;
 
         public bool InBlackSmoke(Pawn pawn)
@@ -490,10 +325,5 @@ namespace SmarterCombatAI.CombatExtended
             values.SafeReload = values.EnemyLos == 0 && values.SuppressionExposure == 0f;
         }
 
-        private static void MarkDamage(DamageDef def, ref CeVerbValues values)
-        {
-            values.Emp |= def == DamageDefOf.EMP;
-            values.Incendiary |= def?.armorCategory != null && def.armorCategory == CE_DamageArmorCategoryDefOf.Heat;
-        }
     }
 }

@@ -141,6 +141,8 @@ When updating RimWorld, check the typed `UnsafeAccessor` declarations against th
 
 The [adapter](../SmarterCombatAI.CE/) calls CE directly. [LoadFolders.xml](../LoadFolders.xml) loads it when `CETeam.CombatExtended` is active. The core has no CE dependency. If CE is enabled and the adapter fails to load, RimWorld keeps control.
 
+[Weapon stats](../SmarterCombatAI.CE/WeaponStats.cs) use the gun's current aim mode for teammates and enemies. The attack options show how warmup, sustained damage and accuracy change in each available mode. A weapon that keeps RimWorld's own ranged attack, such as a Tesseron's beam, uses the single snapshot slot.
+
 Build the full solution with a reference from a matching [CE 1.7 build](https://github.com/CombatExtended-Continued/CombatExtended/tree/6903f44584c671de0e7c82fe2e06ea434471c9cf). Use the compiler output under `Source/CombatExtended/obj/Release/ref/` or that build’s runtime assembly. The DLL under CE’s `Source/packages/` targets an older game.
 
 When upgrading CE, verify both [projectile hooks](../SmarterCombatAI.CE/Integration.cs). Ordinary rounds pass through `ProjectileCE.Launch`. Instant shots use the origin passed to `RayCast`.
