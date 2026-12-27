@@ -65,14 +65,12 @@ namespace SmarterCombatAI.Control
         internal DecisionWorker PendingDecision;
         internal bool InFlight => PendingDecision != null;
         internal int RetryDecisionAt;
+        internal string DecisionError;
 
         /// <summary>RimWorld chooses indoor jobs while this colonist is safe.</summary>
         internal bool ShelteredWorkActive;
 
-        // Coverage: the tick of the last check (-1 before the first) and what it found outside it ("" when covered).
-        internal int CoverageTick = -1;
-        internal string CoverageGap = "";
-        internal string LoggedGap;
+        internal CoverageGap? LoggedGap;
 
         /// <summary>The last decision applied, for the debug overlay and the trace.</summary>
         public BrainDecision LastDecision { get; internal set; }

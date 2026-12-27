@@ -98,9 +98,16 @@ namespace SmarterCombatAI.Interface
             {
                 DrawStatus(width, pinned);
                 DrawIntent(width);
-                DrawOdds(width, compact);
-                if (!compact)
-                    DrawChoices(width);
+                if (inspection.Handoff is { } gap)
+                {
+                    DrawHandoff(width, compact, gap);
+                }
+                else
+                {
+                    DrawOdds(width, compact);
+                    if (!compact)
+                        DrawChoices(width);
+                }
                 DrawFooter(width, compact);
                 if (debug)
                     DrawDebug(width, viewport.height);
@@ -151,7 +158,39 @@ namespace SmarterCombatAI.Interface
             var line = new Rect(label.x, label.yMax, label.width, 22f);
             using (new TextBlock(GameFont.Small, TextAnchor.MiddleLeft, false, tone))
                 Widgets.Label(line, standing.Truncate(line.width, noteLabels));
-            TooltipHandler.TipRegion(line, standing);
+            TooltipHandler.TipRegion(line, inspection.HandoffTip ?? standing);
+        }
+
+        private void DrawHandoff(float width, bool compact, CoverageGap gap)
+        {
+            float bottom = compact ? 132f : 165f;
+            var reason = new Rect(0f, 91f, width, bottom - 94f);
+            using (new TextBlock(GameFont.Small, TextAnchor.MiddleLeft, !compact))
+                Widgets.Label(reason, compact ? gap.Reason.Truncate(width, noteLabels) : gap.Reason);
+            TooltipHandler.TipRegion(reason, inspection.HandoffTip);
+            Widgets.DrawBoxSolid(new Rect(0f, bottom, width, 1f), Skin.Track);
+            if (compact)
+                return;
+
+            string pawnId = "#" + gap.Pawn.thingIDNumber;
+            float idWidth = Text.CalcSize(pawnId).x + 4f;
+            var id = new Rect(width - idWidth, ChoicesTop, idWidth, 22f);
+            using (new TextBlock(GameFont.Small, TextAnchor.MiddleRight, false, Skin.Soft))
+                Widgets.Label(id, pawnId);
+            var source = new Rect(0f, ChoicesTop, id.x - 8f, 22f);
+            var identifier = new Rect(0f, source.yMax, width, 22f);
+            using (new TextBlock(GameFont.Small, TextAnchor.MiddleLeft, false))
+                Widgets.Label(source, gap.Origin.Truncate(source.width, noteLabels));
+            using (new TextBlock(GameFont.Small, TextAnchor.MiddleLeft, false, Skin.Soft))
+                Widgets.Label(identifier, gap.Identifier.Truncate(width, noteLabels));
+
+            var scope = new Rect(0f, identifier.yMax + 7f, width, FooterTop - identifier.yMax - 8f);
+            if (gap.Pawn != displayed)
+            {
+                string key = Coverage.OwnSide(gap.Pawn, displayed.Faction) ? "SCAResumeAlly" : "SCAResumeEnemy";
+                Widgets.Label(scope, key.Translate());
+            }
+            TooltipHandler.TipRegion(Rect.MinMaxRect(0f, ChoicesTop, width, scope.yMax), inspection.HandoffTip);
         }
 
         private void DrawOdds(float width, bool compact)

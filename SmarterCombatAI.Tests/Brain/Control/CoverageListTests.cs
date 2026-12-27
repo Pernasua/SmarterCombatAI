@@ -1,12 +1,25 @@
 using System;
 using System.IO;
 using SmarterCombatAI.Brain.Control;
+using SmarterCombatAI.Brain.Observation;
 using Xunit;
 
 namespace SmarterCombatAI.Tests.Brain.Control
 {
     public class CoverageListTests
     {
+        [Theory]
+        [InlineData("ConversionRitual", false, true, false)]
+        [InlineData("AnimalWarcall", true, false, false)]
+        [InlineData("SpineLaunch_Gorehulk", true, true, true)]
+        [InlineData("ModdedAcidSpit", true, true, true)]
+        [InlineData("LongjumpMech", true, true, false)]
+        public void OnlyUnrepresentedAttacksAvailableToNativeAiInterruptCombat(
+            string ability, bool hostile, bool aiCanUse, bool handoff)
+        {
+            Assert.Equal(handoff, CoverageList.Embedded.MissingAttack(ability, UsableSet.V4, hostile, aiCanUse));
+        }
+
         [Fact]
         public void ParsesSectionsAndMetadata()
         {

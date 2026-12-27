@@ -151,11 +151,8 @@ namespace SmarterCombatAI.Observation
         }
 
         /// <summary>Whether the brain can use the ability in schemas of the set (the coverage list).</summary>
-        public static bool IsCovered(AbilityDef def, UsableSet set)
-        {
-            CoverageKind kind = set == UsableSet.V4 ? CoverageKind.CoveredAbilityV4 : CoverageKind.CoveredAbility;
-            return CoverageList.Embedded.Has(kind, def.defName);
-        }
+        public static bool IsCovered(AbilityDef def, UsableSet set) =>
+            CoverageList.Embedded.SupportsAbility(def.defName, set);
 
         /// <summary>
         /// A pack verb whose use the simulator runs (rwsim combat pack_effect): the smokepop belt,

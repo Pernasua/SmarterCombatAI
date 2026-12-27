@@ -20,8 +20,8 @@ namespace SmarterCombatAI.Control
             public bool ThreatsCollected;
             public bool? HasThreat;
             public bool GapChecked;
-            public Pawn Gap;
-            public int LastGapReport = -1;
+            public CoverageGap? Gap;
+            public bool GapReported;
 
             public void Reset()
             {
@@ -30,9 +30,9 @@ namespace SmarterCombatAI.Control
                 HasThreat = null;
                 // A leap temporarily removes the attacker from AllPawnsSpawned.
                 // Keep the same handoff until it lands, when SpawnSetup refreshes the scan.
-                GapChecked = Gap != null && !Gap.Dead && !Gap.Destroyed && BrainDirector.Flying.Contains(Gap);
                 if (!GapChecked)
                     Gap = null;
+                GapChecked = Gap is { } gap && !gap.Pawn.Dead && !gap.Pawn.Destroyed && BrainDirector.Flying.Contains(gap.Pawn);
             }
         }
 
@@ -302,19 +302,19 @@ namespace SmarterCombatAI.Control
             return RaidControlRules.Evaluate(signals, engagementMemory);
         }
 
-        internal Pawn FindFightGap(Pawn pawn, int tick, BrainSettings settings)
+        internal CoverageGap? FindFightGap(Faction faction, int tick, BrainSettings settings)
         {
-            Faction faction = pawn.Faction;
             if (faction == null)
-            {
                 return null;
-            }
 
             Side side = SideFor(faction, tick, settings);
             if (!side.GapChecked)
             {
                 RefreshUncovered(tick);
-                side.Gap = FirstGap(pawn, faction, tick);
+                CoverageGap? found = FirstGap(faction, tick);
+                if (side.Gap != found)
+                    side.GapReported = false;
+                side.Gap = found;
                 side.GapChecked = true;
             }
             return side.Gap;
@@ -323,59 +323,47 @@ namespace SmarterCombatAI.Control
         private void RefreshUncovered(int tick)
         {
             if (uncoveredTick >= 0 && tick >= uncoveredTick && tick - uncoveredTick < UncoveredScanIntervalTicks)
-            {
                 return;
-            }
 
             uncovered.Clear();
             foreach (Pawn other in map.mapPawns.AllPawnsSpawned)
             {
-                if (Coverage.CachedGapOf(other, tick, BrainDirector.CoverageRecheckTicks).Length > 0)
-                {
+                if (Coverage.ControlGap(other).HasValue)
                     uncovered.Add(other);
-                }
             }
             uncoveredTick = tick;
         }
 
-        private Pawn FirstGap(Pawn pawn, Faction faction, int tick)
+        private CoverageGap? FirstGap(Faction faction, int tick)
         {
-            // Dormant, incapacitated and peaceful pawns do not send a squad back to vanilla.
             foreach (Pawn other in uncovered)
             {
-                if (CombatSense.IsActiveHostileCombatant(other, faction, tick, engagementMemory)
-                    && !Coverage.CanObserveNative(other))
-                {
-                    return other;
-                }
+                if (Coverage.EnemyGap(other, faction, tick, engagementMemory) is { } enemy)
+                    return enemy;
             }
 
             if (!allowUncoveredAllies)
             {
                 foreach (Pawn other in uncovered)
                 {
-                    if (other != pawn && other.Spawned && Coverage.IsUnsupportedAlly(other, faction, tick, engagementMemory))
-                    {
-                        return other;
-                    }
+                    if (Coverage.AllyGap(other, faction, tick, engagementMemory) is { } ally)
+                        return ally;
                 }
             }
             return null;
         }
 
-        internal void ReportFightGap(Pawn pawn, Pawn found, int tick)
+        internal void ReportFightGap(Pawn pawn, CoverageGap gap)
         {
-            // Report the first sighting, then stay quiet until the fight has ended.
-            Faction faction = pawn.Faction;
-            Side side = sides[faction.loadID];
-            if (side.LastGapReport < 0 || tick - side.LastGapReport > engagementMemory)
-            {
-                string role = found.HostileTo(faction) ? "enemy" : "ally";
-                string gap = Coverage.CachedGapOf(found, tick, BrainDirector.CoverageRecheckTicks);
-                Log.Message($"[SmarterCombatAI] {faction.Name} on {map} returns to vanilla AI while the {role} {found.LabelShort} ({gap}) is fighting.");
-                BrainTrace.Simple(TraceKind.Fallback, pawn, "fight " + role, found, gap);
-            }
-            side.LastGapReport = tick;
+            Side side = sides[pawn.Faction.loadID];
+            if (side.GapReported)
+                return;
+
+            side.GapReported = true;
+            string role = Coverage.OwnSide(gap.Pawn, pawn.Faction) ? "ally" : "enemy";
+            string detail = gap.Diagnostic;
+            Log.Message($"[SmarterCombatAI] RimWorld controls {pawn.Faction.Name} on {map} while this {role} is fighting: {detail}");
+            BrainTrace.Simple(TraceKind.Fallback, pawn, "fight " + role, gap.Pawn, detail);
         }
     }
 }

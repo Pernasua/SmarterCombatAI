@@ -220,15 +220,9 @@ namespace SmarterCombatAI.Observation
                 && tick >= cached.Tick && tick - cached.Tick < MaxAgeTicks)
             {
                 Thing primary = pawn.equipment?.Primary;
-                Verb primaryVerb = pawn.equipment?.PrimaryEq?.PrimaryVerb;
-                if (primaryVerb != null && primaryVerb.IsMeleeAttack)
-                {
-                    primaryVerb = null;
-                }
-
                 if (cached.Fingerprint.Primary == ItemCondition.Of(primary))
                 {
-                    int ceWeaponKey = combatExtended ? CeDetector.Api.WeaponCacheKey(pawn, primaryVerb) : 0;
+                    int ceWeaponKey = combatExtended ? CeDetector.Api.WeaponCacheKey(pawn, DecisionContext.PrimarySlot(pawn).Verb) : 0;
                     if (cached.Fingerprint.CeWeaponKey == ceWeaponKey)
                     {
                         return cached.Weapon;

@@ -8,6 +8,7 @@ using SmarterCombatAI.Observation;
 using SmarterCombatAI.Settings;
 using UnityEngine;
 using Verse;
+using Verse.AI.Group;
 
 namespace SmarterCombatAI.Interface
 {
@@ -49,6 +50,8 @@ namespace SmarterCombatAI.Interface
 
         /// <summary>One line on why the brain drives the pawn or does not.</summary>
         public string Standing { get; private set; }
+        public CoverageGap? Handoff { get; private set; }
+        public string HandoffTip { get; private set; }
         public StandingTone Tone { get; private set; }
         public string Tier { get; private set; }
         public InspectionActions Actions { get; } = new InspectionActions();
@@ -130,10 +133,11 @@ namespace SmarterCombatAI.Interface
                 wasSheltered = sheltered;
                 intentTick = now;
                 Control = ControlOf(pawn, now, sheltered);
+                bool wasHandedOff = Handoff.HasValue;
                 ReadStanding(now);
                 if (Control != TacticalControl.Active)
                     Choices.Clear();
-                if (Control == TacticalControl.Sheltered)
+                if (Control == TacticalControl.Sheltered || Handoff.HasValue || wasHandedOff)
                 {
                     ReadForecast(null);
                     forecastTick = -1;
@@ -145,8 +149,8 @@ namespace SmarterCombatAI.Interface
                     Tier = (side == DemoSide.Attackers ? "SCAAttackerTier" : "SCADefenderTier").Translate(Tier);
             }
 
-            // The scheduler stops supplying decision frames while the pawn works in shelter.
-            if (Control == TacticalControl.Sheltered)
+            // Neither a handoff nor sheltered work produces a decision frame.
+            if (Control == TacticalControl.Sheltered || Handoff.HasValue)
                 return;
 
             bool liveDecisionFrame = Control == TacticalControl.Active && BrainDirector.Instance?.Source is ModelDecisionSource;
@@ -243,6 +247,8 @@ namespace SmarterCombatAI.Interface
             observations = null;
             predictor = null;
             triedPredictor = false;
+            Handoff = null;
+            HandoffTip = null;
             pawn = null;
             model = null;
             intentTick = -1;
@@ -265,7 +271,7 @@ namespace SmarterCombatAI.Interface
                 return TacticalControl.Downed;
             if (Actuator.PlayerOrderActive(selected))
                 return TacticalControl.PlayerOrder;
-            if (selected.Drafted && selected.Faction?.IsPlayer == true && SetupBlocker(selected, now) == null)
+            if (selected.Drafted && selected.Faction?.IsPlayer == true && SetupBlocker(selected, now, out _) == null)
                 return TacticalControl.PausedDrafted;
             if (BrainDirector.DrivesNow(selected))
                 return sheltered ? TacticalControl.Sheltered : TacticalControl.Active;
@@ -301,25 +307,30 @@ namespace SmarterCombatAI.Interface
             if (!HasThreat(selected, now))
                 return "SCANoThreats".Translate();
 
-            string gap = Coverage.CachedGapOf(selected, now, BrainDirector.CoverageRecheckTicks);
-            if (gap.Length > 0)
-                return "SCAOutsideCoverage".Translate(gap);
-
-            return FightGap(selected, now);
+            return (Coverage.ControlGap(selected) ?? FightGap(selected, now))?.Reason;
         }
 
-        private static string FightGap(Pawn selected, int now)
-        {
-            Pawn uncovered = selected.Map?.GetComponent<CombatMap>()?.FindFightGap(selected, now, BrainControl.Settings);
-            if (uncovered == null)
-                return null;
+        private static CoverageGap? FightGap(Pawn selected, int now) =>
+            selected.Map?.GetComponent<CombatMap>()?.FindFightGap(selected.Faction, now, BrainControl.Settings);
 
-            string reason = Coverage.CachedGapOf(uncovered, now, BrainDirector.CoverageRecheckTicks);
-            return "SCAFightGap".Translate(reason);
+        private void ShowHandoff(CoverageGap gap)
+        {
+            Handoff = gap;
+            Tone = StandingTone.Warning;
+            if (pawn == gap.Pawn)
+                Standing = "SCAPawnHandoff".Translate(gap.Label);
+            else if (Coverage.OwnSide(gap.Pawn, pawn.Faction))
+                Standing = "SCAAllyHandoff".Translate(gap.Pawn.LabelShort, gap.Label);
+            else
+                Standing = "SCAEnemyHandoff".Translate(gap.Pawn.LabelShort, gap.Label);
+
+            HandoffTip = $"{Standing}\n{gap.Reason}\n\n{gap.Origin} / {gap.Identifier}\n{gap.Pawn.def.defName} #{gap.Pawn.thingIDNumber}";
         }
 
         private void ReadStanding(int now)
         {
+            Handoff = null;
+            HandoffTip = null;
             Tone = StandingTone.Neutral;
             switch (Control)
             {
@@ -337,7 +348,12 @@ namespace SmarterCombatAI.Interface
                     return;
             }
 
-            string blocker = SetupBlocker(pawn, now);
+            string blocker = SetupBlocker(pawn, now, out CoverageGap? own);
+            if (own is { } gap)
+            {
+                ShowHandoff(gap);
+                return;
+            }
             if (blocker != null)
             {
                 Standing = blocker;
@@ -382,23 +398,42 @@ namespace SmarterCombatAI.Interface
 
             if (!duty.Controlled)
             {
-                Standing = "SCADutyVanilla".Translate();
+                Standing = DutyReason(pawn, duty);
                 return;
             }
-            Standing = FightGap(pawn, now) ?? (local ? "SCAWaitingLocal" : "SCAWaitingControl").Translate();
+            if (FightGap(pawn, now) is { } fight)
+                ShowHandoff(fight);
+            else
+                Standing = (local ? "SCAWaitingLocal" : "SCAWaitingControl").Translate();
+        }
+
+        private static string DutyReason(Pawn pawn, DutyControl duty)
+        {
+            if (duty.PlayerArea != null)
+                return "SCAReturnToArea".Translate(duty.PlayerArea.Label);
+            var lord = pawn.GetLord();
+            if (lord == null)
+                return "SCANoCombatGroup".Translate();
+            if (ControlTable.GameKeepsToil(lord.CurLordToil) && lord.CurLordToil != null)
+                return "SCADutyVanilla".Translate(lord.CurLordToil.GetType().Name);
+
+            var def = pawn.mindState?.duty?.def;
+            return def == null ? "SCANoCombatDuty".Translate() : "SCADutyVanilla".Translate(def.defName);
         }
 
         /// <summary>
         /// What in the settings, the model or the pawn itself keeps the brain from driving the pawn in any fight; null
         /// when nothing does. The same conditions, in the same order, as the director's own check before the fight.
         /// </summary>
-        private static string SetupBlocker(Pawn selected, int now)
+        private static string SetupBlocker(Pawn selected, int now, out CoverageGap? own)
         {
+            own = null;
             BrainDirector director = BrainDirector.Instance;
             if (director != null && director.Source == null && director.SourceStatus.Length > 0)
                 return director.SourceStatus;
-            if (BrainControl.StateOf(selected)?.RetryDecisionAt > now)
-                return "SCADecisionRetry".Translate();
+            BrainPawnState state = BrainControl.StateOf(selected);
+            if (state?.RetryDecisionAt > now)
+                return "SCADecisionRetry".Translate(state.DecisionError);
 
             Seat seat = ControlTable.SeatOf(selected);
             if (seat == Seat.None)
@@ -419,8 +454,9 @@ namespace SmarterCombatAI.Interface
                 }
             }
 
-            if (!ThinkNode_ConditionalBrainControlled.Supports(selected.thinker?.MainThinkTree))
-                return "SCAUnsupportedTree".Translate();
+            own = Coverage.HookGap(selected);
+            if (own.HasValue)
+                return own.Value.Reason;
 
             if (seat == Seat.Colonist)
             {
@@ -432,8 +468,8 @@ namespace SmarterCombatAI.Interface
 
             if (!selected.Spawned)
                 return null;
-            string gap = Coverage.CachedGapOf(selected, now, BrainDirector.CoverageRecheckTicks);
-            return gap.Length > 0 ? "SCAOutsideCoverage".Translate(gap).ToString() : null;
+            own = Coverage.ControlGap(selected);
+            return own?.Reason;
         }
     }
 }

@@ -178,9 +178,13 @@ An item can be partly supported. For example, the model can use a rifle’s norm
 
 ### When does RimWorld take over?
 
-The model controls adult humanlikes and combat mechs on its [supported race list](SmarterCombatAI/Resources/rwsim-coverage.txt). It can fight a wider range of enemies, including shamblers, ghouls, ordinary melee animals and many modded enemies with a single direct-fire weapon. RimWorld still controls those enemies. A friendly ghoul can fight alongside your colonists while the model directs them.
+Combat Brain can direct adult humanlikes and combat mechs on its [supported race list](SmarterCombatAI/Resources/rwsim-coverage.txt). It also recognizes new humanlike races that use the standard human body, jobs and attacks.
 
-One active threat the model can't represent can switch an entire side back to RimWorld AI. Examples include a devourer's leap, a war queen's separate turret and a child RimWorld considers a threat. Open **Tactics** to see why a pawn is using RimWorld AI.
+RimWorld keeps control of children, shamblers and ghouls. Other fighters can still react to them. For example, the model can read a child’s rifle or a shambler’s melee damage. It can also read a creature’s single natural shot, such as a toxiguana’s acid spit.
+
+A devourer’s leap or a war queen’s separate turret can still put a whole side under RimWorld’s control. The model has no way to track that attack alongside the fighter’s regular attacks. Utility abilities and powers only a player can use don’t cause this handoff.
+
+Open **Tactics** on an affected fighter to see who triggered the handoff, the reason and the mod or DLC that supplied the definition. Hover for the pawn ID and internal names. Combat Brain resumes when the fight is supported again.
 
 An unsupported ally who joins the fight can have the same effect. **Fight beside unsupported allies (experimental)** lets the model keep directing supported teammates. It only changes how allies are handled.
 

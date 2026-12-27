@@ -37,7 +37,7 @@
   <SCADecisionInterval>Decision interval</SCADecisionInterval>
   <SCAIntervalHint>Events can prompt an earlier decision. Pawns may wait longer in large fights.</SCAIntervalHint>
   <SCAUnsupportedAllies>Fight beside unsupported allies (experimental)</SCAUnsupportedAllies>
-  <SCAUnsupportedAlliesHint>Experimental. With this off, unsupported allies return the side to vanilla AI. Unsupported enemies always do.</SCAUnsupportedAlliesHint>
+  <SCAUnsupportedAlliesHint>Keep directing supported pawns when the model can't track a fighting ally. This doesn't change how it handles enemies.</SCAUnsupportedAlliesHint>
   <SCARewardDials>REWARD DIALS</SCARewardDials>
   <SCAValueLives>Value of lives</SCAValueLives>
   <SCAValueLivesHint>How much this role values keeping its fighters alive.</SCAValueLivesHint>

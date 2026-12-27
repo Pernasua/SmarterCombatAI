@@ -18,9 +18,6 @@ namespace SmarterCombatAI.Control
     /// <summary>Tracks pawn control, delivers combat events and schedules decisions after each game tick.</summary>
     public sealed class BrainDirector : GameComponent
     {
-        /// <summary>How often a pawn's coverage is checked again (ticks).</summary>
-        public const int CoverageRecheckTicks = 60;
-
         private const int TierRecheckTicks = 60;
         private const int MaxFailedTicks = 3;
         private const int DecisionRetryDelay = 5 * GenTicks.TicksPerRealSecond;
@@ -315,7 +312,7 @@ namespace SmarterCombatAI.Control
                 if (tickFailures.First(stage, e))
                     Log.Error($"[SmarterCombatAI] The {stage} step failed: {e}");
                 if (++failedTicks >= MaxFailedTicks)
-                    PauseControl();
+                    PauseControl(stage, e);
             }
             finally
             {
@@ -324,10 +321,10 @@ namespace SmarterCombatAI.Control
             }
         }
 
-        private void PauseControl()
+        private void PauseControl(string stage, Exception error)
         {
             pausedSource = Source;
-            pauseReason = "SCAModelFailed".Translate();
+            pauseReason = "SCAModelFailed".Translate(stage, error.GetType().Name);
             sourceStatus = pauseReason;
             scheduler.Source = null;
             ReleaseAll(pauseReason);
@@ -340,6 +337,7 @@ namespace SmarterCombatAI.Control
         internal void DecisionFailed(BrainPawnState state, string stage, Exception error)
         {
             state.RetryDecisionAt = Find.TickManager.TicksGame + DecisionRetryDelay;
+            state.DecisionError = $"{stage} ({error.GetType().Name})";
             if (state.Failures.First(stage, error))
                 Log.Error($"[SmarterCombatAI] Failed to {stage} for {state.Pawn}: {error}");
             BrainTrace.Simple(TraceKind.Error, state.Pawn, stage, note: error.Message);
@@ -468,6 +466,7 @@ namespace SmarterCombatAI.Control
             state.SeenTick = tick;
             if (tick < state.RetryDecisionAt)
                 return;
+            state.DecisionError = null;
 
             bool wants = Wants(pawn, comp, state, combat, settings, tick, out string reason);
             if (wants && !state.Controlled)
@@ -555,42 +554,28 @@ namespace SmarterCombatAI.Control
                 return false;
             }
 
-            if (!Covered(pawn, state, tick))
+            if (Coverage.ControlGap(pawn) is { } own)
             {
-                reason = "its " + state.CoverageGap + " is outside what the brain trained on";
+                reason = state.Controlled ? own.Diagnostic : null;
+                if (state.LoggedGap != own)
+                {
+                    state.LoggedGap = own;
+                    Log.Message($"[SmarterCombatAI] RimWorld controls {own.Diagnostic}");
+                    BrainTrace.Simple(TraceKind.Fallback, pawn, own.Diagnostic);
+                }
                 return false;
             }
+            state.LoggedGap = null;
 
-            Pawn uncovered = combat.FindFightGap(pawn, tick, settings);
-            if (uncovered != null)
+            if (combat.FindFightGap(pawn.Faction, tick, settings) is { } gap)
             {
-                combat.ReportFightGap(pawn, uncovered, tick);
-                reason = "its fight has the " + (uncovered.HostileTo(pawn.Faction) ? "enemy " : "ally ") + uncovered.LabelShort + " ("
-                         + Coverage.CachedGapOf(uncovered, tick, CoverageRecheckTicks) + "), outside what the brain trained on";
+                combat.ReportFightGap(pawn, gap);
+                reason = state.Controlled ? gap.Diagnostic : null;
                 return false;
             }
 
             reason = null;
             return true;
-        }
-
-        private static bool Covered(Pawn pawn, BrainPawnState state, int tick)
-        {
-            string gap = Coverage.CachedGapOf(pawn, tick, CoverageRecheckTicks);
-            if (gap.Length == 0)
-            {
-                return true;
-            }
-
-            if (state.LoggedGap != state.CoverageGap)
-            {
-                state.LoggedGap = state.CoverageGap;
-                Log.Message("[SmarterCombatAI] " + pawn.LabelShort + " (" + pawn.thingIDNumber + ") stays with the vanilla AI: its "
-                            + state.CoverageGap + " is outside what the brain trained on.");
-                BrainTrace.Simple(TraceKind.Fallback, pawn, state.CoverageGap);
-            }
-
-            return false;
         }
 
         private void Take(BrainPawnState state)

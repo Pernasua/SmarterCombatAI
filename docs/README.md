@@ -39,7 +39,14 @@ A new item, gene or health condition can change those numbers without appearing 
 
 RimWorld classifies beam, fire and spray attacks as ranged even when they launch no projectile. The reader uses their effective range and timing. For a beam graser or a Scorcher's flame attack, it also reads base damage and penetration from the damage definition. A beam that divides a fixed total across a path has no known per-cell damage before targeting. Firefoam's extinguishing power contributes no combat damage.
 
-[Coverage](../SmarterCombatAI/Control/Coverage.cs) checks control and observation separately. For example, an unarmed shambler keeps its RimWorld jobs while the model reads its melee stats. An enemy with a single direct-fire weapon can contribute its projectile damage and blast radius. An ally must also qualify for a teammate row. A child, an extra turret or an unrecognized targeted attack can still trigger fallback. Check **Tactics** for the reason.
+### When RimWorld keeps control
+
+[Coverage](../SmarterCombatAI/Control/Coverage.cs) checks two things separately.
+
+- **Can Combat Brain issue orders?** An unlisted adult humanlike can qualify if it uses the standard `Pawn` class, human body and main job tree, with no extra race verbs. The component, job hook, duty and player settings still apply. Children and mutants keep their RimWorld jobs.
+- **Can the model follow the fight?** A shambler can contribute melee stats and a child can contribute weapon stats. A single natural shot uses the same live attack for damage, range, targeting and CE penetration. An ally must also fit the teammate list. Unsupported utilities and player-only abilities are skipped. A separate turret or an unrepresented hostile ability available to RimWorld’s AI can hand the side back to RimWorld.
+
+**Tactics** shows the current cause. The game log records changes with the affected faction, pawn ID, definition and source. In developer mode, **Log coverage report** lists [all current causes](../SmarterCombatAI/Control/CoverageReport.cs) and separates skipped actions from handoffs. The source identifies the mod or DLC that defined the item or ability. Other mods can patch that definition later.
 
 ## Decision timing
 

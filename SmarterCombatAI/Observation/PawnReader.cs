@@ -398,9 +398,26 @@ namespace SmarterCombatAI.Observation
 
         public static bool MainAttackShoots(Pawn pawn) => RangedVerb(pawn) != null;
 
+        // An unarmed creature can have a single natural shot, such as acid spit.
+        // Use its live verb so the weapon row, shot checks and CE all agree.
+        internal static Verb PrimaryAttack(Pawn pawn)
+        {
+            if (pawn.equipment?.Primary != null)
+                return pawn.equipment.PrimaryEq?.PrimaryVerb;
+            if (pawn.def.Verbs.Count != 1 || !pawn.def.Verbs[0].Ranged || pawn.IsMutant || pawn.verbTracker == null)
+                return null;
+
+            foreach (Verb verb in pawn.verbTracker.AllVerbs)
+            {
+                if (verb.verbProps.Ranged)
+                    return verb;
+            }
+            return null;
+        }
+
         internal static Verb RangedVerb(Pawn pawn)
         {
-            Verb verb = pawn.equipment?.PrimaryEq?.PrimaryVerb;
+            Verb verb = PrimaryAttack(pawn);
             // RimWorld also treats beams, fire breath and sprays as ranged attacks.
             return verb?.verbProps.Ranged == true ? verb : null;
         }

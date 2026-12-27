@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using SmarterCombatAI.Brain.Observation;
 
 namespace SmarterCombatAI.Brain.Control
 {
@@ -125,6 +126,16 @@ namespace SmarterCombatAI.Brain.Control
         }
 
         public bool Has(CoverageKind kind, string defName) => defName != null && sets[(int)kind].Contains(defName);
+
+        internal bool SupportsAbility(string name, UsableSet set)
+        {
+            CoverageKind kind = set == UsableSet.V4 ? CoverageKind.CoveredAbilityV4 : CoverageKind.CoveredAbility;
+            return Has(kind, name);
+        }
+
+        // A targeted utility or player-only ability cannot add an enemy attack.
+        internal bool MissingAttack(string name, UsableSet set, bool hostile, bool aiCanUse) =>
+            hostile && aiCanUse && !SupportsAbility(name, set);
 
         public int Count(CoverageKind kind) => sets[(int)kind].Count;
 

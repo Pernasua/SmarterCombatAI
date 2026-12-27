@@ -18,7 +18,10 @@
   <SCAWaitingLocal>Waiting with RimWorld's AI until enemies engage its camp or squad.</SCAWaitingLocal>
   <SCAWaitingHostiles>Waiting for hostiles.</SCAWaitingHostiles>
   <SCAWaitingDuty>Ready. The brain takes over when this pawn fights under a combat duty.</SCAWaitingDuty>
-  <SCADutyVanilla>Its current duty stays with RimWorld's AI.</SCADutyVanilla>
+  <SCADutyVanilla>RimWorld is handling the group order ({0}).</SCADutyVanilla>
+  <SCANoCombatGroup>This pawn has no combat group.</SCANoCombatGroup>
+  <SCANoCombatDuty>The group hasn't assigned this pawn a combat duty.</SCANoCombatDuty>
+  <SCAReturnToArea>Returning to the allowed area ({0}).</SCAReturnToArea>
   <SCAWaitingControl>Waiting for the brain to take this pawn.</SCAWaitingControl>
   <SCANoFaction>Prisoners and pawns without a faction stay with RimWorld's AI.</SCANoFaction>
   <SCADemoVanilla>This demo leaves this side to RimWorld's AI.</SCADemoVanilla>
@@ -33,17 +36,31 @@
   <SCAPawnEstimate>Pawn estimate {0} / {1}</SCAPawnEstimate>
   <SCAEstimateGain>▲ +{0} pp</SCAEstimateGain>
   <SCAEstimateLoss>▼ −{0} pp</SCAEstimateLoss>
-  <SCAOutsideCoverage>The model does not support {0}.</SCAOutsideCoverage>
-  <SCAFightGap>This fight includes a combatant outside model coverage ({0}).</SCAFightGap>
-  <SCAGapNotAdult>a pawn that is not an adult</SCAGapNotAdult>
-  <SCAGapMutant>mutant {0}</SCAGapMutant>
-  <SCAGapHumanlike>humanlike race {0}</SCAGapHumanlike>
-  <SCAGapMechanoid>mechanoid {0}</SCAGapMechanoid>
-  <SCAGapEntity>entity {0}</SCAGapEntity>
-  <SCAGapInsect>insect {0}</SCAGapInsect>
-  <SCAGapAnimal>animal {0}</SCAGapAnimal>
-  <SCAGapRace>race {0}</SCAGapRace>
-  <SCAUnsupportedTree>This pawn uses a job tree without a combat brain hook.</SCAUnsupportedTree>
+  <SCAPawnHandoff>RimWorld controls this pawn ({0}).</SCAPawnHandoff>
+  <SCAEnemyHandoff>Enemy {0} ({1})</SCAEnemyHandoff>
+  <SCAAllyHandoff>Ally {0} ({1})</SCAAllyHandoff>
+  <SCAResumeEnemy>RimWorld controls this side while this enemy poses a threat.</SCAResumeEnemy>
+  <SCAResumeAlly>RimWorld controls this side while this ally is fighting.</SCAResumeAlly>
+  <SCAUnknownOrigin>Source unknown</SCAUnknownOrigin>
+  <SCAGapComponent>This pawn is missing the component that runs Combat Brain orders.</SCAGapComponent>
+  <SCAGapNotAdult>Combat Brain only directs adults. Other fighters can still see this pawn.</SCAGapNotAdult>
+  <SCAGapMutant>RimWorld handles this mutant's special jobs. Combat Brain checks its attacks separately.</SCAGapMutant>
+  <SCAGapRace>RimWorld controls this race. Combat Brain checks its attacks separately.</SCAGapRace>
+  <SCAGapBody>This race uses a different body. Combat Brain can read its stats but can't direct it.</SCAGapBody>
+  <SCAGapTree>This race has its own job tree. RimWorld keeps control of its jobs.</SCAGapTree>
+  <SCAGapRaceAttacks>This race has built-in actions that Combat Brain can't issue.</SCAGapRaceAttacks>
+  <SCAGapMutantAttack>The model can't read this mutant's attacks.</SCAGapMutantAttack>
+  <SCAGapCustomPawn>This pawn uses a custom controller. Combat Brain can't verify its attacks.</SCAGapCustomPawn>
+  <SCAGapInnate>This pawn has a built-in attack the model can't track as a weapon.</SCAGapInnate>
+  <SCAGapAbility>The model can't track the range or effects of this attack.</SCAGapAbility>
+  <SCAGapNoAttack>RimWorld treats this pawn as a threat, but the model can't identify its attack.</SCAGapNoAttack>
+  <SCAGapWeapon>The model can't read this weapon's primary attack.</SCAGapWeapon>
+  <SCAGapSecondAttack>The model can read the main shot but can't track the weapon's other ranged attack.</SCAGapSecondAttack>
+  <SCAGapOverhead>This weapon fires overhead. The model can't track its trajectory as a direct shot.</SCAGapOverhead>
+  <SCAGapTurret>This pawn has a separate turret. The model can only track one weapon per fighter.</SCAGapTurret>
+  <SCAGapRevenant>The model can't track how a revenant hides and attacks.</SCAGapRevenant>
+  <SCAGapAlly>This ally is fighting but the model can't include it as a teammate.</SCAGapAlly>
+  <SCAUnsupportedTree>This pawn's job tree has no place to run Combat Brain orders.</SCAUnsupportedTree>
 
   <SCAModelPending>No model loaded yet.</SCAModelPending>
   <SCAModelUnavailable>Model unavailable</SCAModelUnavailable>
@@ -58,8 +75,8 @@
   <SCATestSourceActive>Using test source {0}.</SCATestSourceActive>
   <SCADebugRuleActive>Using the debug rule.</SCADebugRuleActive>
   <SCAModelActive>Using model {0}.</SCAModelActive>
-  <SCAModelFailed>Repeated errors stopped the combat brain. RimWorld has taken over. Choose Reload model in Mod Options to try again.</SCAModelFailed>
-  <SCADecisionRetry>RimWorld is controlling this pawn after a decision error. The combat brain will retry shortly.</SCADecisionRetry>
+  <SCAModelFailed>Combat Brain stopped after repeated errors in {0} ({1}). Choose Reload model in Mod Options to try again.</SCAModelFailed>
+  <SCADecisionRetry>Decision failed at {0}. Retrying shortly.</SCADecisionRetry>
   <SCADecisionAge>{0} ({1}t)</SCADecisionAge>
   <SCABudgetPawns>{0} controlled · {1}</SCABudgetPawns>
   <SCABudgetTime>{0} ms/tick across {1} ticks · Control {2} · Inputs {3} · Inference {4} · Jobs {5}</SCABudgetTime>

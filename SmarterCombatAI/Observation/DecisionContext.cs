@@ -224,10 +224,10 @@ namespace SmarterCombatAI.Observation
             !CombatSense.IsPeacefulColonyNonCombatant(pawn, tick, memory) &&
             !CombatSense.IsIdleHiveDefender(pawn, tick, memory);
 
-        /// <summary>VerbTracker.PrimaryVerb of the pawn's primary equipment, when it does not melee.</summary>
+        /// <summary>The ranged slot for an equipped weapon or a natural attack.</summary>
         public static VerbSlot PrimarySlot(Pawn pawn)
         {
-            Verb verb = pawn.equipment?.PrimaryEq?.PrimaryVerb;
+            Verb verb = PawnReader.PrimaryAttack(pawn);
             return verb == null || verb.IsMeleeAttack ? default(VerbSlot) : VerbSlot.Of(verb);
         }
 

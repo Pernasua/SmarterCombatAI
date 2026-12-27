@@ -1,7 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using LudeonTK;
 using RimWorld;
 using SmarterCombatAI.Brain.Control;
 using SmarterCombatAI.Brain.Observation;
@@ -10,17 +6,20 @@ using Verse;
 
 namespace SmarterCombatAI.Control
 {
-    /// <summary>
-    /// A pawn needs a supported race and life stage. Equipment and passive effects feed the
-    /// observation through live stats. Usables filters actions the model cannot represent.
-    /// An unsupported combatant can still affect the whole fight (see CombatMap.FindFightGap).
-    /// </summary>
+    // Keep the definition that caused a handoff. The race of the pawn carrying it
+    // is often unrelated to the ability or weapon that the model cannot see.
+    internal readonly record struct CoverageGap(Pawn Pawn, Def Source, string ReasonKey, string Detail = null)
+    {
+        public string Label => Source.label.NullOrEmpty() ? Source.defName : Source.LabelCap.ToString();
+        public string Reason => ReasonKey.Translate();
+        public string Origin => Source.modContentPack?.Name ?? "SCAUnknownOrigin".Translate().ToString();
+        public string Identifier => Detail == null ? Source.defName : $"{Source.defName} ({Detail})";
+        public string Diagnostic => $"{Pawn.LabelShort} #{Pawn.thingIDNumber} ({Pawn.def.defName}), {Origin} / {Identifier}. {Reason}";
+    }
+
+    /// <summary>Directing a pawn's jobs and fighting alongside or against it require different information.</summary>
     public static class Coverage
     {
-        private static readonly Dictionary<ThingDef, string> RaceGapCache = new Dictionary<ThingDef, string>();
-        private static readonly Dictionary<ThingDef, bool> TrackedRaceCache = new Dictionary<ThingDef, bool>();
-        private static bool trackedRaceCacheCe;
-
         public static CoverageList List => CoverageList.Embedded;
 
         private static bool Has(CoverageKind kind, string name) =>
@@ -35,31 +34,7 @@ namespace SmarterCombatAI.Control
                 return false;
             }
 
-            if (def.race.Humanlike)
-            {
-                return true;
-            }
-
-            if (!def.race.IsMechanoid)
-            {
-                return false;
-            }
-
-            bool ce = CeDetector.Active;
-            if (trackedRaceCacheCe != ce)
-            {
-                TrackedRaceCache.Clear();
-                trackedRaceCacheCe = ce;
-            }
-
-            if (TrackedRaceCache.TryGetValue(def, out bool cached))
-            {
-                return cached;
-            }
-
-            bool tracked = Has(CoverageKind.Race, def.defName);
-            TrackedRaceCache[def] = tracked;
-            return tracked;
+            return def.race.Humanlike || def.race.IsMechanoid && Has(CoverageKind.Race, def.defName);
         }
 
         /// <summary>Animals the model can observe as enemies. RimWorld still controls them.</summary>
@@ -76,194 +51,169 @@ namespace SmarterCombatAI.Control
             return !def.race.Insect && !def.race.Dryad && def.tools?.Count > 0 && def.Verbs.Count == 0;
         }
 
-        /// <summary>
-        /// Cache the result for tracked pawns between coverage checks.
-        /// </summary>
-        public static string CachedGapOf(Pawn pawn, int tick, int recheckTicks)
+        // A new humanlike race can use the same body, attack system and job tree
+        // as a regular human. Equipment, genes and health effects use live stats.
+        private static (string Reason, string Detail)? RaceLimit(ThingDef def)
         {
-            if (!TrackedRace(pawn.def))
-            {
-                return GapOf(pawn);
-            }
+            if (Has(CoverageKind.Race, def.defName))
+                return null;
+            if (!def.race.Humanlike)
+                return ("SCAGapRace", null);
+            if (def.thingClass != typeof(Pawn))
+                return ("SCAGapCustomPawn", def.thingClass.FullName);
+            if (def.race.body != BodyDefOf.Human)
+                return ("SCAGapBody", def.race.body?.defName);
+            if (def.race.thinkTreeMain != ThingDefOf.Human.race.thinkTreeMain)
+                return ("SCAGapTree", def.race.thinkTreeMain?.defName);
+            if (def.Verbs.Count > 0)
+                return ("SCAGapRaceAttacks", def.Verbs[0].verbClass?.Name);
 
-            BrainPawnState state = pawn?.GetComp<CompBrainPawn>()?.State;
-            if (state == null)
-            {
-                return GapOf(pawn);
-            }
-
-            if (state.CoverageTick < 0 || tick < state.CoverageTick || tick - state.CoverageTick >= recheckTicks)
-            {
-                state.CoverageGap = GapOf(pawn);
-                state.CoverageTick = tick;
-            }
-
-            return state.CoverageGap;
+            return null;
         }
 
-        /// <summary>The first thing about the pawn outside the simulator's coverage, or "" when it is covered.</summary>
-        public static string GapOf(Pawn pawn)
+        internal static bool SupportsRace(ThingDef def) => !RaceLimit(def).HasValue;
+
+        internal static CoverageGap? ControlGap(Pawn pawn)
         {
-            if (!Has(CoverageKind.Race, pawn.def.defName) && !CoveredAnimalRace(pawn.def))
-            {
-                return RaceGap(pawn);
-            }
-
+            ThingDef def = pawn.def;
             if (pawn.IsMutant)
-            {
-                return "SCAGapMutant".Translate(pawn.mutant.Def?.defName ?? pawn.def.defName);
-            }
-
+                return new CoverageGap(pawn, pawn.mutant.Def, "SCAGapMutant");
             if (pawn.RaceProps.Humanlike && !pawn.DevelopmentalStage.Adult())
-            {
-                return "SCAGapNotAdult".Translate();
-            }
+                return new CoverageGap(pawn, def, "SCAGapNotAdult");
+            if (RaceLimit(def) is { } limit && !CoveredAnimalRace(def))
+                return new CoverageGap(pawn, def, limit.Reason, limit.Detail);
 
-            return "";
+            return SpecialComponent(pawn);
         }
 
-        // Observation does not give the brain control of this pawn's jobs or abilities.
-        internal static bool CanObserveNative(Pawn pawn)
+        // A later XML patch can remove the component or replace the active tree.
+        // The director already checks both before considering the pawn for control.
+        internal static CoverageGap? HookGap(Pawn pawn)
         {
-            var weapon = pawn.equipment?.Primary;
+            if (pawn.GetComp<CompBrainPawn>() == null)
+                return new CoverageGap(pawn, pawn.def, "SCAGapComponent", nameof(CompBrainPawn));
+            var tree = pawn.thinker?.MainThinkTree;
+            if (!ThinkNode_ConditionalBrainControlled.Supports(tree))
+                return new CoverageGap(pawn, (Def)tree ?? pawn.def, "SCAUnsupportedTree");
+
+            return null;
+        }
+
+        public static string GapOf(Pawn pawn) => ControlGap(pawn)?.Diagnostic ?? "";
+
+        // Being too young for automatic control does not prevent the model from
+        // reading a combatant's normal equipment and stats.
+        internal static CoverageGap? ObservationGap(Pawn pawn)
+        {
+            Thing weapon = pawn.equipment?.Primary;
             if (pawn.IsMutant)
             {
-                // JobGiver_ShamblerFight disables inherited abilities, including a gorehulk's spine attack.
-                if (pawn.mutant.Def == MutantDefOf.Shambler)
-                    return weapon == null && pawn.mutant.Def.tools?.Count > 0;
+                // Shambler combat disables inherited abilities, including a gorehulk's spine attack.
+                if (pawn.mutant.Def == MutantDefOf.Shambler && weapon == null && pawn.mutant.Def.tools?.Count > 0)
+                    return null;
 
                 if (!pawn.IsGhoul)
-                    return false;
+                    return new CoverageGap(pawn, pawn.mutant.Def, "SCAGapMutantAttack");
             }
 
-            if (pawn.RaceProps.Humanlike && !pawn.DevelopmentalStage.Adult())
-                return false;
+            if (pawn.def.thingClass != typeof(Pawn))
+                return new CoverageGap(pawn, pawn.def, "SCAGapCustomPawn", pawn.def.thingClass.FullName);
 
-            // Custom pawn classes (e.g. vehicles), secondary guns and special attacks need their own inputs.
-            if (pawn.def.thingClass != typeof(Pawn) || pawn.def.Verbs.Count != 0
-                || pawn.TryGetComp<CompTurretGun>() != null || pawn.TryGetComp<CompRevenant>() != null
-                || pawn.abilities?.AllAbilitiesForReading.Exists(UnsupportedAttack) == true)
-                return false;
+            if (SpecialComponent(pawn) is { } special)
+                return special;
 
-            if (weapon == null || weapon.def.IsMeleeWeapon)
-                return pawn.kindDef.canMeleeAttack && (pawn.def.tools?.Count > 0 || weapon != null);
+            if (pawn.abilities != null)
+            {
+                UsableSet set = ModelHost.Source?.UsableSet ?? UsableSet.V4;
+                foreach (Ability ability in pawn.abilities.AllAbilitiesForReading)
+                {
+                    AbilityDef def = ability.def;
+                    if (List.MissingAttack(def.defName, set, def.hostile, def.aiCanUse))
+                        return new CoverageGap(pawn, def, "SCAGapAbility");
+                }
+            }
 
-            if (weapon.def.Verbs.Count != 1)
-                return false;
-
-            Verb shot = pawn.equipment.PrimaryEq?.PrimaryVerb;
-            return shot?.verbProps.LaunchesProjectile == true
-                && shot.GetProjectile()?.projectile is { flyOverhead: false };
+            return WeaponGap(pawn, weapon);
         }
 
-        private static bool UnsupportedAttack(Ability ability)
+        private static CoverageGap? WeaponGap(Pawn pawn, Thing weapon)
         {
-            AbilityDef def = ability.def;
-            return (def.hostile || def.targetRequired)
-                && !Usables.IsCovered(def, ModelHost.Source?.UsableSet ?? UsableSet.V4);
+            Verb shot = PawnReader.RangedVerb(pawn);
+            foreach (VerbProperties verb in pawn.def.Verbs)
+            {
+                if (!verb.IsMeleeAttack && (weapon != null || shot == null))
+                    return new CoverageGap(pawn, verb.defaultProjectile ?? pawn.def, "SCAGapInnate", verb.verbClass?.Name);
+            }
+
+            if (shot == null)
+            {
+                if (weapon != null && !weapon.def.IsMeleeWeapon)
+                    return new CoverageGap(pawn, weapon.def, "SCAGapWeapon");
+                if (pawn.kindDef.canMeleeAttack && (pawn.def.tools?.Count > 0 || weapon != null))
+                    return null;
+                return new CoverageGap(pawn, pawn.kindDef, "SCAGapNoAttack");
+            }
+
+            ThingDef source = weapon?.def ?? pawn.def;
+
+            // A mod can replace the primary verb's properties on the instance.
+            // Count the ranged attacks rather than comparing object identity.
+            int shots = 0;
+            foreach (VerbProperties verb in source.Verbs)
+            {
+                if (!verb.Ranged)
+                    continue;
+                shots++;
+                if (shots > 1)
+                    return new CoverageGap(pawn, source, "SCAGapSecondAttack", verb.defaultProjectile?.defName ?? verb.verbClass?.Name);
+            }
+
+            ThingDef round = shot.GetProjectile();
+            if (round?.projectile?.flyOverhead == true)
+                return new CoverageGap(pawn, source, "SCAGapOverhead", round.defName);
+            if (round?.projectile == null && shot is not (Verb_ShootBeam or Verb_SpewFire))
+                return new CoverageGap(pawn, source, "SCAGapWeapon", shot.GetType().Name);
+
+            return null;
         }
 
-        /// <summary>Whether the pawn is on the side's own team: its faction, or a faction allied to it.</summary>
+        private static CoverageGap? SpecialComponent(Pawn pawn)
+        {
+            var turret = pawn.TryGetComp<CompTurretGun>();
+            if (turret?.gun != null && !turret.TurretDestroyed)
+                return new CoverageGap(pawn, turret.gun.def, "SCAGapTurret");
+            if (pawn.TryGetComp<CompRevenant>() != null)
+                return new CoverageGap(pawn, pawn.def, "SCAGapRevenant");
+            return null;
+        }
+
         public static bool OwnSide(Pawn pawn, Faction side)
         {
             Faction faction = pawn.Faction;
             return faction != null && (faction == side || faction.RelationKindWith(side) == FactionRelationKind.Ally);
         }
 
-        // Some native enemies can be observed but don't qualify for a teammate row.
-        internal static bool IsUnsupportedAlly(Pawn pawn, Faction side, int tick, int memory) =>
-            OwnSide(pawn, side) && CombatSense.Engaged(pawn, tick, memory)
-            && !(DecisionContext.CanBeTeammate(pawn) && CanObserveNative(pawn));
-
-        /// <summary>A race outside coverage: what kind of pawn it is, and its def.</summary>
-        public static string RaceGap(Pawn pawn)
+        internal static CoverageGap? EnemyGap(Pawn pawn, Faction side, int tick, int memory)
         {
-            ThingDef def = pawn.def;
-            if (RaceGapCache.TryGetValue(def, out string cached))
-            {
-                return cached;
-            }
+            if (!CombatSense.IsActiveHostileCombatant(pawn, side, tick, memory)
+                || !DecisionContext.CanBeEnemy(pawn, tick, memory))
+                return null;
 
-            RaceProperties race = pawn.RaceProps;
-            string key = "SCAGapRace";
-            if (race.Humanlike)
-                key = "SCAGapHumanlike";
-            else if (race.IsMechanoid)
-                key = "SCAGapMechanoid";
-            else if (race.IsAnomalyEntity)
-                key = "SCAGapEntity";
-            else if (race.Insect)
-                key = "SCAGapInsect";
-            else if (race.Animal)
-                key = "SCAGapAnimal";
-
-            string text = key.Translate(def.defName);
-            RaceGapCache[def] = text;
-            return text;
+            return ObservationGap(pawn);
         }
 
-        /// <summary>
-        /// The coverage report: the loaded defs outside the simulator's coverage by kind, the counts
-        /// covered, each tracked combat pawn on the current map with its seat and gap, and each side's
-        /// fight there with the uncovered pawns hostile to it.
-        /// </summary>
-        public static string Report()
+        internal static CoverageGap? AllyGap(Pawn pawn, Faction side, int tick, int memory)
         {
-            CoverageList known = List;
-            var text = new StringBuilder();
-            text.AppendLine("Smarter Combat AI coverage report");
-            text.AppendLine("Simulator pack: game " + known.Meta("game_version") + ", source hash " + known.Meta("source_hash"));
-            var races = DefDatabase<ThingDef>.AllDefs.Where(d => d.category == ThingCategory.Pawn && d.race != null);
-            Section(text, "Humanlike races", races.Where(d => d.race.Humanlike), d => Has(CoverageKind.Race, d.defName));
-            Section(text, "Mechanoid races", races.Where(d => d.race.IsMechanoid), d => Has(CoverageKind.Race, d.defName));
-            Section(text, "Manhunter / animal races", races.Where(d => d.race.Animal), CoveredAnimalRace);
-            text.AppendLine("Gear, genes and health effects contribute through live stats. Unknown abilities are skipped.");
+            if (!OwnSide(pawn, side) || !pawn.Spawned || !CombatSense.Engaged(pawn, tick, memory))
+                return null;
+            if (ObservationGap(pawn) is { } attack)
+                return attack;
+            if (!DecisionContext.CanBeTeammate(pawn))
+                return new CoverageGap(pawn, pawn.def, "SCAGapAlly");
 
-            Map map = Find.CurrentMap;
-            if (map != null)
-            {
-                List<Pawn> combatants = map.mapPawns.AllPawnsSpawned.Where(p => TrackedRace(p.def)).ToList();
-                text.AppendLine("Tracked combat pawns on the current map:");
-                foreach (Pawn pawn in combatants)
-                {
-                    string gap = GapOf(pawn);
-                    text.AppendLine("  " + pawn.LabelShort + " (" + pawn.thingIDNumber + ", " + ControlTable.SeatOf(pawn) + "): "
-                                    + (gap.Length == 0 ? "covered" : "uncovered, " + gap));
-                }
-
-                text.AppendLine("Fights on the current map: the uncovered enemies of each side, which always send it to the vanilla AI, and the "
-                                + "uncovered allies fighting on its team, which do unless the settings let the brain fight beside them "
-                                + "(untested: training never had such allies):");
-                List<Pawn> uncovered = map.mapPawns.AllPawnsSpawned.Where(p => GapOf(p).Length > 0).ToList();
-                int tick = Find.TickManager.TicksGame;
-                int memory = SmarterCombatAI.Settings.SmarterCombatAIMod.Settings.EngagementMemoryTicks;
-                foreach (Faction faction in combatants.Select(p => p.Faction).Where(f => f != null).Distinct())
-                {
-                    List<string> enemies = uncovered.Where(p => CombatSense.IsActiveHostileCombatant(p, faction, tick, memory)
-                                                              && !CanObserveNative(p))
-                        .Select(p => p.LabelShort + " (" + GapOf(p) + ")").ToList();
-                    List<string> allies = uncovered.Where(p => IsUnsupportedAlly(p, faction, tick, memory))
-                        .Select(p => p.LabelShort + " (" + GapOf(p) + ")").ToList();
-                    text.AppendLine("  " + faction.Name + ": enemies " + (enemies.Count == 0 ? "covered" : "uncovered, " + string.Join(", ", enemies))
-                                    + "; allies fighting " + (allies.Count == 0 ? "covered" : "uncovered, " + string.Join(", ", allies)));
-                }
-            }
-
-            return text.ToString();
+            return null;
         }
 
-        [DebugAction("Smarter Combat AI", "Coverage report", allowedGameStates = AllowedGameStates.Playing)]
-        private static void LogReport()
-        {
-            Log.Message(Report());
-        }
-
-        private static void Section(StringBuilder text, string title, IEnumerable<ThingDef> races, System.Func<ThingDef, bool> covered)
-        {
-            List<ThingDef> all = races.ToList();
-            List<string> outside = all.Where(d => !covered(d)).Select(d => d.defName).OrderBy(n => n).ToList();
-            text.AppendLine(title + ": " + (all.Count - outside.Count) + " covered, " + outside.Count + " uncovered"
-                            + (outside.Count > 0 ? ": " + string.Join(", ", outside) : ""));
-        }
+        public static string Report() => CoverageReport.Build();
     }
 }
