@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using RimWorld;
 using SmarterCombatAI.Brain;
 using SmarterCombatAI.Brain.Control;
@@ -139,6 +140,18 @@ namespace SmarterCombatAI.Observation
                     else
                     {
                         targets = Uses(pawn, usables[i], values[i].TargetMode, dutyControl, context);
+                    }
+                }
+
+                if (targets != 0 && usables[i].Kind == UsableKind.FieldTend && CeDetector.CodeLoaded && CeDetector.Api != null)
+                {
+                    int firstSlot = BitOperations.TrailingZeroCount(targets);
+                    if (firstSlot < slotCount && slotTargets[firstSlot].Thing is Pawn patient
+                        && CeDetector.Api.CanStabilize(pawn, patient))
+                    {
+                        AbilityRowValues updated = values[i];
+                        updated.WarmupTicks = DraftedOrders.StabilizeTicks(pawn);
+                        values[i] = updated;
                     }
                 }
 

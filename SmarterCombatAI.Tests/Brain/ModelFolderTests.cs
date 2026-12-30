@@ -552,6 +552,29 @@ namespace SmarterCombatAI.Tests.Brain
             Assert.Equal(ruleset, ModelRulesets.OfSchema(name));
         }
 
+        [Theory]
+        [InlineData("v6.12_dlc", 6, 12, -1)]
+        [InlineData("v6.12-vanilla-dlc-m5", 6, 12, -1)]
+        [InlineData("v6.12.1_ce_dlc", 6, 12, 1)]
+        [InlineData("v4-grandmaster", 4, 0, -1)]
+        [InlineData("v6.0-vanilla-gear", 6, 0, -1)]
+        public void ParsesReleaseVersionAcrossHyphenAndUnderscoreRunNames(string run, int major, int minor, int build)
+        {
+            Version expected = build >= 0 ? new Version(major, minor, build) : new Version(major, minor);
+            Assert.Equal(expected, ModelManifest.ParseReleaseVersion(run));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("vanilla-v6.12")]
+        [InlineData("v-invalid")]
+        [InlineData("v6.x")]
+        public void ReturnsNullWhenRunNameHasNoLeadingReleaseVersion(string run)
+        {
+            Assert.Null(ModelManifest.ParseReleaseVersion(run));
+        }
+
         [Fact]
         public void AModelOnlyPlaysTheGameItIsLabelledFor()
         {

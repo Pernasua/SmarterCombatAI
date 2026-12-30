@@ -772,7 +772,7 @@ namespace SmarterCombatAI.Observation
             return factor;
         }
 
-        /// <summary>Cached per-victim values for repeated <see cref="ShotsToDown(WeaponSummary, in DownStats, ArmorRatings)"/> calls.</summary>
+        /// <summary>Cached per-victim values for repeated <see cref="ShotsToDown(WeaponSummary, in DownStats, ArmorRatings, CeArmorProfile)"/> calls.</summary>
         public struct DownStats
         {
             public bool DownedOrDead;
@@ -818,7 +818,8 @@ namespace SmarterCombatAI.Observation
         }
 
         /// <summary>Exact down model using pre-read victim stats (avoids repeated stat/hediff/shield lookups).</summary>
-        public static int ShotsToDown(WeaponSummary attacker, in DownStats victim, ArmorRatings victimArmor)
+        public static int ShotsToDown(WeaponSummary attacker, in DownStats victim, ArmorRatings victimArmor,
+            CeArmorProfile ceVictimArmor = null)
         {
             if (victim.DownedOrDead)
             {
@@ -847,8 +848,18 @@ namespace SmarterCombatAI.Observation
                 return 0;
             }
 
-            StatDef armorStat = def.armorCategory?.armorRatingStat;
-            float hit = attacker.HitDamage * ArmorDamageFactor(armorStat == null ? 0f : victimArmor.Of(armorStat), attacker.HitArmorPenetration);
+            float share;
+            if (ceVictimArmor != null)
+            {
+                share = ceVictimArmor.HitDamageShare(def, attacker.HitArmorPenetration);
+            }
+            else
+            {
+                StatDef armorStat = def.armorCategory?.armorRatingStat;
+                share = ArmorDamageFactor(armorStat == null ? 0f : victimArmor.Of(armorStat), attacker.HitArmorPenetration);
+            }
+
+            float hit = attacker.HitDamage * share;
             if (!(hit > 0f))
             {
                 return MaxShotsToDown;
@@ -874,7 +885,8 @@ namespace SmarterCombatAI.Observation
         /// hits first: floor(energy / (damage * energyLossPerDamage)) + 1. 0 for a pawn already in pain
         /// shock or downed, 100 for an attack that cannot get there.
         /// </summary>
-        public static int ShotsToDown(WeaponSummary attacker, Pawn victim, ArmorRatings victimArmor)
+        public static int ShotsToDown(WeaponSummary attacker, Pawn victim, ArmorRatings victimArmor,
+            CeArmorProfile ceVictimArmor = null)
         {
             if (victim.Downed || victim.Dead)
             {
@@ -904,8 +916,18 @@ namespace SmarterCombatAI.Observation
                 return 0;
             }
 
-            StatDef armorStat = def.armorCategory?.armorRatingStat;
-            float hit = attacker.HitDamage * ArmorDamageFactor(armorStat == null ? 0f : victimArmor.Of(armorStat), attacker.HitArmorPenetration);
+            float share;
+            if (ceVictimArmor != null)
+            {
+                share = ceVictimArmor.HitDamageShare(def, attacker.HitArmorPenetration);
+            }
+            else
+            {
+                StatDef armorStat = def.armorCategory?.armorRatingStat;
+                share = ArmorDamageFactor(armorStat == null ? 0f : victimArmor.Of(armorStat), attacker.HitArmorPenetration);
+            }
+
+            float hit = attacker.HitDamage * share;
             if (!(hit > 0f))
             {
                 return MaxShotsToDown;

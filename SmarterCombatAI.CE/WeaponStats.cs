@@ -170,13 +170,28 @@ namespace SmarterCombatAI.CombatExtended
             return values;
         }
 
-        public WeaponSummary Weapon(Verb verb, WeaponSummary values)
+        public WeaponSummary Weapon(Pawn pawn, Verb verb, WeaponSummary values)
         {
-            if (verb is not Verb_LaunchProjectileCE ranged) return values;
+            if (pawn != null)
+            {
+                Verb melee = pawn.kindDef.canMeleeAttack ? DecisionContext.FirstMeleeVerb(pawn) : null;
+                values.MeleeArmorPenetration = melee == null ? 0f
+                    : melee is Verb_MeleeAttackCE meleeCe
+                        ? (melee.verbProps.meleeDamageDef?.armorCategory?.armorRatingStat == StatDefOf.ArmorRating_Sharp
+                            ? meleeCe.ArmorPenetrationSharp
+                            : meleeCe.ArmorPenetrationBlunt)
+                        : melee.verbProps.AdjustedArmorPenetration(melee, pawn);
+                if (verb == null && melee != null)
+                {
+                    values.HitArmorPenetration = values.MeleeArmorPenetration;
+                    values.HitDamageDef = melee.verbProps.meleeDamageDef;
+                }
+            }
+
+            if (verb == null) return values;
             ThingDef projectile = Projectile(verb);
             ProjectileProperties props = projectile?.projectile;
             Thing gun = verb.EquipmentSource;
-            values.BurstShots = Shots(verb);
             if (props?.damageDef != null && props.damageDef.workerClass != typeof(DamageWorker_Extinguish))
             {
                 values.Damage = props.GetDamageAmount(gun);
@@ -188,6 +203,8 @@ namespace SmarterCombatAI.CombatExtended
                 values.ArmorPenetration = WeaponOptionPenetration(projectile, gun) ?? values.ArmorPenetration;
                 values.HitArmorPenetration = values.ArmorPenetration;
             }
+            if (verb is not Verb_LaunchProjectileCE ranged) return values;
+            values.BurstShots = Shots(verb);
             AimMode mode = Modes(verb)?.CurrentAimMode ?? AimMode.Snapshot;
             return InMode(ranged, mode, values, Recoil(verb, props as ProjectilePropertiesCE));
         }

@@ -22,6 +22,20 @@ namespace SmarterCombatAI.Tests.Brain.Control
             Assert.Equal(handoff, CoverageList.Embedded.MissingAttack(ability, UsableSet.V4, hostile, aiCanUse, observable));
         }
 
+        [Theory]
+        [InlineData("schema_v4_gear.json", true)]
+        [InlineData("schema_v4_ce_gear.json", true)]
+        [InlineData("schema_v4_dlc.json", false)]
+        [InlineData("schema_v4_ce_dlc.json", false)]
+        public void PreDlcSchemasHandOffNativeDlcAbilitiesWhileDlcSchemasKeepControl(string schemaFile, bool expectedHandoff)
+        {
+            bool supportsNative = TestData.Schema(schemaFile).SupportsNativeAttacks;
+            Assert.Equal(expectedHandoff,
+                CoverageList.Embedded.MissingAttack("SpineLaunch_Gorehulk", UsableSet.V4, hostile: true, aiCanUse: true, observable: supportsNative));
+            Assert.Equal(expectedHandoff,
+                CoverageList.Embedded.MissingAttack("ConsumeLeap_Devourer", UsableSet.V4, hostile: true, aiCanUse: true, observable: supportsNative));
+        }
+
         [Fact]
         public void ParsesSectionsAndMetadata()
         {

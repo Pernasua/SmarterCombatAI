@@ -73,11 +73,12 @@ namespace SmarterCombatAI.Brain.Observation
             Blunt = blunt;
         }
 
-        public static float DamageShare(float rating, float penetration, bool sharp)
+        public static float DamageShare(float rating, float penetration, bool sharp, bool ambient = false)
         {
+            if (ambient) return Math.Clamp(1f + Math.Max(penetration, 0f) - rating, 0f, 1f);
             if (sharp && rating > penetration) return 0f;
             if (penetration == 0f) return 1f;
-            return Math.Max(0f, Math.Min(1f, (penetration - rating) / penetration));
+            return Math.Clamp((penetration - rating) / penetration, 0f, 1f);
         }
     }
 

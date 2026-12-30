@@ -121,7 +121,12 @@ namespace SmarterCombatAI.Observation
         }
 
         /// <summary>One treatment's wait (JobDriver_TendPatient: (int)(600 / MedicalTendSpeed)), the row's warmup.</summary>
-        public static int TendTicks(Pawn doctor) => (int)(1f / doctor.GetStatValue(StatDefOf.MedicalTendSpeed) * 600f);
+        public static int TendTicks(Pawn doctor) =>
+            (int)(1f / System.Math.Max(doctor.GetStatValue(StatDefOf.MedicalTendSpeed), 0.1f) * 600f);
+
+        /// <summary>One Combat Extended stabilize's wait (JobDriver_Stabilize: (int)(60 / MedicalTendSpeed)).</summary>
+        public static int StabilizeTicks(Pawn doctor) =>
+            (int)(1f / System.Math.Max(doctor.GetStatValue(StatDefOf.MedicalTendSpeed), 0.1f) * 60f);
 
         // FloatMenuOptionProvider_DraftedTend.IsValidTendTarget, the colony read as the doctor's side
         // (rwsim is_valid_tend_target and of_colony); its drafted test is the player's UI.

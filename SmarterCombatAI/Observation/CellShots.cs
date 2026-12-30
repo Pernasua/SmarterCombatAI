@@ -18,6 +18,7 @@ namespace SmarterCombatAI.Observation
         internal struct ShooterProfile
         {
             public bool Initialized;
+            public bool HasWeaponSummary;
             public Thing Caster;
             public Verb Verb;
             public bool IsPawn;
@@ -44,6 +45,7 @@ namespace SmarterCombatAI.Observation
                 var p = new ShooterProfile
                 {
                     Initialized = true,
+                    HasWeaponSummary = hasWeaponSummary,
                     Caster = caster,
                     Verb = verb,
                     IsPawn = caster is Pawn,
@@ -203,7 +205,9 @@ namespace SmarterCombatAI.Observation
         public static float CurrentHitChance(Thing caster, Verb verb, Pawn target, float precomputedCover,
             ref ShooterProfile profile, in WeaponSummary weapon, bool hasWeaponSummary)
         {
-            float effRange = profile.Initialized
+            bool profileMatches = profile.Initialized && ReferenceEquals(profile.Verb, verb)
+                && profile.HasWeaponSummary == hasWeaponSummary;
+            float effRange = profileMatches
                 ? profile.EffectiveRange
                 : (verb != null ? (CeDetector.CodeLoaded && CeDetector.Api != null ? CeDetector.Api.EffectiveRange(verb) : verb.EffectiveRange) : 0f);
             if (verb == null || !TryFindShootLineFast(caster, verb, verb.caster.Position, new LocalTargetInfo(target), ignoreRange: false, sight: null, effRange, out ShootLine line))
@@ -211,7 +215,7 @@ namespace SmarterCombatAI.Observation
                 return 0f;
             }
 
-            if (!profile.Initialized)
+            if (!profileMatches)
             {
                 profile = ShooterProfile.Create(caster, verb, weapon, hasWeaponSummary);
             }
@@ -225,7 +229,9 @@ namespace SmarterCombatAI.Observation
             chance = 0f;
             Map map = caster.Map;
             LocalTargetInfo placed = targetCell == target.Position ? new LocalTargetInfo(target) : new LocalTargetInfo(targetCell);
-            float effRange = profile.Initialized
+            bool profileMatches = profile.Initialized && ReferenceEquals(profile.Verb, verb)
+                && profile.HasWeaponSummary == hasWeaponSummary;
+            float effRange = profileMatches
                 ? profile.EffectiveRange
                 : (CeDetector.CodeLoaded && CeDetector.Api != null ? CeDetector.Api.EffectiveRange(verb) : verb.EffectiveRange);
             ShootLine line;
@@ -248,7 +254,7 @@ namespace SmarterCombatAI.Observation
                 }
             }
 
-            if (!profile.Initialized)
+            if (!profileMatches)
             {
                 profile = ShooterProfile.Create(caster, verb, weapon, hasWeaponSummary);
             }

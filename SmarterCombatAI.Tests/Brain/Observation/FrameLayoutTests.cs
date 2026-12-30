@@ -19,6 +19,8 @@ namespace SmarterCombatAI.Tests.Brain.Observation
         [InlineData("schema_v4_ce_mount.json")]
         [InlineData("schema_v4_gear.json")]
         [InlineData("schema_v4_ce_gear.json")]
+        [InlineData("schema_v4_dlc.json")]
+        [InlineData("schema_v4_ce_dlc.json")]
         public void EveryFieldOfEveryRowLandsAtTheSchemasColumns(string file)
         {
             ObservationSchema schema = TestData.Schema(file);

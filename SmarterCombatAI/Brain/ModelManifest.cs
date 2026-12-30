@@ -187,15 +187,9 @@ namespace SmarterCombatAI.Brain
             JsonValue source = root.Member("source");
             manifest.Source = new ModelSource(source.Member("host").AsString(), source.Member("run").AsString(),
                 source.Member("stage").AsString(), source.Member("update").AsInt(), source.Member("path").AsString());
-            // Release numbers live in run names such as v4-grandmaster and v6.0-vanilla-gear.
+            // Release numbers live in run names such as v4-grandmaster, v6.0-vanilla-gear and v6.12_dlc.
             // Schema and network versions can stay unchanged across releases.
-            string prefix = manifest.Source.Run.Split('-', 2)[0];
-            if (prefix.StartsWith('v'))
-            {
-                string number = prefix.Substring(1);
-                if (Version.TryParse(number.Contains('.') ? number : number + ".0", out Version version))
-                    manifest.ReleaseVersion = version;
-            }
+            manifest.ReleaseVersion = ParseReleaseVersion(manifest.Source.Run);
 
             JsonValue packaged = root.OptionalMember("packaged");
             JsonValue date = packaged?.Kind == JsonValueKind.Object ? packaged.OptionalMember("date") : null;
@@ -203,6 +197,30 @@ namespace SmarterCombatAI.Brain
                 DateTimeStyles.AssumeUniversal, out DateTimeOffset timestamp))
                 manifest.PackagedAt = timestamp;
             return manifest;
+        }
+
+        public static Version ParseReleaseVersion(string run)
+        {
+            if (string.IsNullOrEmpty(run) || (run[0] != 'v' && run[0] != 'V'))
+            {
+                return null;
+            }
+
+            int end = 1;
+            while (end < run.Length && ((run[end] >= '0' && run[end] <= '9') || run[end] == '.'))
+            {
+                end++;
+            }
+
+            if (end <= 1)
+            {
+                return null;
+            }
+
+            string number = run.Substring(1, end - 1);
+            return Version.TryParse(number.Contains('.') ? number : number + ".0", out Version version)
+                ? version
+                : null;
         }
 
         private static NetworkConfig ParseNetwork(JsonValue network)

@@ -289,7 +289,8 @@ namespace SmarterCombatAI.Replay
 
         internal static void RecordCeProjectile(Thing projectile, Thing launcher, LocalTargetInfo target)
         {
-            if (!LiveCombatReplay.Enabled || LiveCombatReplay.Recording(projectile.Map) is not { } recording) return;
+            if (!LiveCombatReplay.Enabled
+                || LiveCombatReplay.Recording(projectile.MapHeld ?? launcher?.MapHeld) is not { } recording) return;
 
             recording.Collect(new
             {
@@ -685,7 +686,11 @@ namespace SmarterCombatAI.Replay
         [HarmonyPatch(typeof(Game), nameof(Game.Dispose))]
         private static class GameUnload
         {
-            private static void Prefix() => LiveCombatReplay.FinishAll("game_unloaded");
+            private static void Prefix()
+            {
+                LiveCombatReplay.FinishAll("game_unloaded");
+                BrainDirector.ResetStaticState();
+            }
         }
 
         [HarmonyPatch(typeof(Pawn_JobTracker), nameof(Pawn_JobTracker.StartJob))]

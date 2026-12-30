@@ -24,8 +24,10 @@ namespace SmarterCombatAI.Observation.Families
                 Berserk = snap.Berserk,
                 InSmoke = snap.InSmoke,
                 ReadyAbilities = snap.ReadyAbilities.Value,
-                ShotsToDownThem = PawnReader.ShotsToDown(builder.MyWeapon, in snap.DownStats, snap.Armor),
-                ShotsToDownMe = PawnReader.ShotsToDown(snap.Weapon, builder.MyDownStats, builder.MyArmor),
+                ShotsToDownThem = PawnReader.ShotsToDown(builder.MyWeapon, in snap.DownStats, snap.Armor,
+                    builder.UsesCombatExtended ? snap.CeArmor : null),
+                ShotsToDownMe = PawnReader.ShotsToDown(snap.Weapon, builder.MyDownStats, builder.MyArmor,
+                    builder.UsesCombatExtended ? builder.MyCeArmor : null),
                 BuffTicks = snap.BuffTicks,
                 DebuffTicks = snap.DebuffTicks,
                 InsideShield = snap.InsideShieldAny,
@@ -265,12 +267,7 @@ namespace SmarterCombatAI.Observation.Families
         public void Write(ObservationBuilder builder)
         {
             FamilySlots<Pawn> rows = builder.Frame.Enemies;
-            CePenetration myPenetration = default;
-            if (builder.UsesCombatExtended && rows.Count > 0)
-            {
-                myPenetration = CeDetector.Api.Penetration(builder.Context.Primary.Verb ?? builder.Context.Melee.Verb);
-            }
-
+            CePenetration myPenetration = builder.UsesCombatExtended ? builder.MyCePenetration : default;
             for (int row = 0; row < rows.Count; row++)
             {
                 WriteRow(builder, rows.Writer(row), row, rows[row], myPenetration);
@@ -292,6 +289,21 @@ namespace SmarterCombatAI.Observation.Families
             return weapon.MeleeDps * PawnReader.ArmorDamageFactor(victim.Sharp, weapon.MeleeArmorPenetration);
         }
 
+        public static float DpsAfterArmor(WeaponSummary weapon, float hitChance, ArmorRatings victim, CeArmorProfile ceVictim)
+        {
+            if (ceVictim != null)
+            {
+                if (weapon.Ranged)
+                {
+                    return weapon.RangedDps * hitChance * ceVictim.HitDamageShare(weapon.HitDamageDef, weapon.ArmorPenetration);
+                }
+
+                return weapon.MeleeDps * ceVictim.HitDamageShare(weapon.HitDamageDef, weapon.MeleeArmorPenetration);
+            }
+
+            return DpsAfterArmor(weapon, hitChance, victim);
+        }
+
         private void WriteRow(ObservationBuilder builder, RowWriter w, int row, Pawn enemy, CePenetration myPenetration)
         {
             DecisionContext context = builder.Context;
@@ -305,9 +317,16 @@ namespace SmarterCombatAI.Observation.Families
             Verb theirVerb = snap.RangedVerb;
             WeaponSummary theirWeapon = snap.Weapon;
             ArmorRatings armor = snap.Armor;
-            if (builder.UsesCombatExtended)
+            bool ceMode = builder.UsesCombatExtended;
+            if (ceMode)
             {
                 ce.Write(w, snap.CeState);
+                var againstThem = builder.MyWeapon.HitDamage > 0f ? snap.CeArmor.DamageShares(myPenetration) : (Sharp: 0f, Blunt: 0f);
+                var againstMe = theirWeapon.HitDamage > 0f ? builder.MyCeArmor.DamageShares(snap.CePenetration) : (Sharp: 0f, Blunt: 0f);
+                w.Linear(penetrateThemSharp, againstThem.Sharp);
+                w.Linear(penetrateThemBlunt, againstThem.Blunt);
+                w.Linear(penetrateMeSharp, againstMe.Sharp);
+                w.Linear(penetrateMeBlunt, againstMe.Blunt);
             }
 
             weapon.Write(w, theirWeapon);
@@ -326,39 +345,47 @@ namespace SmarterCombatAI.Observation.Families
             Map map = context.Map;
             float myCov = PawnRows.PawnCoverFrom(builder.Sight, map, pawn, enemy.Position);
             float theirCov = PawnRows.PawnCoverFrom(builder.Sight, map, enemy, pawn.Position);
-            bool useWeaponAcc = !builder.UsesCombatExtended;
+            bool useWeaponAcc = !ceMode;
 
             float mine = 0f;
             if (context.Primary.Present && !context.Primary.Melee)
             {
-                ref PawnSnapshot selfSnap = ref builder.PawnCache.Get(pawn, builder, isSelf: true);
-                bool wasInit = selfSnap.ShotProfile.Initialized;
-                mine = CellShots.CurrentHitChance(pawn, context.Primary.Verb, enemy, theirCov,
-                    ref selfSnap.ShotProfile, builder.MyWeapon, useWeaponAcc);
-                if (!wasInit && selfSnap.ShotProfile.Initialized)
+                if (!ceMode || !CeDetector.Api.TryBurstHitChance(context.Primary.Verb, enemy, out mine))
                 {
-                    builder.PawnCache.Stats.StoreShotProfile(pawn, in selfSnap.ShotProfile);
+                    ref PawnSnapshot selfSnap = ref builder.PawnCache.Get(pawn, builder, isSelf: true);
+                    bool wasInit = selfSnap.ShotProfile.Initialized;
+                    mine = CellShots.CurrentHitChance(pawn, context.Primary.Verb, enemy, theirCov,
+                        ref selfSnap.ShotProfile, builder.MyWeapon, useWeaponAcc);
+                    if (!wasInit && selfSnap.ShotProfile.Initialized)
+                    {
+                        builder.PawnCache.Stats.StoreShotProfile(pawn, in selfSnap.ShotProfile);
+                    }
                 }
             }
 
             float theirs = 0f;
             if (theirVerb != null && theirWeapon.Ranged)
             {
-                bool wasInit = snap.ShotProfile.Initialized;
-                theirs = CellShots.CurrentHitChance(enemy, theirVerb, pawn, myCov,
-                    ref snap.ShotProfile, theirWeapon, useWeaponAcc);
-                if (!wasInit && snap.ShotProfile.Initialized)
+                if (!ceMode || !CeDetector.Api.TryBurstHitChance(theirVerb, pawn, out theirs))
                 {
-                    builder.PawnCache.Stats.StoreShotProfile(enemy, in snap.ShotProfile);
+                    bool wasInit = snap.ShotProfile.Initialized;
+                    theirs = CellShots.CurrentHitChance(enemy, theirVerb, pawn, myCov,
+                        ref snap.ShotProfile, theirWeapon, useWeaponAcc);
+                    if (!wasInit && snap.ShotProfile.Initialized)
+                    {
+                        builder.PawnCache.Stats.StoreShotProfile(enemy, in snap.ShotProfile);
+                    }
                 }
             }
 
+            CeArmorProfile theirCeArmor = ceMode ? snap.CeArmor : null;
+            CeArmorProfile myCeArmor = ceMode ? builder.MyCeArmor : null;
             w.Linear(myHitChance, mine);
             w.Linear(theirHitChance, theirs);
             w.Linear(myCover, myCov);
             w.Linear(theirCover, theirCov);
-            w.Log1p(myDps, DpsAfterArmor(builder.MyWeapon, mine, armor));
-            float damage = DpsAfterArmor(theirWeapon, theirs, builder.MyArmor);
+            w.Log1p(myDps, DpsAfterArmor(builder.MyWeapon, mine, armor, theirCeArmor));
+            float damage = DpsAfterArmor(theirWeapon, theirs, builder.MyArmor, myCeArmor);
             Verb turret = NativeAttacks.MountedGun(enemy);
             WeaponSummary gun = default;
             float gunHit = 0f;
@@ -371,11 +398,14 @@ namespace SmarterCombatAI.Observation.Families
             {
                 // A diabolus can keep firing its mounted blaster while the main cannon warms up.
                 gun = PawnReader.RangedWeapon(enemy, turret);
-                if (builder.UsesCombatExtended)
-                    gun = CeDetector.Api.Weapon(turret, gun);
-                CellShots.ShooterProfile profile = default;
-                gunHit = CellShots.CurrentHitChance(enemy, turret, pawn, myCov, ref profile, gun, useWeaponAcc);
-                damage += DpsAfterArmor(gun, gunHit, builder.MyArmor);
+                if (ceMode)
+                    gun = CeDetector.Api.Weapon(null, turret, gun);
+                if (!ceMode || !CeDetector.Api.TryBurstHitChance(turret, pawn, out gunHit))
+                {
+                    CellShots.ShooterProfile profile = default;
+                    gunHit = CellShots.CurrentHitChance(enemy, turret, pawn, myCov, ref profile, gun, useWeaponAcc);
+                }
+                damage += DpsAfterArmor(gun, gunHit, builder.MyArmor, myCeArmor);
             }
             attacks.Write(w, pawn, enemy, gun, gunHit);
             w.Log1p(theirDps, damage);
@@ -392,16 +422,7 @@ namespace SmarterCombatAI.Observation.Families
 
             w.Flag(meleeReachable, eta >= 0);
             w.Ticks(meleeEta, eta > 0 ? eta : 0);
-            w.Flag(allyInLineOfFire, lineOfFire.HasStandingTeammate(context, enemy, builder.UsesCombatExtended));
-            if (builder.UsesCombatExtended)
-            {
-                var againstThem = snap.CeArmor.DamageShares(myPenetration);
-                var againstMe = builder.MyCeArmor.DamageShares(snap.CePenetration);
-                w.Linear(penetrateThemSharp, againstThem.Sharp);
-                w.Linear(penetrateThemBlunt, againstThem.Blunt);
-                w.Linear(penetrateMeSharp, againstMe.Sharp);
-                w.Linear(penetrateMeBlunt, againstMe.Blunt);
-            }
+            w.Flag(allyInLineOfFire, lineOfFire.HasStandingTeammate(context, enemy, ceMode));
 
             w.Flag(canShootNow, AttackMask.AllowsPrimary(builder.Frame, "enemy", row));
             w.Flag(canMeleeNow, AttackMask.Allows(builder.Frame, "enemy", row, "melee"));

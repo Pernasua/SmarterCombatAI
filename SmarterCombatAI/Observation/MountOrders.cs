@@ -158,7 +158,7 @@ namespace SmarterCombatAI.Observation
                 return 0f;
             }
 
-            return turret is Building_TurretGun ? verb.EffectiveRange : verb.verbProps.range;
+            return CeDetector.Api?.EffectiveRange(verb) ?? verb.EffectiveRange;
         }
 
         internal static float TurretEffectiveMinRange(Building_Turret turret)
@@ -169,9 +169,7 @@ namespace SmarterCombatAI.Observation
                 return 0f;
             }
 
-            return turret is Building_TurretGun
-                ? verb.verbProps.EffectiveMinRange(allowAdjacentShot: true)
-                : verb.verbProps.minRange;
+            return verb.verbProps.EffectiveMinRange(allowAdjacentShot: true);
         }
 
         internal static float TurretAmmoFraction(Building_Turret turret)
@@ -378,16 +376,16 @@ namespace SmarterCombatAI.Observation
             }
 
             float dist = (target.Cell - turret.Position).LengthHorizontal;
-            float minRange = turret is Building_TurretGun
-                ? verb.verbProps.EffectiveMinRange(target, turret)
-                : verb.verbProps.minRange;
-            float maxRange = turret is Building_TurretGun ? verb.EffectiveRange : verb.verbProps.range;
+            float minRange = verb.verbProps.EffectiveMinRange(target, turret);
+            float maxRange = CeDetector.Api?.EffectiveRange(verb) ?? verb.EffectiveRange;
             if (dist < minRange || dist > maxRange)
             {
                 return false;
             }
 
-            return verb.TryFindShootLineFromTo(turret.Position, target, out _);
+            return CeDetector.Api != null
+                ? CeDetector.Api.TryFindShootLine(verb, turret.Position, target, ignoreRange: false, out _)
+                : verb.TryFindShootLineFromTo(turret.Position, target, out _);
         }
 
         /// <summary>Whether an active enemy is adjacent to the crew's seat or inside the turret's minimum range (rwsim turret_crew_threatened).</summary>

@@ -106,6 +106,7 @@ namespace SmarterCombatAI.Observation
         public ArmorRatings MyArmor { get; private set; }
 
         internal CeArmorProfile MyCeArmor { get; private set; }
+        internal CePenetration MyCePenetration { get; private set; }
         internal CePawnValues MyCeState { get; private set; }
 
         /// <summary>A usable list the families reuse (ready_abilities_count).</summary>
@@ -145,6 +146,7 @@ namespace SmarterCombatAI.Observation
                 MyWeapon = selfSnap.Weapon;
                 MyArmor = selfSnap.Armor;
                 MyCeArmor = selfSnap.CeArmor;
+                MyCePenetration = selfSnap.CePenetration;
                 MyCeState = selfSnap.CeState;
                 MyDownStats = selfSnap.DownStats;
                 ComputeTeammateAims(Context);

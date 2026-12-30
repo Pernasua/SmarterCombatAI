@@ -2,9 +2,24 @@ using System;
 
 namespace SmarterCombatAI.Brain.Observation
 {
-    // rwsim's conditional accuracy of a burst against a standing human, before
-    // target movement, concealment and cover. CE supplies the live gun inputs.
-    internal readonly struct CeShotNumbers
+    public struct CeShotErrors
+    {
+        public float Distance;
+        public float SwaySide;
+        public float SwayUp;
+        public float SigmaSide;
+        public float SigmaUp;
+        public float ShootingAccuracy;
+        public float Recoil;
+        public int Shots;
+        public float Width;
+        public float AimHeight;
+        public float Low;
+        public float Top;
+    }
+
+    // rwsim's conditional accuracy and burst hit share under Combat Extended.
+    public readonly struct CeShotNumbers
     {
         private static readonly double[] Nodes = { 0.381186990207322, 1.157193712446780, 1.981656756695843, 2.930637420257244 };
         private static readonly double[] Weights = { 0.661147012558241, 0.207802325814892, 0.0170779830074134, 0.000199604072211368 };
@@ -27,7 +42,7 @@ namespace SmarterCombatAI.Brain.Observation
         {
             float rise = 0f;
             for (int i = 1; i <= shots; i++)
-                rise += RecoilScale(i) * recoil / 3f;
+                rise += RecoilScale(shooting, i) * recoil / 3f;
             return Math.Min(1f, Math.Max(suppressing ? 0.1f : 0.25f, rise / 45f));
         }
 
@@ -36,25 +51,55 @@ namespace SmarterCombatAI.Brain.Observation
             float scale = distance * ((float)Math.PI / 180f);
             float lateralSway = sway * scale;
             float sigma = spread * scale / 2f;
-            float total = 0f;
-            for (int i = 0; i < shots; i++)
+            return BurstHitShare(new CeShotErrors
             {
-                float shift = i == 0 ? 0f : RecoilScale(i) * recoil * scale;
-                float horizontal = shift / (float)Math.Sqrt(12f);
-                float vertical = horizontal * (4f / 3f);
-                float rise = shift / 3f;
-                float side = 2f * Distribution(lateralSway, (float)Math.Sqrt(sigma * sigma + horizontal * horizontal), 0.25f) - 1f;
-                float upSigma = (float)Math.Sqrt(sigma * sigma + vertical * vertical);
-                float up = Distribution(0.25f * lateralSway, upSigma, 0.35f - rise)
-                    - Distribution(0.25f * lateralSway, upSigma, -0.65f - rise);
-                total += Math.Max(0f, side) * Math.Max(0f, up);
-            }
-            return total / shots;
+                Distance = distance,
+                SwaySide = lateralSway,
+                SwayUp = 0.25f * lateralSway,
+                SigmaSide = sigma,
+                SigmaUp = sigma,
+                ShootingAccuracy = shooting,
+                Recoil = recoil,
+                Shots = shots,
+                Width = 0.5f,
+                AimHeight = 0.65f,
+                Low = 0f,
+                Top = 1f,
+            });
         }
 
-        private float RecoilScale(int shot) => (float)Math.Pow(5f - shooting, Math.Min(10, shot) / 6.25f);
+        public static float BurstHitShare(in CeShotErrors e)
+        {
+            if (!(e.Width > 0f) || !(e.Top > e.Low))
+            {
+                return 0f;
+            }
 
-        private static float Distribution(float amplitude, float sigma, float at)
+            int count = Math.Max(1, e.Shots);
+            float sqrt12 = (float)Math.Sqrt(12.0);
+            float scale = e.Distance * ((float)Math.PI / 180f);
+            float total = 0f;
+            for (int k = 0; k < count; k++)
+            {
+                float magnitude = k == 0 ? 0f : RecoilScale(e.ShootingAccuracy, k);
+                float recoilSide = magnitude * e.Recoil / sqrt12 * scale;
+                float recoilUp = magnitude * (e.Recoil * (4f / 3f)) / sqrt12 * scale;
+                float rise = magnitude * (e.Recoil / 3f) * scale;
+                float sigmaSide = (float)Math.Sqrt(e.SigmaSide * e.SigmaSide + recoilSide * recoilSide);
+                float sigmaUp = (float)Math.Sqrt(e.SigmaUp * e.SigmaUp + recoilUp * recoilUp);
+                float side = 2f * SinePlusNormalCdf(e.SwaySide, sigmaSide, e.Width / 2f) - 1f;
+                float up = SinePlusNormalCdf(e.SwayUp, sigmaUp, e.Top - e.AimHeight - rise)
+                    - SinePlusNormalCdf(e.SwayUp, sigmaUp, e.Low - e.AimHeight - rise);
+                total += Math.Max(0f, side) * Math.Max(0f, up);
+            }
+
+            return total / count;
+        }
+
+        private static float RecoilScale(float shootingAccuracy, int shot) =>
+            (float)Math.Pow(5f - shootingAccuracy, Math.Min(10, shot) / 6.25f);
+
+        public static float SinePlusNormalCdf(float amplitude, float sigma, float at)
         {
             if (sigma <= 1e-6f)
                 return amplitude > 0f ? Arcsine(amplitude, at) : at >= 0f ? 1f : 0f;

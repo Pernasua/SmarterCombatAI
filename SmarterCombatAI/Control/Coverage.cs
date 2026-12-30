@@ -128,13 +128,22 @@ namespace SmarterCombatAI.Control
             if (pawn.def.thingClass != typeof(Pawn))
                 return new CoverageGap(pawn, pawn.def, "SCAGapCustomPawn", pawn.def.thingClass.FullName);
 
+            IDecisionSource activeSource = BrainDirector.SourceOverride ?? BrainDirector.Instance?.Source ?? ModelHost.Source;
+            bool supportsNativeAttacks = activeSource?.SupportsNativeAttacks
+                ?? (ModelHost.Model?.Schema.SupportsNativeAttacks ?? false);
+
+            if (!supportsNativeAttacks && NativeAttacks.MountedGun(pawn) != null)
+                return new CoverageGap(pawn, pawn.def, "SCAGapInnate", pawn.TryGetComp<CompTurretGun>()?.Props.turretDef?.defName);
+
             if (pawn.abilities != null)
             {
-                UsableSet set = ModelHost.Source?.UsableSet ?? UsableSet.V4;
+                UsableSet set = (activeSource as ModelDecisionSource)?.UsableSet ?? ModelHost.Source?.UsableSet ?? UsableSet.V4;
                 foreach (Ability ability in pawn.abilities.AllAbilitiesForReading)
                 {
                     AbilityDef def = ability.def;
-                    if (List.MissingAttack(def.defName, set, def.hostile, def.aiCanUse, NativeAttacks.KindOf(ability) != NativeAttack.None))
+                    NativeAttack nativeKind = NativeAttacks.KindOf(ability);
+                    bool aiCanUse = def.aiCanUse || nativeKind != NativeAttack.None;
+                    if (List.MissingAttack(def.defName, set, def.hostile, aiCanUse, supportsNativeAttacks && nativeKind != NativeAttack.None))
                         return new CoverageGap(pawn, def, "SCAGapAbility");
                 }
             }

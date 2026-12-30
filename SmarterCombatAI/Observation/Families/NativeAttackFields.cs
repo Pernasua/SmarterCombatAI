@@ -117,9 +117,10 @@ namespace SmarterCombatAI.Observation.Families
             w.Flag(digesting, devourer?.Digesting == true);
             w.Flag(digestingAlly, devourer?.DigestingPawn is Pawn victim && Coverage.OwnSide(victim, observer.Faction));
 
-            if (enemy.RaceProps.IsMechanoid)
-                WriteMechSupport(w, enemy);
-            if (enemy.abilities == null || enemy.IsShambler)
+            if (enemy.IsShambler)
+                return;
+            WriteMechSupport(w, enemy);
+            if (enemy.abilities == null)
                 return;
             Ability shot = null;
             ThingDef round = null;
@@ -145,7 +146,8 @@ namespace SmarterCombatAI.Observation.Families
                         w.Linear(consumeRange, range);
                         w.Ticks(consumeCooldown, ability.CooldownTicksRemaining);
                         var leap = ability.CompOfType<CompAbilityEffect_ConsumeLeap>();
-                        w.Flag(consumeBodyEligible, leap != null && leap.AICanTargetNow(observer));
+                        w.Flag(consumeBodyEligible, leap?.props is CompProperties_ConsumeLeap leapProps
+                            && observer.BodySize <= leapProps.maxBodySize);
                         break;
                     case NativeAttack.Spray:
                         w.Linear(sprayRange, range);
@@ -173,7 +175,8 @@ namespace SmarterCombatAI.Observation.Families
             w.Ticks(innateCooldown, shot.CooldownTicksRemaining);
             w.Linear(innateRange, verb.EffectiveRange);
             w.Log1p(innateDamage, hit.Damage);
-            w.Linear(innatePenetration, hit.Penetration);
+            float pen = CeDetector.Api?.WeaponOptionPenetration(round, verb.EquipmentSource) ?? hit.Penetration;
+            w.Linear(innatePenetration, pen);
             w.Linear(innateRadius, round.projectile.explosionRadius);
             w.Flag(innateOverhead, round.projectile.flyOverhead);
         }

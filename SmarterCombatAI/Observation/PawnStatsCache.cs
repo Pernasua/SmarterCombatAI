@@ -181,8 +181,9 @@ namespace SmarterCombatAI.Observation
             snapshot.Weapon = PawnReader.Weapon(pawn, snapshot.RangedVerb);
             if (combatExtended)
             {
-                snapshot.Weapon = CeDetector.Api.Weapon(snapshot.RangedVerb, snapshot.Weapon);
-                snapshot.CePenetration = CeDetector.Api.Penetration(snapshot.RangedVerb ?? DecisionContext.FirstMeleeVerb(pawn));
+                snapshot.Weapon = CeDetector.Api.Weapon(pawn, snapshot.RangedVerb, snapshot.Weapon);
+                Verb penVerb = snapshot.RangedVerb ?? (pawn.kindDef.canMeleeAttack ? DecisionContext.FirstMeleeVerb(pawn) : null);
+                snapshot.CePenetration = CeDetector.Api.Penetration(penVerb);
             }
 
             if (enabled)
@@ -233,7 +234,7 @@ namespace SmarterCombatAI.Observation
             }
 
             WeaponSummary weapon = PawnReader.Weapon(pawn, verb);
-            return combatExtended ? CeDetector.Api.Weapon(verb, weapon) : weapon;
+            return combatExtended ? CeDetector.Api.Weapon(pawn, verb, weapon) : weapon;
         }
 
         private static PsychicState ReadDynamicPsychic(Pawn pawn, float sensitivity, int psylinkLevel)

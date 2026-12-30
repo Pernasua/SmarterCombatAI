@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using RimWorld;
+using SmarterCombatAI.Brain.Observation;
+using SmarterCombatAI.Control;
 using SmarterCombatAI.Replay;
 using UnityEngine;
 using Verse;
@@ -190,5 +192,52 @@ namespace SmarterCombatAI.Observation
         }
 
         private static float Rating(float coverage) => Mathf.Clamp(coverage * 2f, 0f, 2f);
+
+        internal static CeArmorCategory CeCategoryOf(DamageDef damage)
+        {
+            DamageArmorCategoryDef category = damage?.armorCategory;
+            if (category == null)
+            {
+                return CeArmorCategory.None;
+            }
+
+            if (category == DamageArmorCategoryDefOf.Sharp || category.armorRatingStat == StatDefOf.ArmorRating_Sharp)
+            {
+                return CeArmorCategory.Sharp;
+            }
+
+            if (category.defName == "Blunt" || category.armorRatingStat == StatDefOf.ArmorRating_Blunt)
+            {
+                return CeArmorCategory.Blunt;
+            }
+
+            return CeArmorCategory.Heat;
+        }
+
+        internal static CeArmorCategory CeCategoryOf(StatDef armorStat)
+        {
+            if (armorStat == null)
+            {
+                return CeArmorCategory.None;
+            }
+
+            if (armorStat == StatDefOf.ArmorRating_Sharp)
+            {
+                return CeArmorCategory.Sharp;
+            }
+
+            if (armorStat == StatDefOf.ArmorRating_Blunt)
+            {
+                return CeArmorCategory.Blunt;
+            }
+
+            return CeArmorCategory.Heat;
+        }
+
+        internal static float HitDamageShare(this CeArmorProfile profile, StatDef armorStat, float penetration, bool isAmbientDamage) =>
+            profile == null ? 1f : profile.HitDamageShare(CeCategoryOf(armorStat), penetration, isAmbientDamage);
+
+        internal static float HitDamageShare(this CeArmorProfile profile, DamageDef damage, float penetration) =>
+            profile == null ? 1f : profile.HitDamageShare(CeCategoryOf(damage), penetration, CeDetector.Api?.IsAmbientDamage(damage) == true);
     }
 }

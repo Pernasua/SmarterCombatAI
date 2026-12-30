@@ -397,7 +397,8 @@ namespace SmarterCombatAI.Observation
                 }
             }
 
-            bool useWeaponAcc = !currentBuilder.UsesCombatExtended;
+            bool ce = currentBuilder.UsesCombatExtended;
+            bool useWeaponAcc = !ce;
             ref PawnSnapshot selfSnap = ref currentBuilder.PawnCache.Get(me, currentBuilder, isSelf: true);
             for (int k = 0; k < inputs.ThreatCount; k++)
             {
@@ -410,36 +411,66 @@ namespace SmarterCombatAI.Observation
                 if (inputs.HasRanged
                     && (opponent.def.size.x != 1 || opponent.def.size.z != 1 || (distSq <= inputs.MyRange * inputs.MyRange && distSq >= threat.MyMinRange * threat.MyMinRange)))
                 {
-                    bool wasInit = selfSnap.ShotProfile.Initialized;
-                    if (CellShots.TryHitChance(ref selfSnap.ShotProfile, me, ranged, cell, opponent, threat.Pos,
-                        myWeapon, useWeaponAcc, sight, out float mine))
+                    if (ce && CeDetector.Api.TryCandidateBurstHitChance(ranged, cell, opponent, threat.Pos,
+                        targetPlacedOnCandidateCell: false, out bool myLine, out float ceMine))
                     {
-                        if (!wasInit && selfSnap.ShotProfile.Initialized)
+                        if (myLine)
                         {
-                            currentBuilder.PawnCache.Stats.StoreShotProfile(me, in selfSnap.ShotProfile);
+                            v.MyHitChance = Mathf.Max(v.MyHitChance, ceMine);
+                            if (distSq > threat.Range * threat.Range)
+                            {
+                                v.RangeAdvantage = true;
+                            }
                         }
-
-                        v.MyHitChance = Mathf.Max(v.MyHitChance, mine);
-                        if (distSq > threat.Range * threat.Range)
+                    }
+                    else
+                    {
+                        bool wasInit = selfSnap.ShotProfile.Initialized
+                            && ReferenceEquals(selfSnap.ShotProfile.Verb, ranged)
+                            && selfSnap.ShotProfile.HasWeaponSummary == useWeaponAcc;
+                        if (CellShots.TryHitChance(ref selfSnap.ShotProfile, me, ranged, cell, opponent, threat.Pos,
+                            myWeapon, useWeaponAcc, sight, out float mine))
                         {
-                            v.RangeAdvantage = true;
+                            if (!wasInit && selfSnap.ShotProfile.Initialized)
+                            {
+                                currentBuilder.PawnCache.Stats.StoreShotProfile(me, in selfSnap.ShotProfile);
+                            }
+
+                            v.MyHitChance = Mathf.Max(v.MyHitChance, mine);
+                            if (distSq > threat.Range * threat.Range)
+                            {
+                                v.RangeAdvantage = true;
+                            }
                         }
                     }
                 }
 
                 if (theirVerb != null && (!meOneByOne || distSq <= threat.Range * threat.Range))
                 {
-                    ref PawnSnapshot threatSnap = ref currentBuilder.PawnCache.Get(opponent, currentBuilder, isSelf: false);
-                    bool wasInit = threatSnap.ShotProfile.Initialized;
-                    if (CellShots.TryHitChance(ref threatSnap.ShotProfile, opponent, theirVerb, threat.Pos,
-                        me, cell, threatSnap.Weapon, true, sight, out float theirs))
+                    if (ce && CeDetector.Api.TryCandidateBurstHitChance(theirVerb, threat.Pos, me, cell,
+                        targetPlacedOnCandidateCell: true, out bool theirLine, out float ceTheirs))
                     {
-                        if (!wasInit && threatSnap.ShotProfile.Initialized)
+                        if (theirLine)
                         {
-                            currentBuilder.PawnCache.Stats.StoreShotProfile(opponent, in threatSnap.ShotProfile);
+                            v.TheirHitChance = Mathf.Max(v.TheirHitChance, ceTheirs);
                         }
+                    }
+                    else
+                    {
+                        ref PawnSnapshot threatSnap = ref currentBuilder.PawnCache.Get(opponent, currentBuilder, isSelf: false);
+                        bool wasInit = threatSnap.ShotProfile.Initialized
+                            && ReferenceEquals(threatSnap.ShotProfile.Verb, theirVerb)
+                            && threatSnap.ShotProfile.HasWeaponSummary == useWeaponAcc;
+                        if (CellShots.TryHitChance(ref threatSnap.ShotProfile, opponent, theirVerb, threat.Pos,
+                            me, cell, threatSnap.Weapon, useWeaponAcc, sight, out float theirs))
+                        {
+                            if (!wasInit && threatSnap.ShotProfile.Initialized)
+                            {
+                                currentBuilder.PawnCache.Stats.StoreShotProfile(opponent, in threatSnap.ShotProfile);
+                            }
 
-                        v.TheirHitChance = Mathf.Max(v.TheirHitChance, theirs);
+                            v.TheirHitChance = Mathf.Max(v.TheirHitChance, theirs);
+                        }
                     }
                 }
             }

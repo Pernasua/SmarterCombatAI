@@ -38,8 +38,11 @@ namespace SmarterCombatAI.CombatExtended
     [HarmonyPatch(typeof(ProjectileCE), nameof(ProjectileCE.RayCast))]
     internal static class InstantShotPatch
     {
-        private static void Postfix(ProjectileCE __instance, Thing launcher, Vector2 origin) =>
+        private static void Postfix(ProjectileCE __instance, Thing launcher, Vector2 origin)
+        {
             IncomingFire.Current?.Record(launcher, new IntVec3(origin), __instance.intendedTarget);
+            ReplayHooks.RecordCeProjectile(__instance, launcher, __instance.intendedTarget);
+        }
     }
 
     [HarmonyPatch(typeof(Building_TurretGunCE), nameof(Building_TurretGunCE.Tick))]

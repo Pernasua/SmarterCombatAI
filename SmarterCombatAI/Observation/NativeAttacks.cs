@@ -113,7 +113,7 @@ namespace SmarterCombatAI.Observation
         public static int CountReady(Pawn pawn)
         {
             int count = 0;
-            if (pawn.RaceProps.IsMechanoid && pawn.TryGetComp<CompMechCarrier>() is { } carrier
+            if (!pawn.IsShambler && pawn.TryGetComp<CompMechCarrier>() is { } carrier
                 && carrier.Props.costPerPawn > 0 && carrier.CanSpawn)
                 count++;
             if (pawn.abilities == null)

@@ -2,10 +2,18 @@ using System.Collections.Generic;
 
 namespace SmarterCombatAI.Brain.Observation
 {
+    public enum CeArmorCategory : byte
+    {
+        None = 0,
+        Sharp = 1,
+        Blunt = 2,
+        Heat = 3,
+    }
+
     /// <summary>One pawn's CE armor, shared by all matchups in an observation.</summary>
     public sealed class CeArmorProfile
     {
-        private readonly List<(float Coverage, float Sharp, float Blunt)> parts = new(12);
+        private readonly List<(float Coverage, float Sharp, float Blunt, float Heat)> parts = new(12);
         private float coverage;
         private float sharpTotal;
         private float bluntTotal;
@@ -26,7 +34,7 @@ namespace SmarterCombatAI.Brain.Observation
 
         public void Add(float coverage, float sharp, float blunt, float heat)
         {
-            parts.Add((coverage, sharp, blunt));
+            parts.Add((coverage, sharp, blunt, heat));
             this.coverage += coverage;
             sharpTotal += coverage * sharp;
             bluntTotal += coverage * blunt;
@@ -45,11 +53,34 @@ namespace SmarterCombatAI.Brain.Observation
             float blunt = 0f;
             foreach (var part in parts)
             {
-                sharp += part.Coverage * CePenetration.DamageShare(part.Sharp, penetration.Sharp, true);
-                blunt += part.Coverage * CePenetration.DamageShare(part.Blunt, penetration.Blunt, false);
+                sharp += part.Coverage * CePenetration.DamageShare(part.Sharp, penetration.Sharp, sharp: true);
+                blunt += part.Coverage * CePenetration.DamageShare(part.Blunt, penetration.Blunt, sharp: false);
             }
 
             return (sharp / coverage, blunt / coverage);
+        }
+
+        public float HitDamageShare(CeArmorCategory category, float penetration, bool isAmbientDamage = false)
+        {
+            if (category == CeArmorCategory.None || coverage <= 0f)
+            {
+                return 1f;
+            }
+
+            bool sharp = category == CeArmorCategory.Sharp;
+            float share = 0f;
+            foreach (var part in parts)
+            {
+                float rating = category switch
+                {
+                    CeArmorCategory.Sharp => part.Sharp,
+                    CeArmorCategory.Blunt => part.Blunt,
+                    _ => part.Heat,
+                };
+                share += part.Coverage * CePenetration.DamageShare(rating, penetration, sharp, isAmbientDamage);
+            }
+
+            return share / coverage;
         }
     }
 }

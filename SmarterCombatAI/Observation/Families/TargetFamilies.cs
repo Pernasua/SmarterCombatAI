@@ -142,7 +142,7 @@ namespace SmarterCombatAI.Observation.Families
 
                 w.Flag(canShootNow, AttackMask.AllowsPrimary(builder.Frame, "structure", row));
                 w.Flag(canMeleeNow, AttackMask.Allows(builder.Frame, "structure", row, "melee"));
-                if (builder.UsesCombatExtended)
+                if (builder.UsesCombatExtended && thing is Building)
                 {
                     float height = CeCover.CoverHeight(thing);
                     w.Linear(coverHeight, height);

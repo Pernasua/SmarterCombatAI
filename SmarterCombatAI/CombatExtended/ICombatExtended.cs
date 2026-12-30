@@ -12,13 +12,17 @@ namespace SmarterCombatAI.CombatExtended
     {
         CePawnValues PawnState(Pawn pawn, Verb primary, bool self, in ArmorRatings armor);
         ArmorRatings ReadArmor(Pawn pawn, IReadOnlyList<Apparel> worn, CeArmorProfile profile);
+        bool IsAmbientDamage(DamageDef def);
         int WeaponCacheKey(Pawn pawn, Verb primary);
         int? ProjectileTicksToBlast(Thing thing);
         CePenetration Penetration(Verb verb);
         float? WeaponOptionPenetration(ThingDef projectile, Thing weapon);
         CeVerbValues VerbState(Pawn pawn, Verb verb);
-        WeaponSummary Weapon(Verb verb, WeaponSummary values);
+        WeaponSummary Weapon(Pawn pawn, Verb verb, WeaponSummary values);
         WeaponSummary ForMode(Pawn pawn, Verb verb, CeAimMode mode, WeaponSummary values, float recoil);
+        bool TryBurstHitChance(Verb verb, Pawn target, out float chance);
+        bool TryCandidateBurstHitChance(Verb verb, IntVec3 casterCell, Pawn target, IntVec3 targetCell,
+            bool targetPlacedOnCandidateCell, out bool hasLine, out float chance);
         float StandingShotHeight(Pawn pawn);
         bool InBlackSmoke(Pawn pawn);
         void Candidate(Map map, IntVec3 cell, ref CandidateValues values);

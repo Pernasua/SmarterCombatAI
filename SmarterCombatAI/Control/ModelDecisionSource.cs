@@ -54,6 +54,8 @@ namespace SmarterCombatAI.Control
 
         public bool IsPolicy => true;
 
+        public bool SupportsNativeAttacks => observations.Schema.SupportsNativeAttacks;
+
         public string Failure => BrainDirector.Instance?.FailureFor(this);
 
         internal UsableSet UsableSet => observations.UsableSet;

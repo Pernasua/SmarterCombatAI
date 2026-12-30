@@ -172,6 +172,24 @@ namespace SmarterCombatAI.Tests.Brain
             AssertField(ce.Family("structure").Field("powered_defenses"), 40, 1, FieldTransform.Log1p, 1f, 6, -1);
         }
 
+        [Theory]
+        [InlineData("schema_v2.json", false)]
+        [InlineData("schema_v4.json", false)]
+        [InlineData("schema_v4_ce.json", false)]
+        [InlineData("schema_v4_power.json", false)]
+        [InlineData("schema_v4_ce_power.json", false)]
+        [InlineData("schema_v4_mount.json", false)]
+        [InlineData("schema_v4_ce_mount.json", false)]
+        [InlineData("schema_v4_gear.json", false)]
+        [InlineData("schema_v4_ce_gear.json", false)]
+        [InlineData("schema_v4_dlc.json", true)]
+        [InlineData("schema_v4_ce_dlc.json", true)]
+        public void ReportsWhetherSchemaSupportsNativeDlcEnemyAttacks(string schemaFile, bool expected)
+        {
+            ObservationSchema schema = TestData.Schema(schemaFile);
+            Assert.Equal(expected, schema.SupportsNativeAttacks);
+        }
+
         [Fact]
         public void ReadsTheCompactFormTheEnvReturns()
         {

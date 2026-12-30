@@ -51,7 +51,16 @@ namespace SmarterCombatAI.Brain.Reporting
             }
             finally
             {
-                folder.Delete(recursive: true);
+                try
+                {
+                    folder.Delete(recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
             }
         }
 

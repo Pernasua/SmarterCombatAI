@@ -49,11 +49,15 @@ namespace SmarterCombatAI.Control
 
         public BrainDirector(Game game)
         {
-            if (instance != null)
-            {
-                ModelHost.Source?.ResetObservations();
-            }
+            ResetStaticState();
             instance = this;
+        }
+
+        internal static void ResetStaticState()
+        {
+            instance?.scheduler.CancelPending();
+            ModelHost.Source?.ResetObservations();
+            instance = null;
             ControlledCount = 0;
             Flying.Clear();
             CeDetector.Api?.ClearVerbCache();
