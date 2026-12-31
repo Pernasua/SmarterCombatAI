@@ -173,21 +173,29 @@ namespace SmarterCombatAI.Tests.Brain
         }
 
         [Theory]
-        [InlineData("schema_v2.json", false)]
-        [InlineData("schema_v4.json", false)]
-        [InlineData("schema_v4_ce.json", false)]
-        [InlineData("schema_v4_power.json", false)]
-        [InlineData("schema_v4_ce_power.json", false)]
-        [InlineData("schema_v4_mount.json", false)]
-        [InlineData("schema_v4_ce_mount.json", false)]
-        [InlineData("schema_v4_gear.json", false)]
-        [InlineData("schema_v4_ce_gear.json", false)]
-        [InlineData("schema_v4_dlc.json", true)]
-        [InlineData("schema_v4_ce_dlc.json", true)]
-        public void ReportsWhetherSchemaSupportsNativeDlcEnemyAttacks(string schemaFile, bool expected)
+        [InlineData("schema_v2.json")]
+        [InlineData("schema_v4.json")]
+        [InlineData("schema_v4_ce.json")]
+        [InlineData("schema_v4_power.json")]
+        [InlineData("schema_v4_ce_power.json")]
+        [InlineData("schema_v4_mount.json")]
+        [InlineData("schema_v4_ce_mount.json")]
+        [InlineData("schema_v4_gear.json")]
+        [InlineData("schema_v4_ce_gear.json")]
+        [InlineData("schema_v4_dlc.json")]
+        [InlineData("schema_v4_ce_dlc.json")]
+        public void BundledLayoutsExposeNativeAttackSummaries(string schemaFile)
         {
-            ObservationSchema schema = TestData.Schema(schemaFile);
-            Assert.Equal(expected, schema.SupportsNativeAttacks);
+            Assert.True(TestData.Schema(schemaFile).SupportsNativeAttacks);
+        }
+
+        [Theory]
+        [InlineData("their_dps")]
+        [InlineData("ready_abilities_count")]
+        public void DetailedFieldsCannotReplaceAMissingAttackSummary(string missingField)
+        {
+            string json = TestData.Text("schema_v4_dlc.json").Replace($"\"{missingField}\"", "\"other_stat\"");
+            Assert.False(ObservationSchema.Parse(json, "schema.json").SupportsNativeAttacks);
         }
 
         [Fact]

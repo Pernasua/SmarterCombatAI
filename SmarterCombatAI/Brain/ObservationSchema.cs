@@ -318,6 +318,12 @@ namespace SmarterCombatAI.Brain
             {
                 familiesByName.Add(family.Name, family);
             }
+
+            // Gear folds mounted guns into enemy DPS and counts ready native abilities.
+            // The DLC layouts add individual details about those same attacks.
+            SupportsNativeAttacks = TryGetFamily("enemy", out SchemaFamily enemy)
+                && enemy.TryGetField("their_dps", out _)
+                && enemy.TryGetField("ready_abilities_count", out _);
         }
 
         /// <summary>The document's format, such as <c>rwsim-obs-schema-4</c>.</summary>
@@ -351,10 +357,7 @@ namespace SmarterCombatAI.Brain
 
         public IReadOnlyList<string> AbilityEffectFamilies { get; }
 
-        /// <summary>Schemas v4_dlc (14) and v4_ce_dlc (15) onward: enemy mounted guns and native DLC attack fields.</summary>
-        public bool SupportsNativeAttacks => Version >= 14
-            && TryGetFamily("enemy", out SchemaFamily enemy)
-            && enemy.TryGetField("mounted_gun", out _);
+        public bool SupportsNativeAttacks { get; }
 
         public bool TryGetFamily(string name, out SchemaFamily family)
         {

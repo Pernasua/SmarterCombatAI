@@ -29,7 +29,7 @@ namespace SmarterCombatAI.Control
         /// <summary>A model's decisions pass the tier's execution noise and switch discipline; a rule's do not.</summary>
         bool IsPolicy { get; }
 
-        /// <summary>Whether the source observes enemy mounted guns and native DLC attack fields (v4_dlc / v4_ce_dlc).</summary>
+        /// <summary>Whether this source can account for mounted guns and attacks run by RimWorld.</summary>
         bool SupportsNativeAttacks => true;
 
         /// <summary>Decides for the pawn now, adding its time to the context's meter.</summary>
@@ -53,8 +53,6 @@ namespace SmarterCombatAI.Control
         public bool TakesDrugsItself => false;
 
         public bool IsPolicy => false;
-
-        public bool SupportsNativeAttacks => true;
 
         public BrainDecision Decide(BrainPawnState state, DecideContext context)
         {
