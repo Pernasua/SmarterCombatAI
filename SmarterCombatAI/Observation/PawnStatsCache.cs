@@ -81,9 +81,8 @@ namespace SmarterCombatAI.Observation
             {
                 snapshot.Shield = cachedBody.Shield;
                 snapshot.ShieldMaxEnergy = cachedBody.ShieldMaxEnergy;
-                snapshot.Psychic = ReadDynamicPsychic(pawn, cachedBody.PsychicSensitivity, cachedBody.PsylinkLevel);
-                snapshot.DownStats = BuildDownStats(pawn, snapshot.Shield, cachedBody.CanPainShock,
-                    cachedBody.HealthScale, cachedBody.PainFactorProduct, cachedBody.PainShockThreshold);
+                snapshot.Psychic = PawnReader.Psychic(pawn, cachedBody.Psychic);
+                snapshot.DownStats = PawnReader.ReadDownStats(pawn, snapshot.Shield, cachedBody.DownStats);
             }
             else
             {
@@ -102,12 +101,8 @@ namespace SmarterCombatAI.Observation
                         Downed = pawn.Downed,
                         Shield = shield,
                         ShieldMaxEnergy = shieldMax,
-                        PsychicSensitivity = snapshot.Psychic.Sensitivity,
-                        PsylinkLevel = snapshot.Psychic.PsylinkLevel,
-                        CanPainShock = snapshot.DownStats.CanPainShock,
-                        HealthScale = snapshot.DownStats.HealthScale,
-                        PainFactorProduct = snapshot.DownStats.PainFactorProduct,
-                        PainShockThreshold = snapshot.DownStats.PainShockThreshold,
+                        Psychic = snapshot.Psychic,
+                        DownStats = snapshot.DownStats,
                     };
                 }
             }
@@ -237,58 +232,6 @@ namespace SmarterCombatAI.Observation
             return combatExtended ? CeDetector.Api.Weapon(pawn, verb, weapon) : weapon;
         }
 
-        private static PsychicState ReadDynamicPsychic(Pawn pawn, float sensitivity, int psylinkLevel)
-        {
-            var state = new PsychicState();
-            Pawn_PsychicEntropyTracker entropy = pawn.psychicEntropy;
-            if (entropy == null)
-            {
-                return state;
-            }
-
-            state.Sensitivity = sensitivity;
-            state.EntropyFraction = entropy.EntropyRelativeValue;
-            state.PsylinkLevel = psylinkLevel;
-            if (psylinkLevel > 0)
-            {
-                state.Psyfocus = UnityEngine.Mathf.Clamp01(entropy.CurrentPsyfocus);
-                state.MaxEntropy = entropy.MaxEntropy;
-            }
-
-            return state;
-        }
-
-        private static PawnReader.DownStats BuildDownStats(Pawn victim, CompShield shield,
-            bool canPainShock, float healthScale, float painFactorProduct, float painShockThreshold)
-        {
-            var stats = new PawnReader.DownStats
-            {
-                DownedOrDead = victim.Downed || victim.Dead,
-            };
-            if (stats.DownedOrDead)
-            {
-                return stats;
-            }
-
-            stats.CanPainShock = canPainShock;
-            if (canPainShock)
-            {
-                stats.HealthScale = healthScale;
-                stats.PainFactorProduct = painFactorProduct;
-                stats.PainShockThreshold = painShockThreshold;
-                stats.PainMargin = painShockThreshold - victim.health.hediffSet.PainTotal;
-            }
-
-            if (shield != null && PawnReader.ShieldResetTicks(shield) <= 0)
-            {
-                stats.ShieldActive = true;
-                stats.ShieldEnergy = shield.Energy;
-                stats.ShieldEnergyLossPerDamage = ((CompProperties_Shield)shield.props).energyLossPerDamage;
-            }
-
-            return stats;
-        }
-
         private static int ComputeApparelHash(List<Apparel> worn)
         {
             if (worn == null || worn.Count == 0)
@@ -368,12 +311,8 @@ namespace SmarterCombatAI.Observation
             public bool Downed;
             public CompShield Shield;
             public float ShieldMaxEnergy;
-            public float PsychicSensitivity;
-            public int PsylinkLevel;
-            public bool CanPainShock;
-            public float HealthScale;
-            public float PainFactorProduct;
-            public float PainShockThreshold;
+            public PsychicState Psychic;
+            public PawnReader.DownStats DownStats;
         }
     }
 }

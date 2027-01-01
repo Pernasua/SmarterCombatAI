@@ -134,9 +134,6 @@ namespace SmarterCombatAI.Observation
             return result;
         }
 
-        /// <summary>The MeleeArmorPenetration stat (StatWorker_MeleeArmorPenetration), which StatDefOf lacks.</summary>
-        public static StatDef MeleeArmorPenetrationStat => ScaDefOf.MeleeArmorPenetration;
-
         public static HealthSummary Health(Pawn pawn)
         {
             PawnCapacitiesHandler capacities = pawn.health.capacities;
@@ -330,7 +327,7 @@ namespace SmarterCombatAI.Observation
         private static void ReadMeleeStats(Pawn pawn, out float meleeDps, out float meleeAp)
         {
             StatDef dpsStat = StatDefOf.MeleeDPS;
-            StatDef apStat = MeleeArmorPenetrationStat;
+            StatDef apStat = ScaDefOf.MeleeArmorPenetration;
             if (dpsStat.Worker.GetType() != typeof(StatWorker_MeleeDPS)
                 || apStat.Worker.GetType() != typeof(StatWorker_MeleeArmorPenetration))
             {
@@ -512,7 +509,9 @@ namespace SmarterCombatAI.Observation
         public static bool Berserk(Pawn pawn) =>
             pawn.MentalState is MentalState_Berserk or MentalState_BerserkWarcall;
 
-        public static PsychicState Psychic(Pawn pawn)
+        public static PsychicState Psychic(Pawn pawn) => Psychic(pawn, null);
+
+        internal static PsychicState Psychic(Pawn pawn, PsychicState? cached)
         {
             var state = new PsychicState();
             Pawn_PsychicEntropyTracker entropy = pawn.psychicEntropy;
@@ -521,9 +520,9 @@ namespace SmarterCombatAI.Observation
                 return state;
             }
 
-            state.Sensitivity = pawn.GetStatValue(StatDefOf.PsychicSensitivity);
+            state.Sensitivity = cached?.Sensitivity ?? pawn.GetStatValue(StatDefOf.PsychicSensitivity);
             state.EntropyFraction = entropy.EntropyRelativeValue;
-            state.PsylinkLevel = pawn.GetPsylinkLevel();
+            state.PsylinkLevel = cached?.PsylinkLevel ?? pawn.GetPsylinkLevel();
             if (state.PsylinkLevel > 0)
             {
                 state.Psyfocus = Mathf.Clamp01(entropy.CurrentPsyfocus);
@@ -787,7 +786,11 @@ namespace SmarterCombatAI.Observation
         }
 
         /// <summary>Reads a victim's pain-shock and shield state once for repeated down-model queries.</summary>
-        public static DownStats ReadDownStats(Pawn victim, CompShield shield)
+        public static DownStats ReadDownStats(Pawn victim, CompShield shield) =>
+            ReadDownStats(victim, shield, null);
+
+        // Reuse only the costly pawn stats. Pain and shield charge can change between decisions.
+        internal static DownStats ReadDownStats(Pawn victim, CompShield shield, DownStats? cached)
         {
             var stats = new DownStats
             {
@@ -801,9 +804,9 @@ namespace SmarterCombatAI.Observation
             stats.CanPainShock = !victim.kindDef.ignoresPainShock && victim.RaceProps.IsFlesh;
             if (stats.CanPainShock)
             {
-                stats.HealthScale = victim.HealthScale;
-                stats.PainFactorProduct = PainFactorProduct(victim);
-                stats.PainShockThreshold = victim.GetStatValue(StatDefOf.PainShockThreshold);
+                stats.HealthScale = cached?.HealthScale ?? victim.HealthScale;
+                stats.PainFactorProduct = cached?.PainFactorProduct ?? PainFactorProduct(victim);
+                stats.PainShockThreshold = cached?.PainShockThreshold ?? victim.GetStatValue(StatDefOf.PainShockThreshold);
                 stats.PainMargin = stats.PainShockThreshold - victim.health.hediffSet.PainTotal;
             }
 
@@ -817,7 +820,10 @@ namespace SmarterCombatAI.Observation
             return stats;
         }
 
-        /// <summary>Exact down model using pre-read victim stats (avoids repeated stat/hediff/shield lookups).</summary>
+        /// <summary>
+        /// Estimate hits to pain shock using the same armor and shield rules as the simulator.
+        /// Zero means already down or in shock. MaxShotsToDown caps the result for ineffective attacks.
+        /// </summary>
         public static int ShotsToDown(WeaponSummary attacker, in DownStats victim, ArmorRatings victimArmor,
             CeArmorProfile ceVictimArmor = null)
         {
@@ -851,7 +857,7 @@ namespace SmarterCombatAI.Observation
             float share;
             if (ceVictimArmor != null)
             {
-                share = ceVictimArmor.HitDamageShare(def, attacker.HitArmorPenetration);
+                share = CeDetector.Api.HitDamageShare(ceVictimArmor, def, attacker.HitArmorPenetration);
             }
             else
             {
@@ -876,82 +882,8 @@ namespace SmarterCombatAI.Observation
             return Mathf.Min(body + shieldHits, MaxShotsToDown);
         }
 
-        /// <summary>
-        /// The simulator's down model (rwsim env detail::shots_to_down): the hits of the attacker's main
-        /// attack that bring the victim to pain shock (PainTotal at least PainShockThreshold). A hit's
-        /// damage after the victim's overall armor of its category adds, as an injury of the damage def's
-        /// hediff, its painPerSeverity over the victim's HealthScale times the product of the pain
-        /// factors; a shield belt that takes the damage (ranged or explosive, not resetting) absorbs whole
-        /// hits first: floor(energy / (damage * energyLossPerDamage)) + 1. 0 for a pawn already in pain
-        /// shock or downed, 100 for an attack that cannot get there.
-        /// </summary>
         public static int ShotsToDown(WeaponSummary attacker, Pawn victim, ArmorRatings victimArmor,
-            CeArmorProfile ceVictimArmor = null)
-        {
-            if (victim.Downed || victim.Dead)
-            {
-                return 0;
-            }
-
-            DamageDef def = attacker.HitDamageDef;
-            if (def == null || !(attacker.HitDamage > 0f) || def.hediff == null || def.hediff.injuryProps == null)
-            {
-                return MaxShotsToDown;
-            }
-
-            if (victim.kindDef.ignoresPainShock || !victim.RaceProps.IsFlesh)
-            {
-                return MaxShotsToDown;
-            }
-
-            float painPerDamage = def.hediff.injuryProps.painPerSeverity / victim.HealthScale * PainFactorProduct(victim);
-            if (!(painPerDamage > 0f))
-            {
-                return MaxShotsToDown;
-            }
-
-            float margin = victim.GetStatValue(StatDefOf.PainShockThreshold) - victim.health.hediffSet.PainTotal;
-            if (margin <= 0f)
-            {
-                return 0;
-            }
-
-            float share;
-            if (ceVictimArmor != null)
-            {
-                share = ceVictimArmor.HitDamageShare(def, attacker.HitArmorPenetration);
-            }
-            else
-            {
-                StatDef armorStat = def.armorCategory?.armorRatingStat;
-                share = ArmorDamageFactor(armorStat == null ? 0f : victimArmor.Of(armorStat), attacker.HitArmorPenetration);
-            }
-
-            float hit = attacker.HitDamage * share;
-            if (!(hit > 0f))
-            {
-                return MaxShotsToDown;
-            }
-
-            int body = Mathf.CeilToInt(margin / painPerDamage / hit);
-            return Mathf.Min(body + ShieldHits(victim, attacker.HitDamage, def), MaxShotsToDown);
-        }
-
-        private static int ShieldHits(Pawn victim, float damage, DamageDef def)
-        {
-            CompShield shield = Shield(victim);
-            if (shield == null || TicksToReset(shield) > 0 || def.ignoreShields || (!def.isRanged && !def.isExplosive))
-            {
-                return 0;
-            }
-
-            float perHit = damage * ((CompProperties_Shield)shield.props).energyLossPerDamage;
-            if (!(perHit > 0f))
-            {
-                return MaxShotsToDown;
-            }
-
-            return Mathf.FloorToInt(shield.Energy / perHit) + 1;
-        }
+            CeArmorProfile ceVictimArmor = null) =>
+            ShotsToDown(attacker, ReadDownStats(victim, Shield(victim)), victimArmor, ceVictimArmor);
     }
 }

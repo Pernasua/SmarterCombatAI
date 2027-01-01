@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 
 namespace SmarterCombatAI.Brain.Control
@@ -140,18 +141,22 @@ namespace SmarterCombatAI.Brain.Control
                 return report;
             }
 
-            long[] sums = new long[Parts];
+            Span<long> sums = stackalloc long[Parts];
+            sums.Clear();
             long decisionSum = 0;
             for (int slot = 0; slot < filled; slot++)
             {
                 int at = slot * Parts;
+                long total = 0;
                 for (int p = 0; p < Parts; p++)
                 {
-                    sums[p] += partTicks[at + p];
+                    long elapsed = partTicks[at + p];
+                    sums[p] += elapsed;
+                    total += elapsed;
                 }
 
                 decisionSum += decisions[slot];
-                double ms = ToMilliseconds(TickTotal(slot));
+                double ms = ToMilliseconds(total);
                 if (ms > report.WorstTickMs || report.WorstTick < 0)
                 {
                     report.WorstTickMs = ms;

@@ -320,7 +320,8 @@ namespace SmarterCombatAI.Demos
         {
             foreach (BlueprintThing spec in blueprint.Things)
             {
-                bool isConduit = spec.DefName == "PowerConduit" || spec.DefName == "HiddenConduit";
+                bool isConduit = spec.DefName == ThingDefOf.PowerConduit.defName
+                    || spec.DefName == ThingDefOf.HiddenConduit.defName;
                 if (isConduit != conduitsOnly)
                     continue;
 
@@ -390,10 +391,10 @@ namespace SmarterCombatAI.Demos
 
             return defName switch
             {
-                "AncientConcreteBarrier" => DefDatabase<ThingDef>.GetNamedSilentFail("Barricade"),
-                "Gloomlight" => DefDatabase<ThingDef>.GetNamedSilentFail("StandingLamp"),
-                "Plant_TreeGrayPine" => DefDatabase<ThingDef>.GetNamedSilentFail("Plant_TreePine"),
-                "SecurityDoor" => DefDatabase<ThingDef>.GetNamedSilentFail("Door"),
+                "AncientConcreteBarrier" => ThingDefOf.Barricade,
+                "Gloomlight" => ThingDefOf.StandingLamp,
+                "Plant_TreeGrayPine" => ThingDefOf.Plant_TreePine,
+                "SecurityDoor" => ThingDefOf.Door,
                 _ => null,
             };
         }

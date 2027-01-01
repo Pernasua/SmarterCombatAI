@@ -21,29 +21,27 @@ namespace SmarterCombatAI.Demos
                 return;
 
             map.regionAndRoomUpdater.TryRebuildDirtyRegionsAndRooms();
-            ThingDef shelf = ThingDef.Named("ShelfSmall");
-            ThingDef outfitStand = DefDatabase<ThingDef>.GetNamedSilentFail("Building_OutfitStand");
 
             // Place apparel first so each outfit stand exists before stocking its optional weapon.
             foreach (var (item, cell) in stock)
             {
                 if (item is Apparel)
-                    PlaceOne(item, cell, map, owner, shelf, outfitStand, reserved);
+                    PlaceOne(item, cell, map, owner, reserved);
             }
             foreach (var (item, cell) in stock)
             {
                 if (item is not Apparel)
-                    PlaceOne(item, cell, map, owner, shelf, outfitStand, reserved);
+                    PlaceOne(item, cell, map, owner, reserved);
             }
         }
 
-        private static void PlaceOne(Thing item, IntVec3 origin, Map map, Faction owner, ThingDef shelf,
-            ThingDef outfitStand, HashSet<IntVec3> reserved)
+        private static void PlaceOne(Thing item, IntVec3 origin, Map map, Faction owner, HashSet<IntVec3> reserved)
         {
             if (item.Spawned && item.Position.GetSlotGroup(map)?.parent is Building_Storage original && original.Accepts(item))
                 return;
 
             Room room = origin.GetRoomOrAdjacent(map);
+            ThingDef outfitStand = ScaDefOf.Building_OutfitStand;
             if (outfitStand != null && (item is Apparel || item.def.IsWeapon && item.stackCount == 1))
             {
                 foreach (IntVec3 cell in NearbyCells(origin, map, room, StorageRadius))
@@ -67,7 +65,7 @@ namespace SmarterCombatAI.Demos
                 if (TryFillShelf(item, cell, map))
                     return;
             }
-            if (AddStorage(shelf, item, origin, map, room, owner, reserved) is Building_Storage addedShelf
+            if (AddStorage(ThingDefOf.ShelfSmall, item, origin, map, room, owner, reserved) is Building_Storage addedShelf
                 && TryFillShelf(item, addedShelf.Position, map))
             {
                 return;

@@ -12,7 +12,7 @@ namespace SmarterCombatAI.CombatExtended
     {
         CePawnValues PawnState(Pawn pawn, Verb primary, bool self, in ArmorRatings armor);
         ArmorRatings ReadArmor(Pawn pawn, IReadOnlyList<Apparel> worn, CeArmorProfile profile);
-        bool IsAmbientDamage(DamageDef def);
+        float HitDamageShare(CeArmorProfile armor, DamageDef damage, float penetration);
         int WeaponCacheKey(Pawn pawn, Verb primary);
         int? ProjectileTicksToBlast(Thing thing);
         CePenetration Penetration(Verb verb);

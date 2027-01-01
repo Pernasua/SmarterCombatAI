@@ -110,7 +110,8 @@ namespace SmarterCombatAI.CombatExtended
             }
 
             var verbProps = verb.verbProps as VerbPropertiesCE;
-            values.Recoil = Recoil(verb, props);
+            if (verb is Verb_LaunchProjectileCE ranged && projectile != null)
+                values.Recoil = ranged.RecoilAmount;
             var ammo = Ammo(pawn);
             if (ammo?.UseAmmo == true)
             {
@@ -119,21 +120,6 @@ namespace SmarterCombatAI.CombatExtended
                 values.HasAmmoForBurst = (ammo.HasMagazine ? ammo.CurMagCount : Reserve(ammo)) >= values.AmmoCost;
             }
             return values;
-        }
-
-        private static float Recoil(Verb verb, ProjectilePropertiesCE props)
-        {
-            var verbProps = verb.verbProps as VerbPropertiesCE;
-            Thing gun = verb.EquipmentSource;
-            if (verbProps?.useEquipmentStatValues == true)
-            {
-                float recoil = gun?.GetStatValue(CE_StatDefOf.Recoil) ?? 0f;
-                if (recoil > 0f) return recoil;
-            }
-
-            float factor = (gun?.GetStatValue(CE_StatDefOf.CE_RangedWeapon_RecoilMultiplier) ?? 1f)
-                + (props?.recoilMultiplier ?? 1f) - 1f;
-            return Math.Max(0f, (verbProps?.recoilAmount ?? 0f) * factor + (props?.recoilOffset ?? 0f));
         }
 
         public WeaponSummary ForMode(Pawn pawn, Verb verb, CeAimMode mode, WeaponSummary values, float recoil)
@@ -146,14 +132,14 @@ namespace SmarterCombatAI.CombatExtended
             if (selection == (Modes(verb)?.CurrentAimMode ?? AimMode.Snapshot))
                 return values;
             values.WarmupTicks = PawnReader.WarmupTicks(verb, pawn);
-            return InMode(ranged, selection, values, recoil);
+            float sway = ranged is Verb_ShootCE gun ? gun.SwayAmplitudeFor(selection) : ranged.SwayAmplitude;
+            return InMode(ranged, selection, values, sway, recoil);
         }
 
-        private WeaponSummary InMode(Verb_LaunchProjectileCE verb, AimMode mode, WeaponSummary values, float recoil)
+        private WeaponSummary InMode(Verb_LaunchProjectileCE verb, AimMode mode, WeaponSummary values, float sway, float recoil)
         {
             var shooter = verb as Verb_ShootCE;
             int aim = shooter?.ShouldAimFor(mode) == true ? (int)Mathf.Lerp(30f, 240f, EffectiveRange(verb) / 200f) : 0;
-            float sway = shooter?.SwayAmplitudeFor(mode) ?? verb.SwayAmplitude;
             var props = Projectile(verb)?.projectile as ProjectilePropertiesCE;
             bool spreads = props != null && (!props.isInstant || !props.damageFalloff);
             float spread = spreads ? (verb.EquipmentSource?.GetStatValue(CE_StatDefOf.ShotSpread) ?? 0f) * props.spreadMult : 0f;
@@ -170,17 +156,22 @@ namespace SmarterCombatAI.CombatExtended
             return values;
         }
 
+        private static float MeleePenetration(Verb melee, Pawn pawn)
+        {
+            if (melee == null) return 0f;
+            if (melee is not Verb_MeleeAttackCE attack)
+                return melee.verbProps.AdjustedArmorPenetration(melee, pawn);
+
+            StatDef stat = melee.verbProps.meleeDamageDef?.armorCategory?.armorRatingStat;
+            return stat == StatDefOf.ArmorRating_Sharp ? attack.ArmorPenetrationSharp : attack.ArmorPenetrationBlunt;
+        }
+
         public WeaponSummary Weapon(Pawn pawn, Verb verb, WeaponSummary values)
         {
             if (pawn != null)
             {
                 Verb melee = pawn.kindDef.canMeleeAttack ? DecisionContext.FirstMeleeVerb(pawn) : null;
-                values.MeleeArmorPenetration = melee == null ? 0f
-                    : melee is Verb_MeleeAttackCE meleeCe
-                        ? (melee.verbProps.meleeDamageDef?.armorCategory?.armorRatingStat == StatDefOf.ArmorRating_Sharp
-                            ? meleeCe.ArmorPenetrationSharp
-                            : meleeCe.ArmorPenetrationBlunt)
-                        : melee.verbProps.AdjustedArmorPenetration(melee, pawn);
+                values.MeleeArmorPenetration = MeleePenetration(melee, pawn);
                 if (verb == null && melee != null)
                 {
                     values.HitArmorPenetration = values.MeleeArmorPenetration;
@@ -206,7 +197,8 @@ namespace SmarterCombatAI.CombatExtended
             if (verb is not Verb_LaunchProjectileCE ranged) return values;
             values.BurstShots = Shots(verb);
             AimMode mode = Modes(verb)?.CurrentAimMode ?? AimMode.Snapshot;
-            return InMode(ranged, mode, values, Recoil(verb, props as ProjectilePropertiesCE));
+            float recoil = projectile != null ? ranged.RecoilAmount : 0f;
+            return InMode(ranged, mode, values, ranged.SwayAmplitude, recoil);
         }
 
         private static int Shots(Verb verb) =>

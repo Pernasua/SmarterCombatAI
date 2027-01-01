@@ -15,8 +15,16 @@ namespace SmarterCombatAI
 
         [MayRequireOdyssey]
         public static ThingDef OxygenPump;
-        [MayRequire("vanillaexpanded.gravship")]
-        public static ThingDef VGE_IndustrialOxygenPump;
+        [MayRequireOdyssey]
+        public static ThingDef Building_OutfitStand;
+
+        [MayRequire(Control.CeDetector.PackageId)]
+        public static ThingDef ArtilleryMarker;
+
+        private const string Gravship = "vanillaexpanded.gravship";
+        [MayRequire(Gravship)] public static ThingDef VGE_IndustrialOxygenPump;
+        [MayRequire(Gravship)] public static ThingDef VGE_Astrofire;
+        [MayRequire("oskarpotocki.vanillafactionsexpanded.core")] public static JobDef VEF_BeatCustomFire;
 
         private const string Insectoids = "oskarpotocki.vfe.insectoid2";
         [MayRequire(Insectoids)] public static AbilityDef VFEI2_ChemfuelSpew;

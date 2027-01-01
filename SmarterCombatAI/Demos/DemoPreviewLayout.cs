@@ -24,7 +24,7 @@ namespace SmarterCombatAI.Demos
 
         internal void AddThing(IntVec3 position, ThingDef def, Rot4 rotation)
         {
-            if (def.defName == "HiddenConduit")
+            if (def == ThingDefOf.HiddenConduit)
                 return;
             PreviewCell? kind = DemoMapPreview.Built(def.defName);
             if (kind == null && def.category == ThingCategory.Building)

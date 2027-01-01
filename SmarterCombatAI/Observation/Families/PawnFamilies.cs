@@ -295,10 +295,10 @@ namespace SmarterCombatAI.Observation.Families
             {
                 if (weapon.Ranged)
                 {
-                    return weapon.RangedDps * hitChance * ceVictim.HitDamageShare(weapon.HitDamageDef, weapon.ArmorPenetration);
+                    return weapon.RangedDps * hitChance * CeDetector.Api.HitDamageShare(ceVictim, weapon.HitDamageDef, weapon.ArmorPenetration);
                 }
 
-                return weapon.MeleeDps * ceVictim.HitDamageShare(weapon.HitDamageDef, weapon.MeleeArmorPenetration);
+                return weapon.MeleeDps * CeDetector.Api.HitDamageShare(ceVictim, weapon.HitDamageDef, weapon.MeleeArmorPenetration);
             }
 
             return DpsAfterArmor(weapon, hitChance, victim);

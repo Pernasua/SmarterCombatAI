@@ -10,9 +10,6 @@ namespace SmarterCombatAI.CombatExtended
 {
     internal sealed partial class CombatExtendedAdapter
     {
-        public bool IsAmbientDamage(DamageDef def) =>
-            def?.GetModExtension<DamageDefExtensionCE>()?.isAmbientDamage == true;
-
         public bool TryBurstHitChance(Verb verb, Pawn target, out float chance)
         {
             if (verb is not Verb_LaunchProjectileCE launchVerb)
@@ -77,50 +74,23 @@ namespace SmarterCombatAI.CombatExtended
             return true;
         }
 
-        private static float SafeStat(Thing thing, StatDef stat) =>
-            stat.Worker.IsDisabledFor(thing) ? stat.valueIfMissing : thing.GetStatValue(stat);
-
-        private float ComputeBurstHitChance(Verb_LaunchProjectileCE launchVerb, IntVec3 root, Thing target,
+        private float ComputeBurstHitChance(Verb_LaunchProjectileCE launchVerb, IntVec3 root, Pawn target,
             IntVec3 targetCell, Bounds targetBounds, FloatRange victimRange)
         {
             Thing caster = launchVerb.caster;
             Map map = caster.Map;
             Thing equip = launchVerb.EquipmentSource;
-            CompFireModes modes = Modes(launchVerb);
-            AimMode mode = modes?.CurrentAimMode ?? AimMode.Snapshot;
 
             bool ignoreMaluses = equip != null
                 && equip.TryGetComp(out CompUniqueWeapon unique)
                 && unique.IgnoreAccuracyMaluses;
 
-            Pawn shooterPawn = launchVerb.ShooterPawn;
-            Thing shooter = shooterPawn ?? caster;
-            StatDef accStat = shooter is Pawn ? StatDefOf.ShootingAccuracyPawn : StatDefOf.ShootingAccuracyTurret;
-            float shootingAccuracy = Mathf.Min(SafeStat(shooter, accStat), 4.5f);
-            float aimingAccuracy = Mathf.Min(SafeStat(shooter, CE_StatDefOf.AimingAccuracy), 1.5f);
-            float sightsEfficiency = equip != null ? equip.GetStatValue(CE_StatDefOf.SightsEfficiency) : 1f;
-            bool blindFiring = shooterPawn != null && !shooterPawn.health.capacities.CapableOf(PawnCapacityDefOf.Sight);
-
-            float swayFactor = equip != null ? equip.GetStatValue(CE_StatDefOf.SwayFactor) : 1f;
-            float baseSway = Mathf.Max(0f, (4.5f - shootingAccuracy) * swayFactor);
-            float sway = baseSway;
-            if (launchVerb is Verb_ShootCE shootCe)
-            {
-                float swaySights = blindFiring ? 0f : sightsEfficiency;
-                if (shootCe.ShouldAimFor(mode))
-                {
-                    sway = baseSway * Mathf.Max(0f, 1f - aimingAccuracy) / Mathf.Max(1f, swaySights);
-                }
-                else if (shooterPawn?.TryGetComp<CompSuppressable>()?.isSuppressed == true)
-                {
-                    sway = baseSway * 1.5f;
-                }
-            }
-
-            if (blindFiring)
-            {
-                sightsEfficiency = 0f;
-            }
+            Thing shooter = launchVerb.Shooter;
+            bool blindFiring = shooter is Pawn pawn && !pawn.health.capacities.CapableOf(PawnCapacityDefOf.Sight);
+            float shootingAccuracy = launchVerb.ShootingAccuracy;
+            float aimingAccuracy = launchVerb.AimingAccuracy;
+            float sightsEfficiency = blindFiring ? 0f : launchVerb.SightsEfficiency;
+            float sway = launchVerb.SwayAmplitude;
 
             float shotDist = (targetCell - root).LengthHorizontal;
             float maxRange = CeVerbCache.Range(launchVerb);
@@ -133,29 +103,21 @@ namespace SmarterCombatAI.CombatExtended
                 ? 1f - map.weatherManager.CurWeatherAccuracyMultiplier
                 : 0f;
 
-            ThingDef projectile = launchVerb.Projectile;
-            ProjectileProperties projBase = projectile?.projectile;
+            ProjectileProperties projBase = launchVerb.Projectile?.projectile;
             ProjectilePropertiesCE propsCe = projBase as ProjectilePropertiesCE;
             bool isInstant = propsCe?.isInstant == true;
-
-            float shotHeight = launchVerb is Verb_ShootCE && isInstant && projBase?.flyOverhead == true
-                ? 4f
-                : new CollisionVertical(caster).shotHeight;
-
-            float shotSpeed;
-            CompCharges charges = launchVerb.CompCharges;
-            if (charges != null)
+            float shotHeight = launchVerb.ShotHeight;
+            float shotSpeed = projBase?.speed ?? 0f;
+            float mortarRange = launchVerb.verbProps.range;
+            if (launchVerb.CompCharges is CompCharges charges)
             {
-                LocalTargetInfo curTarg = launchVerb.CurrentTarget;
-                shotSpeed = curTarg.IsValid && propsCe != null
-                    && charges.GetChargeBracket((curTarg.Cell - caster.Position).LengthHorizontal,
-                        shotHeight, propsCe.GravityPerWidth, out Vector2 bracket)
-                    ? bracket.x
-                    : -1f;
-            }
-            else
-            {
-                shotSpeed = projBase?.speed ?? 0f;
+                // CE's ShotSpeed uses the active target, which can differ from the shot being evaluated.
+                shotSpeed = 0f;
+                if (propsCe != null && charges.GetChargeBracket(shotDist, shotHeight, propsCe.GravityPerWidth, out Vector2 bracket))
+                {
+                    shotSpeed = bracket.x;
+                    mortarRange = bracket.y;
+                }
             }
 
             float spreadMult = propsCe?.spreadMult ?? 0f;
@@ -172,13 +134,6 @@ namespace SmarterCombatAI.CombatExtended
             float indirectFireShift = 0f;
             if (launchVerb is Verb_ShootMortarCE)
             {
-                float mortarRange = launchVerb.verbProps.range;
-                if (charges != null && propsCe != null
-                    && charges.GetChargeBracket(shotDist, shotHeight, propsCe.GravityPerWidth, out Vector2 bracket))
-                {
-                    mortarRange = bracket.y;
-                }
-
                 float rangePercent = mortarRange > 0f ? shotDist / mortarRange : 0f;
                 float factor = rangePercent <= 0.5f ? 1f - rangePercent : 0.5f + ((rangePercent - 0.5f) / 2f);
                 circularMissRadius = (launchVerb.VerbPropsCE?.circularError ?? 0f) * factor;
@@ -223,18 +178,17 @@ namespace SmarterCombatAI.CombatExtended
 
             float leadSide = 0f;
             float leadAlong = 0f;
-            if (target is Pawn moving && !blindFiring && moving.Spawned && moving.pather != null && moving.pather.Moving
-                && (moving.stances?.stunner == null || !moving.stances.stunner.Stunned))
+            if (!blindFiring && shotSpeed > 0f && target.Spawned && target.pather?.Moving == true
+                && target.stances?.stunner?.Stunned != true)
             {
-                var heading = new Vector2(moving.pather.nextCell.x - moving.Position.x, moving.pather.nextCell.z - moving.Position.z);
-                if (heading.sqrMagnitude > 0f && shotSpeed > 0f)
+                var heading = new Vector2(target.pather.nextCell.x - target.Position.x, target.pather.nextCell.z - target.Position.z);
+                if (heading.sqrMagnitude > 0f)
                 {
                     heading = heading.normalized;
-                    float leadDist = CE_Utility.GetMoveSpeed(moving) * (shotDist / shotSpeed);
-                    float blindOrLit = blindFiring ? 1f : lightingShift;
+                    float leadDist = CE_Utility.GetMoveSpeed(target) * (shotDist / shotSpeed);
                     float leadShift = leadDist * Mathf.Min(accuracyFactor * 0.25f, 2.5f)
-                        + Mathf.Min(blindOrLit * lightingRangeMult * leadDist * 0.25f, blindFiring ? 100f : 2.0f)
-                        + Mathf.Min((blindFiring ? 0f : smokeDensity) * 0.5f, 2.0f);
+                        + Mathf.Min(lightingShift * lightingRangeMult * leadDist * 0.25f, 2f)
+                        + Mathf.Min(smokeDensity * 0.5f, 2f);
                     float lead = leadShift / Mathf.Sqrt(3f);
                     float cross = Mathf.Abs(heading.x * bearing.y - heading.y * bearing.x);
                     leadSide = lead * cross;
@@ -243,9 +197,7 @@ namespace SmarterCombatAI.CombatExtended
             }
 
             float sigmaSide = Mathf.Sqrt(spread * spread + circle * circle + leadSide * leadSide);
-            bool suppressing = mode == AimMode.SuppressFire;
-            float aimHeight = TargetHeightFor(caster, launchVerb, modes, projBase, propsCe, target,
-                coverMax, roofed, suppressing, shootingAccuracy, victimRange);
+            float aimHeight = TargetHeightFor(launchVerb, target, projBase, coverMax, roofed, shootingAccuracy, victimRange);
 
             float slope = 0f;
             if (shotDist > 0f)
@@ -279,7 +231,7 @@ namespace SmarterCombatAI.CombatExtended
                 SigmaSide = sigmaSide,
                 SigmaUp = sigmaUp,
                 ShootingAccuracy = shootingAccuracy,
-                Recoil = Recoil(launchVerb, propsCe),
+                Recoil = launchVerb.RecoilAmount,
                 Shots = Math.Max(Shots(launchVerb), 1),
                 Width = width,
                 AimHeight = aimHeight,
@@ -291,18 +243,9 @@ namespace SmarterCombatAI.CombatExtended
 
         private static ArtilleryMarker FindArtilleryMarker(Map map, Thing target, IntVec3 targetCell)
         {
-            ThingDef markerDef = DefDatabase<ThingDef>.GetNamedSilentFail(ArtilleryMarker.MarkerDef);
-            if (markerDef == null)
-            {
-                return null;
-            }
-
-            if (target != null && target.HasAttachment(markerDef))
-            {
-                return target.GetAttachment(markerDef) as ArtilleryMarker;
-            }
-
-            return targetCell.InBounds(map) ? targetCell.GetFirstThing(map, markerDef) as ArtilleryMarker : null;
+            ThingDef marker = ScaDefOf.ArtilleryMarker;
+            if (target.GetAttachment(marker) is ArtilleryMarker attached) return attached;
+            return targetCell.InBounds(map) ? targetCell.GetFirstThing(map, marker) as ArtilleryMarker : null;
         }
 
         private static void CoverAndSmokeFrom(Map map, Thing caster, IntVec3 root, Thing targetThing,
@@ -360,23 +303,20 @@ namespace SmarterCombatAI.CombatExtended
                             roofed = map.roofGrid.RoofAt(cell) != null;
                         }
 
-                        if (isInstant || i <= totalCells / 2)
+                        Pawn pawn = cell.GetFirstPawn(map);
+                        Thing cover = pawn ?? cell.GetCover(map);
+                        if (cover != null
+                            && cover != targetThing
+                            && (cover != caster || casterAtRoot)
+                            && cover.def.Fillage == FillCategory.Partial
+                            && !cover.IsPlant()
+                            && cover is not Building_TrapExplosive)
                         {
-                            Pawn pawn = cell.GetFirstPawn(map);
-                            Thing cover = pawn ?? cell.GetCover(map);
-                            if (cover != null
-                                && cover != targetThing
-                                && (cover != caster || casterAtRoot)
-                                && cover.def.Fillage == FillCategory.Partial
-                                && !cover.IsPlant()
-                                && cover is not Building_TrapExplosive)
+                            float height = CeVerbCache.CollisionHeight(cover);
+                            if (highestCover == null || highestCoverHeight < height)
                             {
-                                float height = CeVerbCache.CollisionHeight(cover);
-                                if (highestCover == null || highestCoverHeight < height)
-                                {
-                                    highestCover = cover;
-                                    highestCoverHeight = height;
-                                }
+                                highestCover = cover;
+                                highestCoverHeight = height;
                             }
                         }
                     }
@@ -395,150 +335,85 @@ namespace SmarterCombatAI.CombatExtended
             }
         }
 
-        private static float TargetHeightFor(Thing caster, Verb_LaunchProjectileCE verb, CompFireModes modes,
-            ProjectileProperties projBase, ProjectilePropertiesCE propsCe, Thing targetThing,
-            float coverMax, bool roofed, bool suppressing, float shootingAccuracy, FloatRange victimRange)
+        // CE reads the active target for aim height. A preview can be for a different pawn or cell.
+        private static float TargetHeightFor(Verb_LaunchProjectileCE verb, Pawn target, ProjectileProperties projectile,
+            float coverMax, bool roofed, float shootingAccuracy, FloatRange range)
         {
-            if (projBase?.flyOverhead == true)
-            {
-                return coverMax;
-            }
+            if (projectile?.flyOverhead == true) return coverMax;
 
-            FloatRange range = victimRange;
-            float victimMin = victimRange.min;
-            float victimMax = victimRange.max;
-            float victimBottom = victimMax * CollisionVertical.BodyRegionBottomHeight;
-            float victimMiddle = victimMax * CollisionVertical.BodyRegionMiddleHeight;
-
+            var round = projectile as ProjectilePropertiesCE;
+            CompFireModes modes = Modes(verb);
+            bool suppressing = modes?.CurrentAimMode == AimMode.SuppressFire;
             if (range.min < coverMax)
             {
                 range.min = coverMax;
-                if (range.max <= coverMax && (suppressing || verb.VerbPropsCE?.ignorePartialLoSBlocker == true))
-                {
+                if (range.max <= coverMax && (suppressing || verb.VerbPropsCE.ignorePartialLoSBlocker))
                     range.max = coverMax * 2f;
-                }
             }
-            else if (targetThing is Pawn victimPawn)
+            else
             {
-                range.min = victimBottom;
-                range.max = victimMiddle;
-                bool appropriateAimMode = !suppressing;
-                bool isTurretMannable = caster.TryGetComp<CompMannable>() != null;
-                bool isAccurate = shootingAccuracy >= 2.45f || isTurretMannable;
-                if (isAccurate)
+                float bottom = range.max * CollisionVertical.BodyRegionBottomHeight;
+                float middle = range.max * CollisionVertical.BodyRegionMiddleHeight;
+                float penetration = round?.armorPenetrationSharp ?? 0f;
+                TargettingMode region = AimRegion(verb.caster, target, modes, suppressing, shootingAccuracy, penetration);
+                range = region switch
                 {
-                    Faction shooterFaction = (caster as Pawn)?.Faction ?? caster.Faction;
-                    if (shooterFaction == Faction.OfPlayer && (modes == null || modes.targetMode != TargettingMode.automatic))
-                    {
-                        if (appropriateAimMode)
-                        {
-                            if (modes != null && modes.targetMode == TargettingMode.head)
-                            {
-                                range.min = victimMiddle;
-                                range.max = victimMax;
-                            }
-                            else if (modes != null && modes.targetMode == TargettingMode.legs)
-                            {
-                                range.min = victimMin;
-                                range.max = victimBottom;
-                            }
-                            else
-                            {
-                                range.min = victimBottom;
-                                range.max = victimMiddle;
-                            }
-                        }
-                    }
-                    else if (victimPawn.kindDef?.RaceProps?.Humanlike == true)
-                    {
-                        if (appropriateAimMode)
-                        {
-                            BodyPartRecord torso = null;
-                            BodyPartRecord head = null;
-                            BodyPartRecord leg = null;
-                            foreach (BodyPartRecord part in victimPawn.health.hediffSet.GetNotMissingParts())
-                            {
-                                if (torso == null && part.IsCorePart)
-                                {
-                                    torso = part;
-                                }
-
-                                if (head == null && part.def.defName == "Head")
-                                {
-                                    head = part;
-                                }
-
-                                if (leg == null && part.def.defName == "Leg")
-                                {
-                                    leg = part;
-                                }
-                            }
-
-                            if (torso != null)
-                            {
-                                head ??= torso;
-                                leg ??= torso;
-                                List<Apparel> worn = victimPawn.apparel?.WornApparel;
-                                Apparel torsoArmor = BestSharpArmor(worn, torso, out float torsoRating);
-                                Apparel helmet = BestSharpArmor(worn, head, out float helmetRating);
-                                Apparel legArmor = BestSharpArmor(worn, leg, out float legRating);
-
-                                float torsoVal = torsoArmor != null ? torsoRating : 0.1f;
-                                float helmetValZero = helmet != null ? helmetRating : 0f;
-                                float helmetValMin = helmet != null ? helmetRating : 0.1f;
-                                float legVal = legArmor != null ? legRating : 0f;
-                                float pen = propsCe?.armorPenetrationSharp ?? 0f;
-
-                                Apparel targeted = torsoArmor;
-                                float targetedVal = torsoArmor != null ? torsoRating : 0f;
-                                bool torsoStronger = torsoVal >= helmetValZero;
-                                bool piercesTorso = pen >= torsoVal;
-                                if (torsoStronger && !piercesTorso)
-                                {
-                                    targeted = helmet;
-                                    targetedVal = helmetValZero;
-                                }
-
-                                bool legsWeaker = targetedVal >= legVal + 4f;
-                                bool piercesHelmet = pen >= helmetValMin;
-                                if (legsWeaker && !piercesHelmet && !piercesTorso)
-                                {
-                                    targeted = legArmor;
-                                }
-
-                                if (targeted == helmet)
-                                {
-                                    range.min = victimMiddle;
-                                    range.max = victimMax;
-                                }
-                                else if (targeted == legArmor)
-                                {
-                                    range.min = victimMin;
-                                    range.max = victimBottom;
-                                }
-                            }
-                        }
-                        else
-                        {
-                            range.min = victimMiddle;
-                            range.max = victimMax;
-                        }
-                    }
-                }
+                    TargettingMode.head => new FloatRange(middle, range.max),
+                    TargettingMode.legs => new FloatRange(range.min, bottom),
+                    _ => new FloatRange(bottom, middle)
+                };
             }
 
-            float height = (range.min + range.max) * 0.5f;
-            if (propsCe != null)
+            float height = (range.min + range.max) * 0.5f + (round?.aimHeightOffset ?? 0f);
+            return roofed ? Mathf.Min(height, CollisionVertical.WallCollisionHeight) : height;
+        }
+
+        private static TargettingMode AimRegion(Thing caster, Pawn target, CompFireModes modes, bool suppressing,
+            float shootingAccuracy, float penetration)
+        {
+            // Match CE's threshold for aimed body shots and its manual targeting rules.
+            if (shootingAccuracy < 2.45f && caster.TryGetComp<CompMannable>() == null)
+                return TargettingMode.torso;
+
+            TargettingMode selectedMode = modes?.targetMode ?? TargettingMode.torso;
+            if (caster.Faction == Faction.OfPlayer && selectedMode != TargettingMode.automatic)
+                return suppressing ? TargettingMode.torso : selectedMode;
+
+            if (!target.RaceProps.Humanlike) return TargettingMode.torso;
+            if (suppressing) return TargettingMode.head;
+
+            BodyPartRecord torso = target.RaceProps.body.corePart;
+            if (target.health.hediffSet.PartIsMissing(torso)) return TargettingMode.torso;
+
+            List<Apparel> worn = target.apparel?.WornApparel;
+            Apparel torsoArmor = BestSharpArmor(worn, torso, out float torsoRating);
+            Apparel helmet = BestSharpArmor(worn, FirstPresentOrCore(target, BodyPartDefOf.Head), out float helmetRating);
+            Apparel legArmor = BestSharpArmor(worn, FirstPresentOrCore(target, BodyPartDefOf.Leg), out float legRating);
+
+            // CE uses a penetration floor for exposed parts and requires a 4 mm advantage to target legs.
+            float torsoThreshold = torsoArmor != null ? torsoRating : 0.1f;
+            float helmetThreshold = helmet != null ? helmetRating : 0.1f;
+            bool blockedByTorso = penetration < torsoThreshold;
+            bool preferHead = blockedByTorso && torsoThreshold >= helmetRating;
+            Apparel selected = preferHead ? helmet : torsoArmor;
+            float rating = preferHead ? helmetRating : torsoRating;
+            if (rating >= legRating + 4f && blockedByTorso && penetration < helmetThreshold)
+                selected = legArmor;
+
+            // One piece of armor may cover multiple regions. CE resolves ties in this order.
+            if (selected == helmet) return TargettingMode.head;
+            if (selected == legArmor) return TargettingMode.legs;
+            return TargettingMode.torso;
+        }
+
+        private static BodyPartRecord FirstPresentOrCore(Pawn pawn, BodyPartDef partDef)
+        {
+            BodyDef body = pawn.RaceProps.body;
+            foreach (BodyPartRecord part in body.GetPartsWithDef(partDef))
             {
-                height += propsCe.aimHeightOffset;
+                if (!pawn.health.hediffSet.PartIsMissing(part)) return part;
             }
-
-            if (height > CollisionVertical.WallCollisionHeight && roofed)
-            {
-                height = CollisionVertical.WallCollisionHeight;
-            }
-
-            return height;
+            return body.corePart;
         }
 
         private static Apparel BestSharpArmor(List<Apparel> worn, BodyPartRecord part, out float bestRating)

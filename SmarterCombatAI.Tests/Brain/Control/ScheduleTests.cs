@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SmarterCombatAI.Brain.Control;
 using Xunit;
@@ -201,6 +202,28 @@ namespace SmarterCombatAI.Tests.Brain.Control
             signals.TicksSinceHarmed = 601;
             signals.NearestThreatDistance = 12f;
             Assert.Equal(CombatReason.ThreatOnMap, InCombatRule.Evaluate(signals, 600));
+        }
+
+        [Fact]
+        public void ReadingTheBudgetOverlayDoesNotAllocateOrAccumulateOldSamples()
+        {
+            var meter = new BudgetMeter();
+            for (int tick = 0; tick <= BudgetMeter.WindowTicks; tick++)
+            {
+                meter.BeginTick(tick);
+                meter.Add(BudgetPart.Inputs, tick == 0 ? BudgetMeter.WindowTicks + 1 : tick);
+                meter.EndTick();
+            }
+
+            BudgetReport first = meter.Read();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            BudgetReport second = meter.Read();
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(BudgetMeter.WindowTicks, second.WorstTick);
+            Assert.Equal(0, second.AllTimeWorstTick);
+            Assert.Equal(first.InputsMsPerTick, second.InputsMsPerTick);
+            Assert.Equal(0, allocated);
         }
 
         [Fact]

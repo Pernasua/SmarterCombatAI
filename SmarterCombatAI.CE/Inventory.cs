@@ -61,28 +61,39 @@ namespace SmarterCombatAI.CombatExtended
             return pawn.CurJobDef == JobDefOf.TakeInventory ? null : "the TakeInventory order was refused";
         }
 
-        public bool CanSwitch(Pawn pawn, Thing weapon)
+        public bool CanSwitch(Pawn pawn, Thing weapon) => SwitchRefusal(pawn, weapon) == null;
+
+        private static string SwitchRefusal(Pawn pawn, Thing weapon)
         {
             if (!OrderTaker(pawn) || pawn.equipment == null || pawn.TryGetComp<CompInventory>() == null)
-                return false;
+                return "the pawn cannot switch weapons now";
 
             if (weapon is not ThingWithComps || pawn.inventory?.innerContainer.Contains(weapon) != true
                 || weapon.TryGetComp<CompEquippable>() == null)
-                return false;
+                return "the weapon is no longer available in inventory";
 
             // CE stops the current job even when drawing another grenade from the same stack.
             // CanStackWith alone can also match two distinct guns.
             if (weapon.def.stackLimit > 1 && pawn.equipment.Primary?.CanStackWith(weapon) == true)
-                return false;
+                return "the pawn already has this stackable weapon equipped";
 
-            return !pawn.WorkTagIsDisabled(WorkTags.Violent)
-                && pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation)
-                && EquipmentUtility.CanEquip(weapon, pawn, out _);
+            // CompAmmoUser.DoOutOfAmmoAction puts an empty gun straight back in inventory.
+            var ammo = weapon.TryGetComp<CompAmmoUser>();
+            if (ammo?.UseAmmo == true && !ammo.LoadedMagazine && !HasCompatibleRounds(ammo)
+                && weapon.def.weaponTags?.Contains("NoSwitch") != true)
+                return "the weapon is empty and the pawn has no compatible ammunition";
+
+            if (pawn.WorkTagIsDisabled(WorkTags.Violent)
+                || !pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation))
+                return "the pawn cannot use the carried weapon";
+
+            return EquipmentUtility.CanEquip(weapon, pawn, out _) ? null : "the carried weapon cannot be equipped";
         }
 
         public string OrderSwitch(Pawn pawn, Thing weapon)
         {
-            if (!CanSwitch(pawn, weapon)) return "the carried weapon cannot be equipped";
+            string refusal = SwitchRefusal(pawn, weapon);
+            if (refusal != null) return refusal;
             Thing primary = pawn.equipment.Primary;
             pawn.TryGetComp<CompInventory>().TrySwitchToWeapon((ThingWithComps)weapon);
             Thing equipped = pawn.equipment.Primary;

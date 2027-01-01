@@ -189,8 +189,23 @@ namespace SmarterCombatAI.CombatExtended
             return values;
         }
 
-        // Exact zero-allocation equivalent of summing ArmorUtilityCE.PartialStat over all qualifying
-        // outer body parts, reading each pawn/apparel's armor stats once instead of once per body part.
+        public float HitDamageShare(CeArmorProfile armor, DamageDef damage, float penetration)
+        {
+            bool ambient = damage?.GetModExtension<DamageDefExtensionCE>()?.isAmbientDamage == true;
+            return armor.HitDamageShare(ArmorCategory(damage?.armorCategory), penetration, ambient);
+        }
+
+        private static CeArmorCategory ArmorCategory(DamageArmorCategoryDef category)
+        {
+            if (category == null) return CeArmorCategory.None;
+            if (category == DamageArmorCategoryDefOf.Sharp || category.armorRatingStat == StatDefOf.ArmorRating_Sharp)
+                return CeArmorCategory.Sharp;
+            if (category == CE_DamageArmorCategoryDefOf.Blunt || category.armorRatingStat == StatDefOf.ArmorRating_Blunt)
+                return CeArmorCategory.Blunt;
+            return CeArmorCategory.Heat;
+        }
+
+        // Sum ArmorUtilityCE.PartialStat across outer body parts, reading each item's stats only once.
         public ArmorRatings ReadArmor(Pawn pawn, IReadOnlyList<Apparel> worn, CeArmorProfile profile)
         {
             profile.Clear();
